@@ -75,6 +75,10 @@ def tick(store: Store) -> dict:
                 lambda m=metric: src.fetch_fingrid(store, m, utcnow() - timedelta(hours=6), utcnow() + timedelta(hours=48), fg_http))
     out["forecast_b01"] = _job(store, "forecast_b01", lambda: {"committed": engine.run_prospective(store)})
     out["score"] = _job(store, "score", lambda: engine.score_outstanding(store))
+    # market briefings: tomorrow once its prices are published (~13:00 CET), and today
+    if datetime.now(src.BRU).hour >= 14:
+        for d in (today, today + timedelta(days=1)):
+            out[f"briefing_{d}"] = _job(store, "briefing", lambda dd=d: {"path": str(write_briefing(dd))})
     yesterday = (utcnow() - timedelta(days=1)).date()
     if not (REPORT_DIR / "daily" / f"{yesterday.isoformat()}.json").exists():
         out["report"] = _job(store, "report_daily", lambda: {"path": str(write_daily_report(store, yesterday))})
@@ -144,6 +148,18 @@ def backfill_fingrid(store: Store, since: date, until: date | None = None, only_
     return out
 
 
+def write_briefing(day: date) -> Path:
+    from ..services import briefing
+
+    b = briefing.build(day.isoformat())["payload"]
+    out = REPORT_DIR / "briefings"
+    out.mkdir(parents=True, exist_ok=True)
+    p = out / f"{day.isoformat()}.md"
+    p.write_text(b["text_markdown"], encoding="utf-8")
+    (out / f"{day.isoformat()}.json").write_text(json.dumps(b, indent=2, default=str), encoding="utf-8")
+    return p
+
+
 def write_daily_report(store: Store, day: date) -> Path:
     REPORT_DIR.joinpath("daily").mkdir(parents=True, exist_ok=True)
     with store.connect() as c:
@@ -203,6 +219,9 @@ def main(argv: list[str] | None = None) -> None:
     rp = sub.add_parser("report")
     rp.add_argument("--day", type=date.fromisoformat, default=None)
     sub.add_parser("verify")
+    sub.add_parser("export")
+    br = sub.add_parser("briefing")
+    br.add_argument("--day", type=date.fromisoformat, default=None)
     a = ap.parse_args(argv)
     store = Store()
     engine.register_models(store)
@@ -224,6 +243,12 @@ def main(argv: list[str] | None = None) -> None:
         print("scored", engine.score_outstanding(store))
     elif a.cmd == "report":
         print(write_daily_report(store, a.day or (datetime.now(UTC).date() - timedelta(days=1))))
+    elif a.cmd == "briefing":
+        print(write_briefing(a.day or (datetime.now(src.BRU).date() + timedelta(days=1))))
+    elif a.cmd == "export":
+        from ..data.export import export_all
+
+        print(export_all(store))
     elif a.cmd == "verify":
         print(engine.verify_chain(store))
     sys.stdout.flush()

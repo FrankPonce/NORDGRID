@@ -104,3 +104,11 @@ test.describe('phone', () => {
     expect(box && box.y + box.height).toBeLessThanOrEqual(844)
   })
 })
+
+test('market brief shows fact-checked text and its facts', async ({ page }) => {
+  await open(page)
+  await page.getByRole('button', { name: 'Market brief' }).click()
+  const dialog = page.getByRole('dialog', { name: /Market brief/ })
+  await dialog.getByRole('button', { name: 'Previous day' }).click()
+  await expect(dialog.getByText(/structured facts behind this text/)).toBeVisible({ timeout: 15_000 })
+})

@@ -133,6 +133,7 @@ export const api = {
   investments: (profile: Partial<Profile>, options: object[]) =>
     call<InvestResult>('/v1/home/investments', { method: 'POST', body: JSON.stringify({ profile, options }) }),
   benchmarks: () => call<BenchResult>('/v1/benchmarks'),
+  briefing: (day?: string) => call<Briefing>(`/v1/market/briefing${day ? `?day=${day}` : ''}`),
   startFullYear: (profile: Partial<Profile>, options: object[]) =>
     call<Job>('/v1/jobs/investments', { method: 'POST', body: JSON.stringify({ profile, options }) }),
   job: (id: string) => call<Job>(`/v1/jobs/${id}`),
@@ -181,3 +182,6 @@ export type BenchResult = {
   B01: Record<'prospective' | 'backtest', { models: BoardRow[]; pending_predictions: number; missed_origins: number }>
   chain: { ok: boolean; checked: number }
 }
+
+export type BriefFact = { id: string; label: string; value: number | string; unit: string; status: string; source: string }
+export type Briefing = { delivery_day: string; prices_published: boolean; facts: BriefFact[]; notes: string[]; text_markdown: string; fact_check: string }

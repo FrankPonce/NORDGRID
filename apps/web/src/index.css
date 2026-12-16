@@ -211,6 +211,13 @@ button:disabled { cursor: default; }
 .linklike-ink { background: none; border: 0; padding: 0; color: var(--turquoise-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .job { display: flex; align-items: center; gap: 12px; font-size: 0.88rem; margin: 0.6rem 0; }
 .job progress { flex: 1; accent-color: var(--turquoise-ink); }
+.brief-nav { display: flex; gap: 6px; }
+.brief h3 { margin: 1.3rem 0 0.3rem; }
+.brief p, .brief li { max-width: 68ch; line-height: 1.55; }
+.brief ul { padding-left: 1.2rem; margin: 0.3rem 0; }
+.brief .facts { margin-top: 1.2rem; }
+.brief .facts summary { cursor: pointer; color: var(--ink-2); font-size: 0.85rem; }
+.brief .facts td { font-variant-numeric: tabular-nums; }
 .verdict .sub { display: block; font-size: 0.76rem; color: var(--ink-2); }
 .verdict tr th::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: 0; }
 .verdict tr.good th::before { background: var(--turquoise-ink); }

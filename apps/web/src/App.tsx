@@ -2,7 +2,7 @@ import { Box, RotateCcw, Rows3 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError, type OptimiseResult, type Profile, type SceneManifest } from './api'
 import { PartsTray, Receipt, TimeControl, type Draft } from './components/Chrome'
-import { Invest, Lab } from './components/Panels'
+import { Brief, Invest, Lab } from './components/Panels'
 import TwoD from './components/TwoD'
 import { helsinkiToday } from './format'
 import type { AssetId } from './scene/HouseScene'
@@ -55,7 +55,7 @@ export default function App() {
   const [selected, setSelected] = useState<AssetId | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
-  const [sheet, setSheet] = useState<'invest' | 'lab' | null>(null)
+  const [sheet, setSheet] = useState<'invest' | 'lab' | 'brief' | null>(null)
   const [resetKey, setResetKey] = useState(0)
   const [range, setRange] = useState({ min: '2023-01-01', max: helsinkiToday() })
 
@@ -144,6 +144,7 @@ export default function App() {
           <a aria-disabled="true" title="The Nordic market map is in development">Market</a>
           <a aria-current="page">Home</a>
           <a aria-disabled="true" title="Community scenes are planned">Community</a>
+          <button className="linklike" onClick={() => setSheet('brief')}>Market brief</button>
           <button className="linklike" onClick={() => setSheet('lab')}>Forecast lab</button>
         </nav>
         <div className="modes" role="group" aria-label="What you are looking at">
@@ -184,6 +185,7 @@ export default function App() {
 
       {sheet === 'invest' && <Invest profile={toProfile(draft)} onClose={() => setSheet(null)} />}
       {sheet === 'lab' && <Lab onClose={() => setSheet(null)} />}
+      {sheet === 'brief' && <Brief onClose={() => setSheet(null)} />}
     </div>
   )
 }

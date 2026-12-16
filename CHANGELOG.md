@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0 — 2026-12-16 — Daily market briefing and Power BI export
+
+### Added
+- T15: daily market briefing built as structured facts (value, unit, status, source) rendered into text whose every
+  number is checked against those facts; REST `/v1/market/briefing`, MCP `market_get_briefing`, worker writes
+  `reports/briefings/<day>.md|json` after 14:00 CET, "Market brief" sheet in the web app. Before publication it shows
+  the committed forecast, or an indicative fundamental_v2 run labelled as such.
+- T16: `nordgrid-worker export` writes a Parquet star schema (fact_price, fact_system, fact_forecast, dim_model,
+  dim_source) for Power BI; ~1.46 M rows in 13 MB.
+- docs/backlog.md: prioritised list of open items.
+
 ## 0.4.0 — 2026-12-16 — Ex-ante fundamental forecast (B01 challenger)
 
 ### Added

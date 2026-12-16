@@ -16,7 +16,7 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
-from ..services import auth, home, jobs, market, scene
+from ..services import auth, briefing, home, jobs, market, scene
 from ..services.common import NordgridError
 
 server = MCPServer(
@@ -46,6 +46,12 @@ def market_get_prices(start: str, end: str, zone: str = "FI", as_of: str | None 
              "delivery day, labelled 'predicted' and separate from published prices.")
 def market_get_forecast(day: str | None = None, model: str | None = None) -> dict:
     return _call(market.get_forecast, day, model)
+
+
+@server.tool(name="market_get_briefing", description="Daily Finnish market briefing for a CET delivery day (default "
+             "tomorrow): structured facts (value, unit, status, source) and text whose every number is fact-checked.")
+def market_get_briefing(day: str | None = None) -> dict:
+    return _call(briefing.build, day)
 
 
 @server.tool(name="eval_get_benchmarks", description="Continuous evaluation leaderboard (prospective and backtest "

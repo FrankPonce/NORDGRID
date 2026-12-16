@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from .. import __version__
 from ..data.store import ROOT
-from ..services import auth, home, jobs, market, profiles, scene
+from ..services import auth, briefing, home, jobs, market, profiles, scene
 from ..services.common import NordgridError, current_principal
 
 
@@ -118,6 +118,12 @@ def prices(start: str, end: str, zone: str = "FI", as_of: str | None = None) -> 
 @app.get("/v1/market/forecast")
 def forecast(day: str | None = None, model: str | None = None) -> dict:
     return market.get_forecast(day, model)
+
+
+@app.get("/v1/market/briefing")
+def market_briefing(day: str | None = None) -> dict:
+    """Daily market briefing: structured facts plus fact-checked text for a CET delivery day (default: tomorrow)."""
+    return briefing.build(day)
 
 
 @app.get("/v1/benchmarks")
