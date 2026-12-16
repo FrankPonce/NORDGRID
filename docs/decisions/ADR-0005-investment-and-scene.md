@@ -26,3 +26,14 @@ Quaternius, Poly Haven) remain candidates when visual fidelity justifies the lic
 ## MCP tool names
 The spec catalogue uses dotted names (`home.optimise`). Several MCP clients reject dots, so the server exposes
 `home_optimise`, `scene_set_time`, etc. Mapping is 1:1 (dot → underscore).
+
+## Update 2026-12-16 — scene redesign and third-party models
+* The spec's unresolved "Polyfork" is **polyfork.dev**: free low-poly GLBs under CC BY 4.0 (or the Polyfork licence
+  without redistribution). We self-host eight unmodified free GLBs under CC BY 4.0 with per-asset credit lines in
+  `apps/web/public/models/CREDITS.md` and a visible credit in the app footer. Checked via the asset API `license`
+  and `credit` fields; no compression extensions, so no external decoder fetch.
+* **threejsassets.com** was rejected: its licence forbids redistributing asset files "as standalone files", so they
+  cannot be committed to a public repository.
+* The house, solar array, battery and price rim stay procedural because they are driven by solver output.
+* Tilt-shift and vignette post-processing (`@react-three/postprocessing`, MIT) give the miniature look; they can be
+  turned off with `?notilt` for low-end devices until FPS has been measured on named devices.

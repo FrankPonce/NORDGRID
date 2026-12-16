@@ -12,3 +12,4 @@ apps/web/.claude/
 .env
 *.local
 .claude/settings.local.json
+.impeccable/hook.cache.json

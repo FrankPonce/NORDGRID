@@ -1,0 +1,585 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T05:50:37+00:00",
+  "title": "Design System: NORDGRID",
+  "extensions": {
+    "colorMeta": {
+      "night": {
+        "role": "neutral",
+        "displayName": "Night",
+        "canonical": "#08121D",
+        "tonalRamp": [
+          "#182634",
+          "#274260",
+          "#325E8F",
+          "#3A7AC1",
+          "#6598D1",
+          "#96B6DA",
+          "#C3D4E7",
+          "#EEF2F7"
+        ]
+      },
+      "navy": {
+        "role": "neutral",
+        "displayName": "Deep Navy",
+        "canonical": "#0D1B2A",
+        "tonalRamp": [
+          "#192633",
+          "#29425E",
+          "#355F8C",
+          "#3F7CBD",
+          "#6999CD",
+          "#98B7D8",
+          "#C5D5E6",
+          "#EEF2F7"
+        ]
+      },
+      "plinth": {
+        "role": "neutral",
+        "displayName": "Plinth",
+        "canonical": "#13263A",
+        "tonalRamp": [
+          "#1A2633",
+          "#2A435D",
+          "#375F8A",
+          "#417CBA",
+          "#6B9ACB",
+          "#9AB7D6",
+          "#C5D5E5",
+          "#EEF2F6"
+        ]
+      },
+      "roof": {
+        "role": "neutral",
+        "displayName": "Roof Navy",
+        "canonical": "#1F2D3D",
+        "tonalRamp": [
+          "#1E262E",
+          "#334254",
+          "#465F7B",
+          "#577BA5",
+          "#7C99BA",
+          "#A4B7CC",
+          "#CBD4DF",
+          "#F0F2F5"
+        ]
+      },
+      "forest": {
+        "role": "tertiary",
+        "displayName": "Forest",
+        "canonical": "#1E4A38",
+        "tonalRamp": [
+          "#1C3128",
+          "#2E5947",
+          "#3E8367",
+          "#4BB087",
+          "#73C3A2",
+          "#9FD1BD",
+          "#C8E2D8",
+          "#EFF6F3"
+        ]
+      },
+      "moss": {
+        "role": "tertiary",
+        "displayName": "Moss",
+        "canonical": "#4F7A5A",
+        "tonalRamp": [
+          "#212B24",
+          "#394E3E",
+          "#4F7258",
+          "#649771",
+          "#86AF91",
+          "#ABC5B2",
+          "#CEDCD2",
+          "#F1F4F1"
+        ]
+      },
+      "snow": {
+        "role": "tertiary",
+        "displayName": "Snow",
+        "canonical": "#EEF2F3",
+        "tonalRamp": [
+          "#22292A",
+          "#3B494C",
+          "#52696F",
+          "#698A92",
+          "#8AA5AB",
+          "#AEBEC2",
+          "#D0D8DA",
+          "#F1F3F4"
+        ]
+      },
+      "ivory": {
+        "role": "neutral",
+        "displayName": "Ivory",
+        "canonical": "#F2ECDC",
+        "tonalRamp": [
+          "#312B1B",
+          "#5A4E2C",
+          "#86723B",
+          "#B49747",
+          "#C6AF6F",
+          "#D3C49C",
+          "#E3DCC7",
+          "#F6F4EF"
+        ]
+      },
+      "ivory-muted": {
+        "role": "neutral",
+        "displayName": "Muted Ivory",
+        "canonical": "#C9C2B0",
+        "tonalRamp": [
+          "#2B2822",
+          "#4D483A",
+          "#706751",
+          "#948867",
+          "#ADA389",
+          "#C3BDAD",
+          "#DBD8CF",
+          "#F4F3F1"
+        ]
+      },
+      "ivory-faint": {
+        "role": "neutral",
+        "displayName": "Faint Ivory",
+        "canonical": "#8F9AA8",
+        "tonalRamp": [
+          "#232629",
+          "#3D434A",
+          "#565F6B",
+          "#6F7C8D",
+          "#8F99A7",
+          "#B0B7C0",
+          "#D1D5D9",
+          "#F1F2F3"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "rgba(242, 236, 220, 0.16)",
+        "tonalRamp": [
+          "#312B1B",
+          "#5A4E2C",
+          "#86723B",
+          "#B49747",
+          "#C6AF6F",
+          "#D3C49C",
+          "#E3DCC7",
+          "#F6F4EF"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#F4EFE2",
+        "tonalRamp": [
+          "#312B1B",
+          "#5A4D2D",
+          "#85713C",
+          "#B39648",
+          "#C6AE70",
+          "#D3C49D",
+          "#E3DBC7",
+          "#F6F4EF"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#12202F",
+        "tonalRamp": [
+          "#1B2631",
+          "#2D435A",
+          "#3C5F85",
+          "#487CB3",
+          "#7099C5",
+          "#9DB7D3",
+          "#C7D5E3",
+          "#EFF2F6"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "#4B5868",
+        "tonalRamp": [
+          "#22262A",
+          "#3B434C",
+          "#535F6E",
+          "#6A7C91",
+          "#8B99AA",
+          "#AEB7C2",
+          "#D0D5DA",
+          "#F1F2F4"
+        ]
+      },
+      "turquoise": {
+        "role": "primary",
+        "displayName": "Electric Turquoise",
+        "canonical": "#22E1CF",
+        "tonalRamp": [
+          "#143935",
+          "#1D6962",
+          "#229F93",
+          "#23D8C7",
+          "#53E3D6",
+          "#8AE6DD",
+          "#BDEDE8",
+          "#ECF8F7"
+        ]
+      },
+      "turquoise-ink": {
+        "role": "primary",
+        "displayName": "Deep Turquoise Ink",
+        "canonical": "#0B7D73",
+        "tonalRamp": [
+          "#123B37",
+          "#196D66",
+          "#1CA599",
+          "#1AE2D0",
+          "#4BEADD",
+          "#86EAE1",
+          "#BBEFEB",
+          "#EBF9F8"
+        ]
+      },
+      "teal": {
+        "role": "primary",
+        "displayName": "Discharge Teal",
+        "canonical": "#0E8F84",
+        "tonalRamp": [
+          "#123A37",
+          "#1A6D66",
+          "#1DA498",
+          "#1CE0CF",
+          "#4DE9DC",
+          "#87E9E1",
+          "#BCEFEA",
+          "#ECF9F8"
+        ]
+      },
+      "amber": {
+        "role": "secondary",
+        "displayName": "Import Amber",
+        "canonical": "#F0A43A",
+        "tonalRamp": [
+          "#3B2A11",
+          "#6E4A18",
+          "#A76C1A",
+          "#E48F17",
+          "#ECA849",
+          "#ECC084",
+          "#F0DABA",
+          "#F9F3EB"
+        ]
+      },
+      "lilac": {
+        "role": "secondary",
+        "displayName": "Export Lilac",
+        "canonical": "#B39DF5",
+        "tonalRamp": [
+          "#1C123A",
+          "#2F1B6C",
+          "#3F1EA3",
+          "#4D1DDF",
+          "#744DE8",
+          "#9F87E9",
+          "#C8BCEE",
+          "#EFECF9"
+        ]
+      },
+      "sun": {
+        "role": "secondary",
+        "displayName": "Sun Yellow",
+        "canonical": "#FFD27A",
+        "tonalRamp": [
+          "#3F2E0E",
+          "#755411",
+          "#B27B0F",
+          "#F5A406",
+          "#FABA3C",
+          "#F4CB7C",
+          "#F4DFB6",
+          "#FAF5EA"
+        ]
+      },
+      "moon": {
+        "role": "secondary",
+        "displayName": "Moonlight",
+        "canonical": "#C9D6E8",
+        "tonalRamp": [
+          "#1C2530",
+          "#2F4058",
+          "#405B81",
+          "#4E76AE",
+          "#7595C1",
+          "#A0B4D0",
+          "#C9D3E2",
+          "#EFF2F6"
+        ]
+      },
+      "slate": {
+        "role": "neutral",
+        "displayName": "Slate",
+        "canonical": "#55667A",
+        "tonalRamp": [
+          "#22262B",
+          "#3A434C",
+          "#525F6F",
+          "#687C93",
+          "#8A99AC",
+          "#ADB7C3",
+          "#D0D5DB",
+          "#F1F2F4"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Clock time and receipt Saved total only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Paper sheet titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Receipt date, 2D panel headings, verdict button."
+      },
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "NORDGRID name only; the one tracked setting."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Receipt lines and sheet copy, 62-70ch."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Part-token values, tabular."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Part-token names, dial key."
+      },
+      "fine": {
+        "displayName": "Fine",
+        "purpose": "Provenance lines and colophon."
+      }
+    },
+    "shadows": [
+      {
+        "name": "pinned-sheet",
+        "value": "drop-shadow(0 16px 22px rgba(0,0,0,0.45))",
+        "purpose": "Receipt (filter, so the torn edge casts too)."
+      },
+      {
+        "name": "table-object",
+        "value": "0 6px 10px rgba(0,0,0,0.45), 0 1px 0 rgba(255,255,255,0.6) inset",
+        "purpose": "Part tokens."
+      },
+      {
+        "name": "raised-action",
+        "value": "0 6px 12px rgba(0,0,0,0.4)",
+        "purpose": "Solve button."
+      },
+      {
+        "name": "tag",
+        "value": "0 4px 8px rgba(0,0,0,0.4)",
+        "purpose": "Model tags."
+      },
+      {
+        "name": "lifted-document",
+        "value": "0 24px 48px rgba(0,0,0,0.5)",
+        "purpose": "Modal paper sheets over a 60% night scrim."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "All UI state transitions."
+      },
+      {
+        "name": "duration-state",
+        "value": "160ms",
+        "purpose": "Hover fills, chevron rotation."
+      },
+      {
+        "name": "duration-fade",
+        "value": "200ms",
+        "purpose": "Receipt stale fade."
+      },
+      {
+        "name": "scene-flow",
+        "value": "particles along leader paths, density proportional to kW",
+        "purpose": "The only ambient motion; one relight per scrub."
+      },
+      {
+        "name": "post-tiltshift",
+        "value": "TiltShift2 blur 0.24, taper 0.5, band at 0.52; Vignette offset 0.32, darkness 0.55",
+        "purpose": "Miniature depth of field."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "transition: none; flows static",
+        "purpose": "prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stack",
+        "value": "760px"
+      },
+      {
+        "name": "compact",
+        "value": "1100px"
+      },
+      {
+        "name": "short",
+        "value": "max-height 760px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Verdict Button",
+      "kind": "button",
+      "refersTo": "verdict-button",
+      "description": "The primary action; an ink slab that lives on the receipt.",
+      "html": "<div class=\"ds-paper\"><button class=\"ds-verdict\">Is it worth it for this house?</button></div>",
+      "css": ".ds-paper{background:#F4EFE2;padding:16px;border-radius:3px;width:260px}.ds-verdict{font-family:'Schibsted Grotesk',system-ui,sans-serif;width:100%;padding:11px 14px;border:0;border-radius:10px;background:#12202F;color:#F4EFE2;font-weight:700;font-size:0.92rem;text-align:left;text-wrap:balance;cursor:pointer;transition:background-color 160ms cubic-bezier(0.16,1,0.3,1)}.ds-verdict:hover{background:#1D3550}.ds-verdict:focus-visible{outline:2px solid #22E1CF;outline-offset:2px}.ds-verdict:disabled{opacity:.6}"
+    },
+    {
+      "name": "Solve Button",
+      "kind": "button",
+      "refersTo": "solve-button",
+      "description": "Turquoise action spanning the parts tray.",
+      "html": "<button class=\"ds-solve\">Solve with these parts</button>",
+      "css": ".ds-solve{font-family:'Schibsted Grotesk',system-ui,sans-serif;width:260px;padding:9px;border:0;border-radius:8px;background:#22E1CF;color:#12202F;font-weight:700;box-shadow:0 6px 12px rgba(0,0,0,.4);cursor:pointer}.ds-solve:focus-visible{outline:2px solid #22E1CF;outline-offset:2px}.ds-solve:disabled{background:#2A4A55;color:#C9C2B0}"
+    },
+    {
+      "name": "Round Tokens",
+      "kind": "button",
+      "refersTo": "round-token",
+      "description": "Circular icon controls on dark glass; ivory disc for play, pill for labelled tools.",
+      "html": "<div class=\"ds-row\"><button class=\"ds-tok ds-big\" aria-label=\"Play\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><polygon points=\"6 3 20 12 6 21 6 3\"/></svg></button><button class=\"ds-tok\" aria-label=\"Previous\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"m15 18-6-6 6-6\"/></svg></button><button class=\"ds-tok ds-wide\">Table</button></div>",
+      "css": ".ds-row{display:flex;gap:8px;align-items:center;background:#08121D;padding:14px}.ds-tok{font-family:'Schibsted Grotesk',system-ui,sans-serif;display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;border:1px solid rgba(242,236,220,.3);background:rgba(8,18,29,.35);color:#F2ECDC;cursor:pointer;transition:background-color 160ms cubic-bezier(0.16,1,0.3,1),border-color 160ms}.ds-tok:hover{background:rgba(242,236,220,.12);border-color:#F2ECDC}.ds-tok:focus-visible{outline:2px solid #22E1CF;outline-offset:2px}.ds-big{width:40px;height:40px;background:#F2ECDC;color:#12202F;border-color:#F2ECDC}.ds-big:hover{background:#fff}.ds-wide{width:auto;padding:0 12px;border-radius:15px;font-size:.85rem}"
+    },
+    {
+      "name": "Part Token",
+      "kind": "card",
+      "refersTo": "part-token",
+      "description": "Paper tile in the parts tray with tabular value and step keys.",
+      "html": "<div class=\"ds-tray\"><div class=\"ds-token\"><span class=\"ds-tl\">Battery</span><output class=\"ds-tv\">10<small>kWh</small></output><span class=\"ds-keys\"><button aria-label=\"Less\">&minus;</button><button aria-label=\"More\">+</button></span></div></div>",
+      "css": ".ds-tray{background:#08121D;padding:18px;display:inline-block}.ds-token{font-family:'Schibsted Grotesk',system-ui,sans-serif;display:grid;justify-items:center;gap:2px;width:84px;padding:8px 6px 6px;background:#F4EFE2;color:#12202F;border-radius:6px;box-shadow:0 6px 10px rgba(0,0,0,.45),0 1px 0 rgba(255,255,255,.6) inset;transform:rotate(-0.8deg)}.ds-tl{font-size:.68rem;color:#4B5868}.ds-tv{font-weight:700;font-size:1.12rem;line-height:1.1;font-variant-numeric:tabular-nums}.ds-tv small{font-size:.66rem;font-weight:500;color:#4B5868;margin-left:2px}.ds-keys{display:flex;gap:6px}.ds-keys button{width:24px;height:22px;border-radius:5px;border:1px solid rgba(18,32,47,.25);background:rgba(18,32,47,.04);color:#12202F;cursor:pointer}.ds-keys button:hover{background:rgba(18,32,47,.12)}.ds-keys button:focus-visible{outline:2px solid #22E1CF;outline-offset:2px}"
+    },
+    {
+      "name": "Receipt",
+      "kind": "custom",
+      "refersTo": "receipt",
+      "description": "Pinned ivory paper with torn edge; cost lines and the Saved total.",
+      "html": "<div class=\"ds-table\"><section class=\"ds-receipt\"><h2>Tue, 15 Dec 2026</h2><p class=\"ds-sub\">Helsinki, 96 quarter-hours, real day-ahead prices</p><dl><dt>Without a battery</dt><dd>&euro;3.03</dd><dt>With the NORDGRID schedule</dt><dd>&euro;2.92</dd></dl><p class=\"ds-total\"><span>Saved</span><b>&euro;0.10</b></p></section></div>",
+      "css": ".ds-table{background:#08121D;padding:30px 30px 40px}.ds-receipt{font-family:'Schibsted Grotesk',system-ui,sans-serif;position:relative;width:280px;background:#F4EFE2;color:#12202F;padding:22px 22px 30px;border-radius:3px 3px 0 0;transform:rotate(.6deg);filter:drop-shadow(0 16px 22px rgba(0,0,0,.45))}.ds-receipt::before{content:'';position:absolute;top:9px;left:50%;width:11px;height:11px;margin-left:-5px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#7FF5EA,#0B7D73)}.ds-receipt::after{content:'';position:absolute;left:0;right:0;bottom:-8px;height:8px;background:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M0 0h12L6 8z' fill='%23F4EFE2'/%3E%3C/svg%3E\") repeat-x 0 0/12px 8px}.ds-receipt h2{font-size:1.05rem;font-weight:700;letter-spacing:-.01em;margin:6px 0 2px}.ds-sub{margin:0 0 14px;font-size:.76rem;color:#4B5868}.ds-receipt dl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:0;font-size:.9rem}.ds-receipt dt{color:#4B5868}.ds-receipt dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}.ds-total{display:flex;justify-content:space-between;align-items:baseline;margin:12px 0 0;padding:10px 0;border-top:1.5px dashed rgba(18,32,47,.35);border-bottom:1.5px dashed rgba(18,32,47,.35)}.ds-total span{font-weight:500}.ds-total b{font-size:1.9rem;font-weight:700;letter-spacing:-.02em;color:#0B7D73;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Model Tag",
+      "kind": "chip",
+      "refersTo": "model-tag",
+      "description": "Paper label on a leader line; tone dot shows the live flow.",
+      "html": "<div class=\"ds-dark\"><button class=\"ds-note\" style=\"--tone:#22E1CF\"><b>Discharging 0.67 kW</b><span>1.6 of 10 kWh stored</span></button> <span class=\"ds-note\" style=\"--tone:#F0A43A\"><b>Importing 1.2 kW</b></span></div>",
+      "css": ".ds-dark{background:#08121D;padding:16px;display:flex;gap:10px;align-items:flex-start}.ds-note{font-family:'Schibsted Grotesk',system-ui,sans-serif;position:relative;display:grid;text-align:left;border:0;font-size:12px;line-height:1.35;padding:4px 9px 4px 20px;border-radius:3px;background:#F4EFE2;color:#12202F;box-shadow:0 4px 8px rgba(0,0,0,.4)}.ds-note::before{content:'';position:absolute;left:7px;top:9px;width:7px;height:7px;border-radius:50%;background:var(--tone,#8F9AA8)}.ds-note b{font-weight:700}.ds-note span{color:#4B5868;font-size:11.5px}button.ds-note{cursor:pointer}button.ds-note:hover{background:#fff}button.ds-note:focus-visible{outline:2px solid #22E1CF;outline-offset:2px}"
+    },
+    {
+      "name": "Clock",
+      "kind": "custom",
+      "refersTo": "clock",
+      "description": "Dark-glass time control with display time and shape-coded legend.",
+      "html": "<div class=\"ds-bg\"><section class=\"ds-clock\"><div class=\"ds-face\" tabindex=\"0\" role=\"slider\" aria-valuenow=\"34\" aria-label=\"Quarter-hour\"><span class=\"ds-time\">08:30</span><span class=\"ds-csub\">to 08:45, spot 134.63 &euro;/MWh</span></div><p class=\"ds-key\"><span><i class=\"b\"></i>bar height = price</span><span><i class=\"c\"></i>charging</span><span><i class=\"d\"></i>discharging</span></p></section></div>",
+      "css": ".ds-bg{background:#0D1B2A;padding:18px}.ds-clock{font-family:'Schibsted Grotesk',system-ui,sans-serif;width:360px;padding:10px 16px 8px;background:rgba(8,18,29,.62);border:1px solid rgba(242,236,220,.16);border-radius:18px;color:#F2ECDC}.ds-face{display:grid;text-align:center;cursor:ew-resize;border-radius:10px}.ds-face:focus-visible{outline:2px solid #22E1CF;outline-offset:2px}.ds-time{font-size:1.9rem;font-weight:700;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.ds-csub{font-size:.74rem;color:#C9C2B0}.ds-key{display:flex;justify-content:center;gap:12px;margin:6px 0 0;font-size:.68rem;color:#8F9AA8}.ds-key i{display:inline-block;width:6px;height:11px;margin-right:4px;vertical-align:-1px;border-radius:1px}.ds-key .b{background:#55667A}.ds-key .c{background:#22E1CF}.ds-key .d{background:#0E8F84;box-shadow:0 -3px 0 #F2ECDC}"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "refersTo": "wordmark",
+      "description": "Tracked wordmark, muted links, turquoise underline on the current page.",
+      "html": "<div class=\"ds-mast\"><span class=\"ds-wm\">NORDGRID</span><nav><a href=\"#\">Market</a><a href=\"#\" aria-current=\"page\">Home</a><a aria-disabled=\"true\">Community</a></nav><span class=\"ds-modes\"><span>Live</span><span class=\"on\">Simulation</span></span></div>",
+      "css": ".ds-mast{font-family:'Schibsted Grotesk',system-ui,sans-serif;display:flex;align-items:baseline;gap:28px;background:#08121D;color:#F2ECDC;padding:16px 20px}.ds-wm{font-weight:700;font-size:1.05rem;letter-spacing:.32em}.ds-mast nav{display:flex;gap:18px;font-size:.9rem}.ds-mast a{color:#C9C2B0;text-decoration:none}.ds-mast a:hover{color:#F2ECDC}.ds-mast a:focus-visible{outline:2px solid #22E1CF;outline-offset:2px}.ds-mast a[aria-current]{color:#F2ECDC;text-decoration:underline;text-decoration-color:#22E1CF;text-decoration-thickness:2px;text-underline-offset:6px}.ds-mast a[aria-disabled]{opacity:.45;cursor:help}.ds-modes{display:flex;gap:14px;font-size:.8rem;color:#8F9AA8}.ds-modes .on{color:#22E1CF;font-weight:500}"
+    },
+    {
+      "name": "Number Field",
+      "kind": "input",
+      "refersTo": "number-field",
+      "description": "White input well on paper sheets.",
+      "html": "<div class=\"ds-paper2\"><input class=\"ds-num\" type=\"number\" value=\"7500\" aria-label=\"Installed price\"></div>",
+      "css": ".ds-paper2{background:#F4EFE2;padding:16px}.ds-num{font-family:'Schibsted Grotesk',system-ui,sans-serif;width:100px;padding:5px 8px;border:1px solid rgba(18,32,47,.3);border-radius:8px;background:#fff;color:#12202F;font-variant-numeric:tabular-nums}.ds-num:focus-visible{outline:2px solid #22E1CF;outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Maquette on the Night Table",
+    "overview": "**Creative North Star: \"The Maquette on the Night Table\"**\n\nNORDGRID is an architect's model you turn through a day, not a dashboard you read. A round island (snow in winter, moss in summer) sits on a navy plinth in a dark room. Around its rim stand 96 price bars, one per quarter-hour, with engraved hour numerals, so the rim works as a clock dial. A small sun on that dial is the scene's light source: drag it round and the house relights and every energy flow moves. Tilt-shift blur and a vignette (in the post-processing chain) make the camera read as a close-up of a real tabletop model. The low-poly house, spruce, birch, log pile and fence are geometric and quiet. The house and rim are procedural; the scenery is Polyfork CC BY 4.0 meshes, credited on screen.\n\nEverything the visitor handles is a paper object lying on that table. The receipt is pinned top-right with a turquoise pin and has a torn edge. Part tokens sit in a tray bottom-left. Model tags are attached to the model by thin leader lines. Paper is the only light surface in the system and it is ivory, never white. The UI floats over the scene with no sidebar and no card grid. Density is low: numbers are few, set large and tabular, and each one is labelled with what it is (simulated, published, synthetic).\n\nMotion is restrained. Flows are particles along leader paths whose density follows kW. A scrub causes one relight. Nothing else moves on its own, and reduced motion removes all transitions.",
+    "keyCharacteristics": [
+      "Navy night room, ivory paper objects, turquoise as the one live accent.",
+      "Colour carries energy meaning: turquoise and teal for battery, amber for import, lilac for export, sun yellow for solar.",
+      "The price dial is the time control and the legend. The sun marker is the light.",
+      "Tabular figures wherever a number can change.",
+      "Tilt-shift and vignette give the miniature its depth of field.",
+      "One face, Schibsted Grotesk, at three weights (400, 500, 700)."
+    ],
+    "rules": [
+      {
+        "name": "The One Meaning Rule",
+        "body": "Amber, lilac, sun yellow, turquoise and teal each stand for one energy flow. Never use them for decoration, branding or generic status. Amber on the alert border is the single exception and still reads as \"grid\".",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink-On-Paper Rule",
+        "body": "When an accent has to sit on paper, use its ink form (`turquoise-ink`). Bright turquoise stays on the dark table.",
+        "section": "colors"
+      },
+      {
+        "name": "The Pinned Palette Rule",
+        "body": "Navy, forest, ivory and turquoise are pinned by the product spec. Do not substitute near-neighbours.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Figures Rule",
+        "body": "Any number that changes with the scrub or the solve is set with `font-variant-numeric: tabular-nums`, so figures do not jitter.",
+        "section": "typography"
+      },
+      {
+        "name": "The Weight-Only Hierarchy Rule",
+        "body": "Use 400, 500 and 700 for hierarchy. No second face and no italics.",
+        "section": "typography"
+      },
+      {
+        "name": "The Lamp Above Rule",
+        "body": "Shadows always fall straight down, are soft, and are dark navy-black. No coloured glows on paper and no hard offset shadows.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Paper Lies Slightly Askew Rule",
+        "body": "Paper on the table is rotated a little: receipt +0.6deg, alternating tokens -0.8deg and +0.9deg. Controls and sheets stay square. Remove the rotation on the stacked mobile layout.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do put every control on a paper object or a dark-glass bar over the scene, anchored to a corner 24px from the edge.",
+      "Do use the flow colours only for their flows: turquoise for charge, teal with ivory cap for discharge, amber for import, lilac for export, sun yellow for solar.",
+      "Do switch to `turquoise-ink` when turquoise has to sit on paper.",
+      "Do set changing numbers in tabular figures and label each one's provenance in fine print.",
+      "Do pair every colour signal with a shape (discharge cap, verdict dot vs ring, tag dot plus text).",
+      "Do keep the soft downward shadows on paper and leave dark glass unshadowed.",
+      "Do keep the 2D table view and keyboard path equivalent to every scene interaction."
+    ],
+    "donts": [
+      "Don't add a permanent sidebar, KPI card grid or chart strip over the canvas.",
+      "Don't use pure white for paper. Paper is `paper`. White is only for input wells and the hover lift on tags.",
+      "Don't add a second typeface, italics or tracked-out labels. Wide tracking belongs to the wordmark alone.",
+      "Don't let anything animate by itself beyond the energy flow particles and the one relight per scrub.",
+      "Don't put bright turquoise text on paper."
+    ]
+  }
+}
