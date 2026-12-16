@@ -48,6 +48,10 @@ ASSUMPTIONS = {
 # v2: calibrated on 2025 only (research/fi_calibrate.py); 2026 was locked and scored once.
 CALIBRATED_V2 = {**ASSUMPTIONS, "nuclear_mc": 0.0, "cap_quantile": 0.95}
 
+# ex-ante treatment chosen on 2025 only (research/fi_exante_calibrate.py): CHP split into must-run + flexible at
+# 40 EUR/MWh, hydro budget from the 7-day mean. 2026 locked and scored once.
+CALIBRATED_EXANTE_V2 = {**CALIBRATED_V2, "exante_chp": "split", "chp_flex_mc": 40.0, "exante_hydro": "mean7"}
+
 FI_SERIES = ("consumption_mw", "wind_generation_mw", "production_mw", "nuclear_generation_mw", "hydro_generation_mw",
              "chp_district_heat_mw", "chp_industry_mw", "reserve_small_mw",
              "cap_fi_se1_mw", "cap_se1_fi_mw", "cap_fi_se3_mw", "cap_se3_fi_mw", "cap_fi_ee_mw", "cap_ee_fi_mw",
@@ -55,8 +59,12 @@ FI_SERIES = ("consumption_mw", "wind_generation_mw", "production_mw", "nuclear_g
 NEIGHBOURS = ("SE1", "SE3", "EE", "NO4")
 
 
-def hourly(store: Store, metric: str, zone: str, start: datetime, end: datetime, source: str | None = None) -> np.ndarray:
-    """Hourly means on the UTC hour grid [start, end); NaN where any part of the hour is missing."""
+def hourly(store: Store, metric: str, zone: str, start: datetime, end: datetime, source: str | None = None,
+           as_of: datetime | None = None) -> np.ndarray:
+    """Hourly means on the UTC hour grid [start, end); NaN where any part of the hour is missing.
+
+    With as_of, only values published at or before that instant are visible (point-in-time).
+    """
     q = ("SELECT interval_start_utc, interval_end_utc, value FROM observations o WHERE metric=? AND zone=? "
          "AND interval_start_utc >= ? AND interval_start_utc < ? AND revision = (SELECT MAX(revision) FROM observations i "
          "WHERE i.metric=o.metric AND i.zone=o.zone AND i.source_id=o.source_id AND i.interval_start_utc=o.interval_start_utc)")
@@ -64,6 +72,9 @@ def hourly(store: Store, metric: str, zone: str, start: datetime, end: datetime,
     if source:
         q += " AND source_id=?"
         params.append(source)
+    if as_of is not None:
+        q += " AND published_at <= ?"
+        params.append(iso(as_of))
     n = int((end - start).total_seconds() // 3600)
     acc, cover = np.zeros(n), np.zeros(n)
     with store.connect() as c:
@@ -181,14 +192,16 @@ def solve_prepared(d: dict, a: dict = ASSUMPTIONS) -> DayResult | None:
     hy = g["hydro_generation_mw"]
     lo_f, hi_f = a["hydro_band"]
     chp = g["chp_district_heat_mw"] + g["chp_industry_mw"]
-    chp_flex = a.get("chp_flex_share", 0.0) * chp
-    must_total = must_total - chp_flex
+    chp_flex = g["chp_flex_mw"] if "chp_flex_mw" in g else a.get("chp_flex_share", 0.0) * chp
+    if "chp_flex_mw" not in g:  # share-based: the flexible part comes out of the measured CHP output
+        must_total = must_total - chp_flex
     units = [
         Unit("must_run", "FI", np.zeros(T), must_total, pmin=must_total, kind="must_run"),
         Unit("chp_flexible", "FI", np.full(T, a.get("chp_flex_mc", 60.0)), chp_flex, pmin=np.zeros(T), kind="chp"),
         Unit("wind", "FI", np.full(T, a["wind_mc"]), g["wind_generation_mw"], kind="wind"),
         Unit("nuclear", "FI", np.full(T, a["nuclear_mc"]), g["nuclear_generation_mw"], kind="nuclear"),
-        Unit("hydro", "FI", np.zeros(T), np.full(T, hy.max() * hi_f), pmin=np.full(T, hy.mean() * lo_f), kind="hydro"),
+        Unit("hydro", "FI", np.zeros(T), np.full(T, max(hy.max() * hi_f, d.get("_hydro_max", 0.0) or 0.0)),
+             pmin=np.full(T, hy.mean() * lo_f), kind="hydro"),
     ]
     units += [Unit(n, "FI", np.full(T, mc), np.full(T, mw), kind="scarcity") for n, mw, mc in a["scarcity_blocks"]]
     flex = []
@@ -231,3 +244,146 @@ def solve_prepared(d: dict, a: dict = ASSUMPTIONS) -> DayResult | None:
                      {z: g[f"price_{z}"] for z in NEIGHBOURS}, net_imp_model, net_imp_meas,
                      abs(r.budget_values[0]) if r.budget_values else None, r.unserved["FI"], len(d["hours"]) - T,
                      cap_basis)
+
+
+# ------------------------------------------------------------------ ex-ante (forecast) stage
+BRU = ZoneInfo("Europe/Brussels")
+EXANTE_ORIGIN_CET = time(11, 15)  # after Fingrid's 12:00 EET day-ahead forecasts, before 12:00 CET gate closure
+
+
+def prepare_exante(store: Store, delivery_day: date, origin: datetime) -> dict:
+    """Inputs for a CET delivery day using ONLY information published at or before `origin`.
+
+    demand / wind / solar: Fingrid once-a-day day-ahead forecasts (published 12:00 EET on D-1)
+    nuclear:              last complete measured hour before origin, held flat
+    CHP + reserve/small:  same hours of the last complete Helsinki day before origin
+    hydro budget/band:    that same previous day's hydro energy and range
+    neighbour prices:     each neighbour's price at the same CET clock time on the day of the origin (persistence;
+                          tomorrow's neighbour prices come from the same auction and are unknown)
+    capacities:           proxy from the 30 days of measured flows before origin
+    """
+    start = datetime.combine(delivery_day, time(0), BRU).astimezone(UTC)
+    end = datetime.combine(delivery_day + timedelta(days=1), time(0), BRU).astimezone(UTC)
+    hours = [start + timedelta(hours=k) for k in range(int((end - start).total_seconds() // 3600))]
+    T = len(hours)
+    d: dict = {"hours": hours, "_day": delivery_day, "_origin": origin}
+    d["consumption_mw"] = hourly(store, "consumption_forecast_da_mw", "FI", start, end, "fingrid", origin)
+    d["wind_generation_mw"] = hourly(store, "wind_forecast_da_mw", "FI", start, end, "fingrid", origin)
+    solar = hourly(store, "solar_forecast_da_mw", "FI", start, end, "fingrid", origin)
+    # Fingrid's day-ahead forecasts cover the Helsinki day, which starts one hour before the CET delivery day: the CET
+    # day's last hour (00-01 Helsinki on D+2) is not yet published at origin. Hold the nearest published hour.
+    for key in ("consumption_mw", "wind_generation_mw"):
+        d[key] = _hold_nearest(d[key])
+    solar = _hold_nearest(solar)
+    # nuclear: last complete measured hour visible at origin
+    nuc = hourly(store, "nuclear_generation_mw", "FI", origin - timedelta(hours=12), origin, "fingrid", origin)
+    nuc = nuc[~np.isnan(nuc)]
+    d["nuclear_generation_mw"] = np.full(T, nuc[-1] if len(nuc) else np.nan)
+    # previous complete Helsinki day before the origin
+    o_local = origin.astimezone(HEL)
+    prev = o_local.date() - timedelta(days=1)
+    p0 = datetime.combine(prev, time(0), HEL).astimezone(UTC)
+    p1 = datetime.combine(prev + timedelta(days=1), time(0), HEL).astimezone(UTC)
+
+    def same_hours(metric: str) -> np.ndarray:
+        """Map each target hour to the same Helsinki clock hour of the previous day."""
+        src = hourly(store, metric, "FI", p0, p1, "fingrid", origin)
+        out = np.full(T, np.nan)
+        for k, h in enumerate(hours):
+            idx = h.astimezone(HEL).hour
+            if 0 <= idx < len(src):
+                out[k] = src[min(idx, len(src) - 1)]
+        return out
+
+    d["reserve_small_mw"] = same_hours("reserve_small_mw") + np.nan_to_num(solar)  # solar forecast joins the must-run block
+    # Alternative input treatments are all prepared here; materialise() picks one per the assumptions (calibrated on 2025).
+    # (a) persistence: CHP and hydro as on the previous Helsinki day
+    d["_chp_dh_prev"], d["_chp_ind_prev"] = same_hours("chp_district_heat_mw"), same_hours("chp_industry_mw")
+    hy_prev = hourly(store, "hydro_generation_mw", "FI", p0, p1, "fingrid", origin)
+    hy_prev = hy_prev[~np.isnan(hy_prev)]
+    d["_hydro_prev"] = (np.full(T, np.nan) if len(hy_prev) < 20
+                        else np.interp(np.arange(T), np.linspace(0, T - 1, len(hy_prev)), hy_prev))
+    # (b) CHP is price-responsive (district heat switches to heat pumps / e-boilers when power is cheap): must-run = 10th
+    #     percentile of the same Helsinki hour over the previous 14 days, flexible up to the 90th (offered at chp_flex_mc)
+    h0 = datetime.combine(prev - timedelta(days=13), time(0), HEL).astimezone(UTC)
+    chp14 = (hourly(store, "chp_district_heat_mw", "FI", h0, p1, "fingrid", origin)
+             + hourly(store, "chp_industry_mw", "FI", h0, p1, "fingrid", origin))
+    local_hours = np.array([(h0 + timedelta(hours=k)).astimezone(HEL).hour for k in range(len(chp14))])
+    for qname, q in (("lo", 10), ("hi", 90)):
+        prof = np.full(24, np.nan)
+        for hh in range(24):
+            v = chp14[local_hours == hh]
+            v = v[~np.isnan(v)]
+            if len(v) >= 7:
+                prof[hh] = np.percentile(v, q)
+        d[f"_chp_{qname}"] = np.array([prof[h.astimezone(HEL).hour] for h in hours])
+    #     hydro budget from the previous 7 days
+    hy7 = hourly(store, "hydro_generation_mw", "FI", p1 - timedelta(days=7), p1, "fingrid", origin)
+    hy7 = hy7[~np.isnan(hy7)]
+    d["_hydro_mean7"] = np.full(T, np.nan) if len(hy7) < 24 * 5 else np.full(T, float(np.mean(hy7)))
+    d["_hydro_p95"] = float(np.percentile(hy7, 95)) if len(hy7) else np.nan
+    # neighbour prices: same CET clock time on the origin's delivery day (published 13:00 CET the day before)
+    today = origin.astimezone(BRU).date()
+    t0 = datetime.combine(today, time(0), BRU).astimezone(UTC)
+    t1 = datetime.combine(today + timedelta(days=1), time(0), BRU).astimezone(UTC)
+    for z in NEIGHBOURS:
+        src = hourly(store, "da_price", z, t0, t1, "energy_charts", origin)
+        out = np.full(T, np.nan)
+        for k, h in enumerate(hours):
+            hh = h.astimezone(BRU).hour
+            out[k] = src[min(hh, len(src) - 1)] if len(src) else np.nan
+        d[f"price_{z}"] = out
+    d["price_FI"] = np.full(T, np.nan)  # unknown at origin; scored later by the evaluation engine
+    caps = {}
+    for b, (_, _, flow_k) in BORDERS.items():
+        f = hourly(store, flow_k, "FI", origin - timedelta(days=30), origin, "fingrid", origin)
+        f = f[~np.isnan(f)]
+        d[f"prior_flows_{b}"] = f
+        caps[b] = ((np.full(T, max(0.0, np.percentile(f, 99.5))), np.full(T, max(0.0, -np.percentile(f, 0.5))), "flow_proxy")
+                   if len(f) >= 24 * 7 else (np.full(T, np.nan), np.full(T, np.nan), "missing"))
+    d["_caps"] = caps
+    return d
+
+
+def materialise(d: dict, a: dict) -> dict:
+    """Pick the ex-ante input treatment named in the assumptions (exante_chp: persist|split, exante_hydro: prev|mean7)."""
+    d = dict(d)
+    if a.get("exante_chp", "persist") == "split":
+        d["chp_district_heat_mw"], d["chp_industry_mw"] = d["_chp_lo"], np.zeros(len(d["hours"]))
+        d["chp_flex_mw"] = np.maximum(d["_chp_hi"] - d["_chp_lo"], 0)
+    else:
+        d["chp_district_heat_mw"], d["chp_industry_mw"] = d["_chp_dh_prev"], d["_chp_ind_prev"]
+        d.pop("chp_flex_mw", None)
+    if a.get("exante_hydro", "prev") == "mean7":
+        d["hydro_generation_mw"], d["_hydro_max"] = d["_hydro_mean7"], d["_hydro_p95"]
+    else:
+        d["hydro_generation_mw"] = d["_hydro_prev"]
+        d.pop("_hydro_max", None)
+    # production = sum of the parts (no residual "other" ex ante)
+    d["production_mw"] = (d["nuclear_generation_mw"] + d["hydro_generation_mw"] + d["wind_generation_mw"]
+                          + d["chp_district_heat_mw"] + d["chp_industry_mw"] + d["reserve_small_mw"])
+    return d
+
+
+def _hold_nearest(a: np.ndarray, max_gap: int = 2) -> np.ndarray:
+    """Fill at most `max_gap` missing hours at the edges with the nearest published value (never interior gaps)."""
+    a = a.copy()
+    ok = np.nonzero(~np.isnan(a))[0]
+    if len(ok) == 0:
+        return a
+    first, last = ok[0], ok[-1]
+    if first <= max_gap:
+        a[:first] = a[first]
+    if len(a) - 1 - last <= max_gap:
+        a[last + 1:] = a[last]
+    return a
+
+
+def forecast_day(store: Store, delivery_day: date, origin: datetime, a: dict | None = None) -> tuple[list[datetime], np.ndarray] | None:
+    """Ex-ante FI hourly price forecast for a CET delivery day. Returns (hour starts, EUR/MWh) or None if inputs missing."""
+    a = a or CALIBRATED_V2
+    d = materialise(prepare_exante(store, delivery_day, origin), a)
+    r = solve_prepared(d, a)
+    if r is None or r.skipped_hours:
+        return None
+    return r.hours_utc, r.price_model

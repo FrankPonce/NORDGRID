@@ -1,0 +1,98 @@
+{
+  "protocol": "variants ranked on 2025 day-weighted MAE only; winner scored once on 2026",
+  "train_2025": {
+    "v1 persist/prev": {
+      "days": 340,
+      "abstained_days": 17,
+      "mae": 35.37,
+      "naive_1d_mae": 35.74,
+      "rmse": 176.16,
+      "naive_1d_rmse": 57.8
+    },
+    "persist/mean7": {
+      "days": 340,
+      "abstained_days": 17,
+      "mae": 28.69,
+      "naive_1d_mae": 35.74,
+      "rmse": 62.73,
+      "naive_1d_rmse": 57.8
+    },
+    "split@40/prev": {
+      "days": 340,
+      "abstained_days": 17,
+      "mae": 24.78,
+      "naive_1d_mae": 35.74,
+      "rmse": 52.15,
+      "naive_1d_rmse": 57.8
+    },
+    "split@40/mean7": {
+      "days": 340,
+      "abstained_days": 17,
+      "mae": 24.76,
+      "naive_1d_mae": 35.74,
+      "rmse": 51.11,
+      "naive_1d_rmse": 57.8
+    },
+    "split@70/prev": {
+      "days": 340,
+      "abstained_days": 17,
+      "mae": 25.29,
+      "naive_1d_mae": 35.74,
+      "rmse": 52.11,
+      "naive_1d_rmse": 57.8
+    },
+    "split@70/mean7": {
+      "days": 340,
+      "abstained_days": 17,
+      "mae": 25.09,
+      "naive_1d_mae": 35.74,
+      "rmse": 50.86,
+      "naive_1d_rmse": 57.8
+    },
+    "split@110/prev": {
+      "days": 340,
+      "abstained_days": 17,
+      "mae": 26.55,
+      "naive_1d_mae": 35.74,
+      "rmse": 53.1,
+      "naive_1d_rmse": 57.8
+    },
+    "split@110/mean7": {
+      "days": 340,
+      "abstained_days": 17,
+      "mae": 26.33,
+      "naive_1d_mae": 35.74,
+      "rmse": 51.82,
+      "naive_1d_rmse": 57.8
+    }
+  },
+  "winner": "split@40/mean7",
+  "winner_params": {
+    "exante_chp": "split",
+    "chp_flex_mc": 40.0,
+    "exante_hydro": "mean7"
+  },
+  "test_2026": {
+    "winner": {
+      "days": 339,
+      "abstained_days": 12,
+      "mae": 30.66,
+      "naive_1d_mae": 37.09,
+      "rmse": 49.74,
+      "naive_1d_rmse": 60.53
+    },
+    "v1": {
+      "days": 310,
+      "abstained_days": 41,
+      "mae": 32.67,
+      "naive_1d_mae": 37.01,
+      "rmse": 90.1,
+      "naive_1d_rmse": 60.92
+    },
+    "winner_minus_naive_ci95": [
+      -9.52,
+      -3.14
+    ],
+    "winner_minus_v1_ci95": null
+  }
+}

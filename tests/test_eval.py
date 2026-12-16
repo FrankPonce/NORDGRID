@@ -32,12 +32,14 @@ def test_backtest_score_and_immutability(store):
     engine.register_models(store)
     counts = engine.run_backtest(store, date(2026, 3, 10), date(2026, 3, 16))
     assert counts["naive_1d"] == 7 * 96
+    assert counts.get("fundamental_v1", 0) == 0
     again = engine.run_backtest(store, date(2026, 3, 10), date(2026, 3, 16))
     assert again == {}  # never overwritten
     n = engine.score_outstanding(store)
     assert n == sum(counts.values())
     lb = engine.leaderboard(store, "backtest")
-    assert {m["model"] for m in lb["models"]} == {m.name for m in B01_MODELS}
+    # store-backed models (fundamental) need Fingrid inputs the synthetic test store lacks: they abstain, never guess
+    assert {m["model"] for m in lb["models"]} == {m.name for m in B01_MODELS if not m.needs_store}
     assert engine.leaderboard(store, "prospective")["models"] == []  # tracks never merged
     with store.connect() as c, pytest.raises(sqlite3.DatabaseError):
         c.execute("UPDATE predictions SET value = 0 WHERE id = 1")

@@ -7,15 +7,16 @@ Registered now (honest baselines; no learned model has been trained yet):
     naive_1d   same CET clock time on the latest known delivery day
     naive_7d   same CET clock time one week before the target day
     mean_7d    mean of the same CET clock time over the 7 most recent known days
+    fundamental_v1 / fundamental_v2  zonal dispatch FI + neighbours on information published before 11:15 CET
 Planned challengers (not registered until implemented and backtested):
-    lightgbm, fundamental, cfc, hybrid
+    lightgbm, cfc, hybrid (fundamental + learned residual)
 """
 
 from __future__ import annotations
 
 import bisect
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -52,6 +53,8 @@ class Model:
     version: str
     description: str
     config: dict = {}
+    origin_time: time = time(10, 0)   # CET issue time on D for delivery day D+1 (before 12:00 gate closure)
+    needs_store: bool = False         # True: predict() also receives store/origin/day (point-in-time reads only)
 
     def predict(self, hist: History, targets: list[datetime]) -> list[float | None]:
         raise NotImplementedError
@@ -102,8 +105,54 @@ class MeanDays(Model):
         return out
 
 
+class FundamentalExAnte(Model):
+    """Finland + neighbours zonal dispatch fed only with information published before the origin (ADR-0007).
+
+    Inputs: Fingrid day-ahead demand/wind/solar forecasts (12:00 EET), persisted nuclear/CHP/hydro, neighbours' prices
+    persisted from the origin's delivery day, capacity proxy from prior measured flows. Calibration: CALIBRATED_V2
+    (fitted on 2025 reconstruction), so 2025 backtest scores are not fully out-of-sample; 2026 is.
+    """
+
+    name = "fundamental_v1"
+    version = "1.0.0"
+    description = "Zonal dispatch FI+SE1/SE3/EE/NO4 with day-ahead Fingrid forecasts, persisted neighbour prices"
+    origin_time = time(11, 15)
+    needs_store = True
+
+    params_name = "CALIBRATED_V2"
+
+    def __init__(self):
+        from ..domain import fi_market
+
+        self.params = getattr(fi_market, self.params_name)
+        self.config = {k: (list(v) if isinstance(v, tuple) else v) for k, v in self.params.items()}
+
+    def predict(self, hist: History, targets: list[datetime], store=None, origin: datetime | None = None,
+                day: date | None = None) -> list[float | None]:
+        from ..domain.fi_market import forecast_day
+
+        r = forecast_day(store, day, origin, self.params)
+        if r is None:
+            return [None] * len(targets)
+        hours, prices = r
+        by_hour = {h: float(p) for h, p in zip(hours, prices, strict=True)}
+        return [by_hour.get(t.replace(minute=0, second=0, microsecond=0)) for t in targets]
+
+
+class FundamentalExAnteV2(FundamentalExAnte):
+    """As fundamental_v1, but CHP is price-responsive (must-run 10th pct + flexible to 90th pct at 40 EUR/MWh over the
+    previous 14 days) and the hydro budget comes from the 7-day mean. Treatment chosen on 2025 only."""
+
+    name = "fundamental_v2"
+    version = "2.0.0"
+    description = "fundamental_v1 with price-responsive CHP and 7-day hydro budget (chosen on 2025)"
+    params_name = "CALIBRATED_EXANTE_V2"
+
+
 B01_MODELS: list[Model] = [
     NaiveLag("naive_1d", None, "Same CET clock time on the most recent known delivery day"),
     NaiveLag("naive_7d", 7, "Same CET clock time one week before the target day"),
     MeanDays(7),
+    FundamentalExAnte(),
+    FundamentalExAnteV2(),
 ]

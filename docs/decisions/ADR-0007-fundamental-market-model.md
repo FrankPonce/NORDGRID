@@ -42,3 +42,18 @@ Locked 2026 test, scored once: MAE 14.99 (v1 17.52; difference CI [-3.95, -1.38]
 (difference CI [-5.0, +1.3], not significant); decoupling share 49.8% vs actual 51.3% (v1 61.8%), precision 0.81;
 net-import correlation with measured flows 0.88 (v1 0.52). Remaining weakness: price level in decoupled hours
 (MAE 22.9), i.e. the Finnish supply curve when Finland is on its own.
+
+## Update 2026-12-16 — ex-ante stage (B01 challengers `fundamental_v1`, `fundamental_v2`)
+Issued at 11:15 CET on D-1, after Fingrid's once-a-day forecasts (published 12:00 EET per dataset description) and
+before 12:00 CET gate closure. Every read is point-in-time (`published_at <= origin`). Inputs: Fingrid day-ahead
+demand/wind/solar forecasts; nuclear held at the last measured hour; neighbours' prices persisted from the origin's
+delivery day (tomorrow's come from the same auction); capacity proxy from the previous 30 days of flows.
+* v1 (CHP and hydro persisted from the previous day) produced scarcity prices (600 / 4,000 EUR/MWh) on 19 days.
+  Cause: district-heat CHP is price-responsive in Finland (daily means swing ~150-1,450 MW as plants switch to heat
+  pumps/e-boilers when power is cheap), so persisting a low-CHP day into a high-demand day starved supply.
+* v2 treats CHP as must-run (10th percentile of the same hour over 14 days) plus flexible supply up to the 90th
+  percentile at 40 EUR/MWh, and takes the hydro budget from the 7-day mean. Chosen among 8 variants on 2025 only.
+  Caveat: the CHP idea came from inspecting bad days that included some 2026 dates; its parameters were fitted on 2025.
+* Engine backtest, 2026 (348 days, out-of-sample): MAE 31.08 vs naive_1d 37.21 (difference CI [-9.7, -2.8]) and
+  mean_7d 37.28 (CI [-9.9, -2.9]); RMSE 50.8 vs 61.6; MAE in the top-10% price intervals 83.0 vs 97.8.
+* Weakest input: persisted neighbour prices. Next: a neighbour-price model, then a learned residual (hybrid).

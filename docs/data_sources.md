@@ -19,6 +19,8 @@ Checked 2026-12-16. "Verified" means observed in this session; everything else i
 * The official NTC datasets for the Swedish borders contain only sporadic zero rows in 2025-2026 (consistent with
   Nordic flow-based market coupling); FI-EE capacities stop in Oct 2026. The model therefore uses a documented proxy
   (99.5th percentile of the previous 30 days of measured flow per direction) where no official value exists.
+* Fingrid once-a-day day-ahead forecasts: consumption (165), wind (246), solar (247), published 12:00 EET on D-1
+  per the dataset descriptions; stored with `published_at_basis = publication_rule`.
 * Energy-Charts day-ahead prices for SE1, SE3, EE and NO4 (same internal-use licence as FI prices), 2025-01-01 onward.
 
 ## Publication timing rules

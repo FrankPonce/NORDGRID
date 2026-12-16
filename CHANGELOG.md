@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0 — 2026-12-16 — Ex-ante fundamental forecast (B01 challenger)
+
+### Added
+- `fundamental_v1` / `fundamental_v2`: FI + neighbours zonal dispatch issued at 11:15 CET from information published
+  before the origin (Fingrid day-ahead demand/wind/solar forecasts, persisted nuclear/CHP/hydro/neighbour prices).
+- v2: price-responsive CHP (must-run + flexible at 40 EUR/MWh) and 7-day hydro budget, chosen among 8 variants on
+  2025 only (research/fi_exante_calibrate.py).
+
+### Measured (engine backtest, 2026 = out-of-sample, 348 days)
+- fundamental_v2 MAE 31.08 EUR/MWh vs naive_1d 37.21 (CI of difference [-9.7, -2.8]) and mean_7d 37.28;
+  RMSE 50.8 vs 61.6; top-10% price intervals 83.0 vs 97.8.
+- fundamental_v1 MAE 32.8 but RMSE 90.6: scarcity-price failures from persisted CHP, fixed in v2.
+- No prospective (live) record yet: today's window had closed when the model was ready; the worker is not scheduled.
+
 ## 0.3.0 — 2026-12-16 — R2 started: fundamental market model (reconstruction stage)
 
 ### Added

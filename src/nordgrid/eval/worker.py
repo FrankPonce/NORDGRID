@@ -129,7 +129,7 @@ def backfill_fingrid(store: Store, since: date, until: date | None = None, only_
     http = src._Http(min_interval_s=2.5)
     out: dict = {}
     for metric, (_, _, kind) in src.FINGRID_DATASETS.items():
-        if kind == "forecast" or metric in only_skip:
+        if kind == "forecast" or metric in only_skip:  # 'dayahead' forecasts are single daily vintages: safe to backfill
             continue
         d = since
         span = 13 if kind == "realtime" else 31  # 3-minute series: keep each request under the 20k page size

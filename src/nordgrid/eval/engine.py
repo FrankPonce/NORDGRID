@@ -97,7 +97,10 @@ def commit_predictions(store: Store, track: str, model: Model, origin: datetime,
         raise AssertionError("leakage guard: history contains target-day data")
     targets = delivery_targets(day)
     t0 = time.perf_counter()
-    preds = model.predict(hist, [s for s, _ in targets])
+    if getattr(model, "needs_store", False):
+        preds = model.predict(hist, [s for s, _ in targets], store=store, origin=origin, day=day)
+    else:
+        preds = model.predict(hist, [s for s, _ in targets])
     compute_ms = (time.perf_counter() - t0) * 1000
     ih = _input_hash(hist)
     inserted = skipped = 0
@@ -147,7 +150,7 @@ def run_prospective(store: Store, now: datetime | None = None) -> list[dict]:
     for m in B01_MODELS:
         if has_predictions(store, "prospective", m.name, target_day):
             continue
-        if PROSPECTIVE_WINDOW_CET[0] <= local.time() < PROSPECTIVE_WINDOW_CET[1]:
+        if max(PROSPECTIVE_WINDOW_CET[0], m.origin_time) <= local.time() < PROSPECTIVE_WINDOW_CET[1]:
             origin = now.replace(second=0, microsecond=0)
             out.append(commit_predictions(store, "prospective", m, origin, target_day))
         elif local.time() >= dtime(12, 0):
@@ -158,17 +161,20 @@ def run_prospective(store: Store, now: datetime | None = None) -> list[dict]:
     return out
 
 
-def run_backtest(store: Store, start: date, end: date) -> dict:
+def run_backtest(store: Store, start: date, end: date, only: set[str] | None = None) -> dict:
     """Chronological backtest; already-committed days are skipped (never overwritten)."""
     counts: dict[str, int] = {}
     day = start
     while day <= end:
-        origin = datetime.combine(day - timedelta(days=1), dtime(10, 0), BRU).astimezone(UTC)
         for m in B01_MODELS:
+            if only and m.name not in only:
+                continue
+            origin = datetime.combine(day - timedelta(days=1), m.origin_time, BRU).astimezone(UTC)
             if has_predictions(store, "backtest", m.name, day):
                 continue
             r = commit_predictions(store, "backtest", m, origin, day)
-            counts[m.name] = counts.get(m.name, 0) + r["inserted"]
+            if r["inserted"]:  # abstentions (missing inputs) are retried on the next run, not counted
+                counts[m.name] = counts.get(m.name, 0) + r["inserted"]
         day += timedelta(days=1)
     return counts
 

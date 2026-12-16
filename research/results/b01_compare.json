@@ -1,0 +1,137 @@
+{
+  "common_targets": 47379,
+  "periods": {
+    "2025 (calibration year: in-sample params)": {
+      "days": 349,
+      "day_weighted_mae": {
+        "fundamental_v2": 24.84,
+        "naive_1d": 35.46,
+        "mean_7d": 36.43,
+        "naive_7d": 44.83
+      },
+      "rmse": {
+        "fundamental_v2": 45.25,
+        "naive_1d": 57.65,
+        "mean_7d": 51.86,
+        "naive_7d": 68.12
+      },
+      "fundamental_v2_minus": {
+        "naive_1d": {
+          "mae_diff": -10.63,
+          "ci95": [
+            -16.42,
+            -3.63
+          ]
+        },
+        "mean_7d": {
+          "mae_diff": -11.59,
+          "ci95": [
+            -16.48,
+            -5.26
+          ]
+        },
+        "naive_7d": {
+          "mae_diff": -20.0,
+          "ci95": [
+            -25.83,
+            -14.21
+          ]
+        }
+      },
+      "mae_top10pct_price_intervals": {
+        "fundamental_v2": 70.89,
+        "naive_1d": 83.17,
+        "mean_7d": 96.92,
+        "naive_7d": 113.42
+      }
+    },
+    "2026 (out-of-sample)": {
+      "days": 348,
+      "day_weighted_mae": {
+        "fundamental_v2": 31.08,
+        "naive_1d": 37.21,
+        "mean_7d": 37.28,
+        "naive_7d": 47.55
+      },
+      "rmse": {
+        "fundamental_v2": 50.84,
+        "naive_1d": 61.64,
+        "mean_7d": 55.5,
+        "naive_7d": 71.86
+      },
+      "fundamental_v2_minus": {
+        "naive_1d": {
+          "mae_diff": -6.13,
+          "ci95": [
+            -9.67,
+            -2.8
+          ]
+        },
+        "mean_7d": {
+          "mae_diff": -6.2,
+          "ci95": [
+            -9.89,
+            -2.94
+          ]
+        },
+        "naive_7d": {
+          "mae_diff": -16.47,
+          "ci95": [
+            -21.51,
+            -11.18
+          ]
+        }
+      },
+      "mae_top10pct_price_intervals": {
+        "fundamental_v2": 82.97,
+        "naive_1d": 97.76,
+        "mean_7d": 102.29,
+        "naive_7d": 118.61
+      }
+    },
+    "all": {
+      "days": 697,
+      "day_weighted_mae": {
+        "fundamental_v2": 27.96,
+        "naive_1d": 36.34,
+        "mean_7d": 36.85,
+        "naive_7d": 46.19
+      },
+      "rmse": {
+        "fundamental_v2": 49.17,
+        "naive_1d": 60.43,
+        "mean_7d": 54.39,
+        "naive_7d": 70.72
+      },
+      "fundamental_v2_minus": {
+        "naive_1d": {
+          "mae_diff": -8.38,
+          "ci95": [
+            -11.8,
+            -4.31
+          ]
+        },
+        "mean_7d": {
+          "mae_diff": -8.9,
+          "ci95": [
+            -12.15,
+            -5.4
+          ]
+        },
+        "naive_7d": {
+          "mae_diff": -18.24,
+          "ci95": [
+            -22.03,
+            -14.3
+          ]
+        }
+      },
+      "mae_top10pct_price_intervals": {
+        "fundamental_v2": 78.72,
+        "naive_1d": 92.8,
+        "mean_7d": 100.11,
+        "naive_7d": 116.41
+      }
+    }
+  }
+}
