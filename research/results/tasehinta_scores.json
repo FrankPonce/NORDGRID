@@ -1,0 +1,74 @@
+{
+  "august": {
+    "mae": 27.08,
+    "pinball": 6.22,
+    "spike_brier": 0.0648,
+    "direction_brier": 0.4207,
+    "coverage_p10_p90": 0.824,
+    "mae_baseline_imbalance_equals_spot": 29.66,
+    "mae_by_hour_ahead": {
+      "1": 21.76,
+      "2": 24.83,
+      "5": 27.99,
+      "10": 28.81
+    },
+    "share_spike_quarters": 0.172,
+    "mean_abs_gap_to_spot": 29.66,
+    "daily_mae_ci95": [
+      17.02,
+      37.57
+    ],
+    "worst3_days_share_of_error": 0.219,
+    "days": 33,
+    "rows_scored": 29760,
+    "rows_missing_actuals": 0
+  },
+  "september": {
+    "mae": 40.05,
+    "pinball": 11.02,
+    "spike_brier": 0.0837,
+    "direction_brier": 0.3806,
+    "coverage_p10_p90": 0.814,
+    "mae_baseline_imbalance_equals_spot": 46.4,
+    "mae_by_hour_ahead": {
+      "1": 35.38,
+      "2": 38.82,
+      "5": 40.57,
+      "10": 41.78
+    },
+    "share_spike_quarters": 0.25,
+    "mean_abs_gap_to_spot": 46.4,
+    "daily_mae_ci95": [
+      33.16,
+      47.06
+    ],
+    "worst3_days_share_of_error": 0.315,
+    "days": 30,
+    "rows_scored": 26880,
+    "rows_missing_actuals": 0
+  },
+  "october_test": {
+    "mae": 25.66,
+    "pinball": 6.7,
+    "spike_brier": 0.0537,
+    "direction_brier": 0.3819,
+    "coverage_p10_p90": 0.886,
+    "mae_baseline_imbalance_equals_spot": 30.03,
+    "mae_by_hour_ahead": {
+      "1": 20.98,
+      "2": 24.49,
+      "5": 26.24,
+      "10": 26.77
+    },
+    "share_spike_quarters": 0.149,
+    "mean_abs_gap_to_spot": 30.03,
+    "daily_mae_ci95": [
+      18.72,
+      32.9
+    ],
+    "worst3_days_share_of_error": 0.282,
+    "days": 30,
+    "rows_scored": 26920,
+    "rows_missing_actuals": 0
+  }
+}
