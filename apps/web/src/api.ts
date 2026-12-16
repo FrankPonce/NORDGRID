@@ -1,0 +1,171 @@
+// Thin client for the NORDGRID /v1 API. The UI uses exactly the same endpoints as agents.
+
+export type Interval = {
+  index: number
+  start_utc: string
+  end_utc: string
+  price_eur_mwh: number
+  buy_eur_kwh: number
+  sell_eur_kwh: number
+  load_kw: number
+  pv_available_kw: number
+  pv_used_kw: number
+  import_kw: number
+  export_kw: number
+  charge_kw: number
+  discharge_kw: number
+  soc_start_kwh: number
+  soc_end_kwh: number
+  cost_eur: number
+}
+
+export type PolicySummary = {
+  label: string
+  feasible: boolean
+  cost_eur: number
+  kpis: Record<string, number | null>
+  ledger: Record<string, number | string[]>
+  solver_status: string
+}
+
+export type Battery = {
+  capacity_kwh: number
+  max_charge_kw: number
+  max_discharge_kw: number
+  eta_charge: number
+  eta_discharge: number
+  reserve_kwh: number
+  wear_eur_per_kwh: number
+  initial_soc_kwh?: number | null
+  allow_grid_charging: boolean
+  allow_export_from_battery: boolean
+}
+
+export type Profile = {
+  synthetic: boolean
+  label: string
+  consumption: { annual_kwh: number; heating: 'none' | 'electric' | 'heat_pump'; source: string }
+  solar: { capacity_kwp: number; tilt_deg: number; azimuth_deg: number }
+  battery: Battery | null
+  grid: { import_limit_kw: number; export_limit_kw: number }
+  tariff: Record<string, number | string | null>
+}
+
+export type OptimiseResult = {
+  run_id: string
+  feasible: boolean
+  day_local: string
+  interval_minutes: number
+  schedule_policy: string
+  cost_eur: number
+  baseline_cost_eur: number
+  savings_eur: number
+  note?: string
+  policies: Record<string, PolicySummary>
+  intervals: Interval[]
+  binding_constraints: { constraint: string; intervals: number[]; limit: number; unit: string }[]
+  profile: Profile
+  scene?: SceneManifest
+}
+
+export type SceneManifest = {
+  scene_id: string
+  scenario_id: string
+  revision: number
+  run_id: string | null
+  result_status: 'not_run' | 'current' | 'stale_needs_rerun'
+  day_local: string | null
+  interval_index: number
+  assets: { id: string; type: string }[]
+}
+
+export type Envelope<T> = {
+  status: 'ok' | 'error'
+  payload: T
+  warnings: string[]
+  assumptions: string[]
+  sources: { id: string; name: string; licence: string; redistribution: string }[]
+  freshness: Record<string, string | boolean | null>
+  data_status?: string
+  error?: { code: string; message: string; next_step?: string | null; details?: unknown }
+}
+
+export class ApiError extends Error {
+  code: string
+  nextStep?: string | null
+  constructor(code: string, message: string, nextStep?: string | null) {
+    super(message)
+    this.code = code
+    this.nextStep = nextStep
+  }
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<Envelope<T>> {
+  let res: Response
+  try {
+    res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...init })
+  } catch {
+    throw new ApiError('UNAVAILABLE', 'The NORDGRID API is not reachable.', 'Start it with: uv run nordgrid-api')
+  }
+  const body = await res.json().catch(() => null)
+  if (!res.ok || !body || body.status === 'error') {
+    const e = body?.error
+    throw new ApiError(e?.code ?? 'UNAVAILABLE', e?.message ?? `HTTP ${res.status}`, e?.next_step)
+  }
+  return body as Envelope<T>
+}
+
+export const api = {
+  health: () => fetch('/v1/health').then((r) => r.json()),
+  createScene: (profile: Partial<Profile>, day: string) =>
+    call<OptimiseResult>('/v1/scenes', { method: 'POST', body: JSON.stringify({ profile, day, run: true }) }),
+  configureAsset: (sceneId: string, assetId: string, parameters: object | null, expectedRevision: number) =>
+    call<{ scene: SceneManifest }>(`/v1/scenes/${sceneId}/assets/${assetId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ parameters, expected_revision: expectedRevision }),
+    }),
+  runScene: (sceneId: string, day: string) =>
+    call<OptimiseResult>(`/v1/scenes/${sceneId}/run?day=${day}`, { method: 'POST' }),
+  explain: (runId: string, index: number) =>
+    call<{ explanations: { action: string; reason: string; binding_constraints: string[] }[] }>(
+      `/v1/runs/${runId}/explain?interval_index=${index}`,
+    ),
+  investments: (profile: Partial<Profile>, options: object[]) =>
+    call<InvestResult>('/v1/home/investments', { method: 'POST', body: JSON.stringify({ profile, options }) }),
+  benchmarks: () => call<BenchResult>('/v1/benchmarks'),
+}
+
+export type FinanceRow = {
+  label: string
+  annual_savings_eur: number
+  npv_eur: number
+  simple_payback_years: number | null
+  break_even_capex_eur: number
+  monthly_savings_eur: Record<string, number>
+}
+
+export type InvestResult = {
+  options: { label: string; capex_eur: number; by_policy: Record<string, FinanceRow> }[]
+  method: { description: string; sample_period: string[]; skipped_days_missing_prices: string[] }
+  disclaimer: string
+  finance: { lifetime_years: number; discount_rate: number }
+}
+
+export type BoardRow = {
+  model: string
+  model_version: string
+  n: number
+  origins: number
+  mae: number
+  rmse: number
+  bias: number
+  skill_vs_naive_7d: number | null
+  first_target: string
+  last_target: string
+}
+
+export type BenchResult = {
+  benchmarks: Record<string, { title: string; status: string }>
+  B01: Record<'prospective' | 'backtest', { models: BoardRow[]; pending_predictions: number; missed_origins: number }>
+  chain: { ok: boolean; checked: number }
+}

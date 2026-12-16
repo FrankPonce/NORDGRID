@@ -1,0 +1,64 @@
+# NORDGRID
+
+Agent-native household energy simulation for Finland. A 3D digital twin of a house shows exactly what a
+deterministic battery optimiser does with real published day-ahead prices, and answers one question honestly:
+**is a battery worth it for this house?** People, the REST API and MCP agents all call the same services and get
+the same numbers.
+
+Status: R0 complete, R1 vertical slice working (see [CHANGELOG](CHANGELOG.md)). Advisory only; no device control.
+Household load and solar are **synthetic** unless you upload a CSV, so every saving shown is a simulation.
+
+## Run it
+
+```powershell
+uv sync
+uv run nordgrid-worker backfill --since 2023-01-01   # archive FI day-ahead prices (~3 min)
+uv run nordgrid-api                                  # http://127.0.0.1:8000/docs
+cd apps/web; npm install; npm run dev                # http://localhost:5173
+```
+
+Agents: `uv run nordgrid-mcp` (stdio) or `uv run nordgrid-mcp --http`. A headless example that compares two
+battery sizes without a browser: `uv run python examples/mcp_client.py 2026-12-15`.
+
+Claude Desktop / Claude Code MCP config:
+
+```json
+{ "mcpServers": { "nordgrid": { "command": "uv", "args": ["run", "--project", "D:/Repos/NORGRID", "nordgrid-mcp"] } } }
+```
+
+## Continuous evaluation (runs without Claude or any LLM)
+
+`nordgrid-worker tick` ingests prices and weather vintages, commits tomorrow's price forecasts before gate closure,
+scores everything whose actual price is published, and writes `reports/daily/<date>.md`. Schedule it every 15 min:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/install_worker_task.ps1
+```
+
+or `docker compose up -d worker`. Set `ENTSOE_TOKEN` and `FINGRID_API_KEY` to enable those sources.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `src/nordgrid/domain` | Profile models, tariff ledger, MILP optimiser, independent constraint checker, baseline policies, synthetic generators |
+| `src/nordgrid/data` | SQLite store (point-in-time, revisions, raw payload archive), source adapters |
+| `src/nordgrid/services` | The only business-logic layer: envelope, typed errors, market/home/scene services |
+| `src/nordgrid/api`, `src/nordgrid/mcp` | Thin REST and MCP adapters |
+| `src/nordgrid/eval` | Benchmark models, immutable prediction ledger, scoring, worker |
+| `apps/web` | React + React Three Fiber diorama, timeline, inspector, 2D view, investment and Lab sheets |
+| `docs/` | Spec package, ADRs, data-source audit, traceability, methodology |
+
+## Tests
+
+`uv run pytest` — solver fixtures (hand-computed arbitrage, negative prices, reserve, terminal rule, wear,
+infeasibility), a property test that the MILP is never beaten by any baseline and never violates a constraint,
+DST days (92/100 intervals), CSV import, investment no-payback case, scene revision conflicts, UI/REST/MCP parity,
+point-in-time leakage, prediction immutability and hash chain.
+
+## Data and licences
+
+See [docs/data_sources.md](docs/data_sources.md). The keyless price source used today (Energy-Charts) is licensed
+for private/internal use only, so **a public deployment with real prices is blocked** until ENTSO-E terms or a
+Nord Pool licence are cleared. Fingrid- and Open-Meteo-related conventions are reused with attribution from the
+MIT-licensed TaseHinta project (Team EDISS #1, Since AI 2026).

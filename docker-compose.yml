@@ -1,0 +1,13 @@
+services:
+  api:
+    build: .
+    ports: ["8000:8000"]
+    volumes: ["./data:/data"]
+  worker:
+    build: .
+    command: ["uv", "run", "--no-sync", "nordgrid-worker", "loop", "--every", "900"]
+    volumes: ["./data:/data", "./reports:/app/reports"]
+    environment:
+      - ENTSOE_TOKEN
+      - FINGRID_API_KEY
+    restart: unless-stopped
