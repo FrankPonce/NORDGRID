@@ -84,7 +84,26 @@ def _scales(c: Consumption) -> tuple[float, float]:
     return _SCALE_CACHE[key]
 
 
+_PROFILE_CACHE: dict[tuple, np.ndarray] = {}
+_CACHE_MAX = 4000
+
+
+def _cached(key: tuple, build) -> np.ndarray:
+    """Deterministic profiles are memoised (full-year replays rebuild the same day for every option)."""
+    hit = _PROFILE_CACHE.get(key)
+    if hit is None:
+        if len(_PROFILE_CACHE) >= _CACHE_MAX:
+            _PROFILE_CACHE.clear()
+        hit = _PROFILE_CACHE[key] = build()
+    return hit.copy()
+
+
 def load_profile_kw(starts_utc: list[datetime], dt_h: float, c: Consumption) -> np.ndarray:
+    key = ("load", starts_utc[0].isoformat() if starts_utc else "", len(starts_utc), dt_h, c.model_dump_json())
+    return _cached(key, lambda: _load_profile_kw(starts_utc, dt_h, c))
+
+
+def _load_profile_kw(starts_utc: list[datetime], dt_h: float, c: Consumption) -> np.ndarray:
     a_scale, h_scale = _scales(c)
     out = np.empty(len(starts_utc))
     for i, s in enumerate(starts_utc):
@@ -114,6 +133,12 @@ def _sun_position(ts_utc: datetime, lat: float, lon: float) -> tuple[float, floa
 
 
 def solar_profile_kw(starts_utc: list[datetime], dt_h: float, solar: Solar, loc: Location) -> np.ndarray:
+    key = ("pv", starts_utc[0].isoformat() if starts_utc else "", len(starts_utc), dt_h, solar.model_dump_json(),
+           loc.model_dump_json())
+    return _cached(key, lambda: _solar_profile_kw(starts_utc, dt_h, solar, loc))
+
+
+def _solar_profile_kw(starts_utc: list[datetime], dt_h: float, solar: Solar, loc: Location) -> np.ndarray:
     out = np.zeros(len(starts_utc))
     if solar.capacity_kwp <= 0:
         return out

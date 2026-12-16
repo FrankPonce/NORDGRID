@@ -208,6 +208,9 @@ button:disabled { cursor: default; }
 .sheet thead th { color: var(--ink-2); font-size: 0.78rem; }
 .sheet input[type='number'] { width: 100px; padding: 5px 8px; border: 1px solid rgba(18, 32, 47, 0.3); border-radius: 8px; background: #fff; color: var(--ink); color-scheme: light; }
 .sheet .verdict-btn { width: auto; padding: 10px 20px; }
+.linklike-ink { background: none; border: 0; padding: 0; color: var(--turquoise-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.job { display: flex; align-items: center; gap: 12px; font-size: 0.88rem; margin: 0.6rem 0; }
+.job progress { flex: 1; accent-color: var(--turquoise-ink); }
 .verdict .sub { display: block; font-size: 0.76rem; color: var(--ink-2); }
 .verdict tr th::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: 0; }
 .verdict tr.good th::before { background: var(--turquoise-ink); }

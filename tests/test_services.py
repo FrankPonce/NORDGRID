@@ -120,16 +120,25 @@ def _strip(d):
 
 
 def test_ui_rest_mcp_parity(store):
+    import contextlib
+    import io
+
     from nordgrid.mcp import server as mcp_server
 
+    # the same principal on every surface: a REST token for the local tenant that MCP stdio runs as
+    from nordgrid.services.auth import main as admin
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        admin(["token-create", "--tenant", "local"])
+    hdr = {"Authorization": f"Bearer {buf.getvalue().strip()}"}
     direct = home.optimise(DEMO, "2026-03-10")
-    rest = TestClient(app).post("/v1/home/optimise", json={"profile": DEMO, "day": "2026-03-10"}).json()
+    rest = TestClient(app).post("/v1/home/optimise", json={"profile": DEMO, "day": "2026-03-10"}, headers=hdr).json()
     res = asyncio.run(mcp_server.server.call_tool("home_optimise", {"day": "2026-03-10", "profile": DEMO}))
     mcp_payload = _mcp_json(res)
     assert _strip(direct["payload"]) == _strip(rest["payload"]) == _strip(mcp_payload["payload"])
     # same run id resolves identically through REST and MCP
     rid = rest["payload"]["run_id"]
-    a = TestClient(app).get(f"/v1/runs/{rid}/explain").json()["payload"]["explanations"]
+    a = TestClient(app).get(f"/v1/runs/{rid}/explain", headers=hdr).json()["payload"]["explanations"]
     b = _mcp_json(asyncio.run(mcp_server.server.call_tool("home_explain_schedule", {"run_id": rid})))
     assert a == b["payload"]["explanations"]
 
@@ -153,3 +162,15 @@ def test_rest_error_envelope(store):
     assert body["status"] == "error" and body["error"]["code"] == "INVALID_INPUT"
     r = TestClient(app).post("/v1/home/optimise", json={"day": "2026-03-10", "horizon_hours": 500})
     assert r.json()["error"]["code"] == "INVALID_INPUT"
+
+
+def test_concurrent_solves_do_not_block(store):
+    """Regression guard for the unexplained API stall of 2026-12-16: parallel solves + a health read."""
+    import concurrent.futures as cf
+
+    client = TestClient(app)
+    days = [f"2026-03-{d:02d}" for d in range(2, 14)]
+    with cf.ThreadPoolExecutor(12) as ex:
+        codes = list(ex.map(lambda d: client.post("/v1/home/optimise", json={"profile": DEMO, "day": d}).status_code, days))
+    assert set(codes) <= {200, 429}
+    assert client.get("/v1/health").status_code == 200

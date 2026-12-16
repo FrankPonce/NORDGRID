@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from ..data.store import iso, utcnow
 from ..domain.models import HouseholdProfile
 from . import home
-from .common import NordgridError, envelope, get_store, new_id
+from .common import NordgridError, can_see, envelope, get_store, new_id, owner
 
 SCENE_SCHEMA_VERSION = "scene-1.0"
 ASSET_LAYOUT = {
@@ -39,16 +39,17 @@ def _assets(p: HouseholdProfile) -> list[dict]:
 
 def _load(scene_id: str) -> dict:
     with get_store().connect() as c:
-        r = c.execute("SELECT manifest_json FROM scenes WHERE scene_id=?", (scene_id,)).fetchone()
-    if not r:
+        r = c.execute("SELECT manifest_json, owner FROM scenes WHERE scene_id=?", (scene_id,)).fetchone()
+    if not r or not can_see(r["owner"]):
         raise NordgridError("NOT_FOUND", f"Scene {scene_id} not found")
     return json.loads(r["manifest_json"])
 
 
 def _save(m: dict) -> None:
     with get_store().connect() as c:
-        c.execute("INSERT INTO scenes VALUES (?,?,?) ON CONFLICT(scene_id) DO UPDATE SET manifest_json=excluded.manifest_json,"
-                  " updated_at=excluded.updated_at", (m["scene_id"], json.dumps(m), iso(utcnow())))
+        c.execute("INSERT INTO scenes (scene_id, manifest_json, updated_at, owner) VALUES (?,?,?,?) ON CONFLICT(scene_id) "
+                  "DO UPDATE SET manifest_json=excluded.manifest_json, updated_at=excluded.updated_at",
+                  (m["scene_id"], json.dumps(m), iso(utcnow()), owner()))
 
 
 def _scenario(m: dict) -> HouseholdProfile:

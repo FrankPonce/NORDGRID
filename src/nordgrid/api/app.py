@@ -5,10 +5,11 @@ from __future__ import annotations
 import os
 import threading
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import Body, FastAPI, Query, Request
+from fastapi import Body, Depends, FastAPI, Header, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,12 +17,27 @@ from pydantic import BaseModel, Field
 
 from .. import __version__
 from ..data.store import ROOT
-from ..services import home, market, scene
-from ..services.common import NordgridError
+from ..services import auth, home, jobs, market, profiles, scene
+from ..services.common import NordgridError, current_principal
 
-app = FastAPI(title="NORDGRID API", version=__version__,
+
+async def bind_principal(request: Request, authorization: str | None = Header(None)) -> None:
+    """Resolve the caller once per request; services read it from a context variable (async so it propagates)."""
+    client = request.client.host if request.client else "unknown"
+    current_principal.set(auth.principal_from_bearer(authorization, client))
+
+
+@asynccontextmanager
+async def _lifespan(_: FastAPI):
+    jobs.recover_interrupted()
+    yield
+
+
+app = FastAPI(title="NORDGRID API", version=__version__, dependencies=[Depends(bind_principal)], lifespan=_lifespan,
               description="Agent-native household energy simulation. Same services as the MCP server and the web UI. "
-                          "Advisory only: no device control.")
+                          "Advisory only: no device control. Anonymous callers get public read and rate-limited "
+                          "synthetic compute; private profiles and writes need a Bearer token with scopes.")
+
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["GET", "POST", "PATCH"], allow_headers=["*"])
 
@@ -38,18 +54,22 @@ RATE = float(os.environ.get("NORDGRID_COMPUTE_PER_MIN", "30"))
 
 
 def _limit(req: Request, cost: float = 1.0) -> None:
-    key = req.client.host if req.client else "anon"
+    p = current_principal.get() or auth.LOCAL
+    p.require("compute")
+    key = p.tenant  # anonymous callers are keyed by client address, token holders by tenant
+    rate = RATE * (4 if p.authenticated else 1)
     now = time.monotonic()
     with _LOCK:
-        tokens, last = _BUCKETS.get(key, (RATE, now))
-        tokens = min(RATE, tokens + (now - last) * RATE / 60)
+        tokens, last = _BUCKETS.get(key, (rate, now))
+        tokens = min(rate, tokens + (now - last) * rate / 60)
         if tokens < cost:
-            raise NordgridError("RATE_LIMIT", "Compute quota exceeded", {"per_minute": RATE}, "Retry in a minute.")
+            raise NordgridError("RATE_LIMIT", "Compute quota exceeded", {"per_minute": rate}, "Retry in a minute.")
         _BUCKETS[key] = (tokens - cost, now)
 
 
 class OptimiseReq(BaseModel):
     profile: dict = Field(default_factory=dict, description="HouseholdProfile; empty = synthetic demo house")
+    profile_id: str | None = Field(None, description="Stored private profile (needs private:read)")
     day: str = Field(..., description="Local Europe/Helsinki date YYYY-MM-DD")
     horizon_hours: int = 24
     objective: str = "min_cost"
@@ -59,12 +79,14 @@ class OptimiseReq(BaseModel):
 
 class BacktestReq(BaseModel):
     profile: dict = Field(default_factory=dict)
+    profile_id: str | None = Field(None, description="Stored private profile (needs private:read)")
     start_day: str
     end_day: str
 
 
 class InvestReq(BaseModel):
     profile: dict = Field(default_factory=dict)
+    profile_id: str | None = Field(None, description="Stored private profile (needs private:read)")
     options: list[dict]
     lifetime_years: int = 12
     discount_rate: float = 0.04
@@ -116,20 +138,62 @@ async def csv_upload(request: Request) -> dict:
 @app.post("/v1/home/optimise")
 def optimise(req: OptimiseReq, request: Request) -> dict:
     _limit(request)
-    return home.optimise(req.profile, req.day, req.horizon_hours, req.reserve_kwh, req.objective, req.dry_run)
+    return home.optimise(profiles.resolve(req.profile, req.profile_id), req.day, req.horizon_hours, req.reserve_kwh, req.objective, req.dry_run)
 
 
 @app.post("/v1/home/backtest")
 def backtest(req: BacktestReq, request: Request) -> dict:
     _limit(request, 5)
-    return home.backtest(req.profile, req.start_day, req.end_day)
+    return home.backtest(profiles.resolve(req.profile, req.profile_id), req.start_day, req.end_day)
 
 
 @app.post("/v1/home/investments")
 def investments(req: InvestReq, request: Request) -> dict:
     _limit(request, 10)
-    return home.compare_investments(req.profile, req.options, req.lifetime_years, req.discount_rate,
+    return home.compare_investments(profiles.resolve(req.profile, req.profile_id), req.options, req.lifetime_years, req.discount_rate,
                                     req.annual_savings_degradation, req.price_escalation)
+
+
+@app.post("/v1/jobs/investments", status_code=202)
+def investment_job(req: InvestReq, request: Request) -> dict:
+    """Full-year replay (365 days, charge carried overnight) as a background job; poll /v1/jobs/{job_id}."""
+    _limit(request, 10)
+    body = req.model_dump()
+    body["profile"] = profiles.resolve(req.profile, req.profile_id)
+    if not isinstance(body["profile"], dict):
+        body["profile"] = body["profile"].model_dump()
+    return jobs.submit_investment((current_principal.get() or auth.LOCAL).tenant, body)
+
+
+@app.get("/v1/jobs/{job_id}")
+def job_get(job_id: str) -> dict:
+    return jobs.get(job_id, (current_principal.get() or auth.LOCAL).tenant)
+
+
+@app.post("/v1/jobs/{job_id}/cancel")
+def job_cancel(job_id: str) -> dict:
+    return jobs.cancel(job_id, (current_principal.get() or auth.LOCAL).tenant)
+
+
+class ProfileWrite(BaseModel):
+    profile: dict
+    profile_id: str | None = None
+    confirmation_token: str | None = None
+
+
+@app.post("/v1/profiles/preview")
+def profile_preview(req: ProfileWrite) -> dict:
+    return profiles.preview(req.profile, req.profile_id)
+
+
+@app.post("/v1/profiles")
+def profile_commit(req: ProfileWrite, idempotency_key: str | None = Header(None)) -> dict:
+    return profiles.commit(req.profile, req.confirmation_token, idempotency_key, req.profile_id)
+
+
+@app.get("/v1/profiles/{profile_id}")
+def profile_get(profile_id: str) -> dict:
+    return profiles.get(profile_id)
 
 
 @app.get("/v1/runs/{run_id}")
@@ -183,10 +247,30 @@ if _DIST.exists():
         return FileResponse(f if path and f.is_file() else _DIST / "index.html")
 
 
+def _file_logging() -> dict:
+    """Log to a rotating file, not stdout. A stdout pipe that stops being drained (e.g. by a process supervisor on
+    Windows) blocks every write and freezes the event loop; per-request access lines make that likely."""
+    log_dir = Path(os.environ.get("NORDGRID_LOG_DIR", ROOT / "data" / "logs"))
+    log_dir.mkdir(parents=True, exist_ok=True)
+    handler = {"class": "logging.handlers.RotatingFileHandler", "filename": str(log_dir / "api.log"),
+               "maxBytes": 5_000_000, "backupCount": 3, "encoding": "utf-8", "formatter": "plain"}
+    return {
+        "version": 1, "disable_existing_loggers": False,
+        "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
+        "handlers": {"file": handler},
+        "loggers": {"uvicorn": {"handlers": ["file"], "level": "INFO"},
+                    "uvicorn.access": {"handlers": ["file"], "level": "INFO", "propagate": False},
+                    "nordgrid": {"handlers": ["file"], "level": "INFO"}},
+    }
+
+
 def main() -> None:
     import uvicorn
 
-    uvicorn.run("nordgrid.api.app:app", host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", "8000")))
+    host, port = os.environ.get("HOST", "127.0.0.1"), int(os.environ.get("PORT", "8000"))
+    print(f"NORDGRID API on http://{host}:{port} (logs: data/logs/api.log)", flush=True)
+    uvicorn.run("nordgrid.api.app:app", host=host, port=port, log_config=_file_logging(),
+                access_log=os.environ.get("NORDGRID_ACCESS_LOG", "1") == "1", timeout_keep_alive=5)
 
 
 if __name__ == "__main__":

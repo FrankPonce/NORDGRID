@@ -27,9 +27,9 @@ from __future__ import annotations
 
 import time
 
+import highspy
 import numpy as np
 from scipy import sparse
-from scipy.optimize import Bounds, LinearConstraint, milp
 
 from .problem import Problem, Schedule
 
@@ -134,18 +134,8 @@ def optimise(problem: Problem, time_limit_s: float = 20.0, mip_rel_gap: float = 
     hi = np.concatenate(rhi + [np.array([np.inf])])
 
     t0 = time.perf_counter()
-    res = milp(
-        c,
-        constraints=LinearConstraint(A.tocsr(), lo, hi),
-        integrality=integrality,
-        bounds=Bounds(lb, ub),
-        options={"time_limit": time_limit_s, "mip_rel_gap": mip_rel_gap, "disp": False},
-    )
+    x, status, gap = _solve_highs(c, A.tocsc(), lo, hi, lb, ub, integrality, time_limit_s, mip_rel_gap)
     elapsed = time.perf_counter() - t0
-    if res.x is None:
-        raise InfeasibleError(f"Solver found no feasible schedule: {res.message}", {"status": int(res.status)})
-
-    x = res.x
     sched = Schedule(
         policy="optimised",
         import_kw=_clean(x[I_IMP : I_IMP + n]),
@@ -154,12 +144,51 @@ def optimise(problem: Problem, time_limit_s: float = 20.0, mip_rel_gap: float = 
         discharge_kw=_clean(x[I_DIS : I_DIS + n]),
         pv_used_kw=_clean(x[I_PV : I_PV + n]),
         soc_kwh=x[I_E : I_E + n + 1].copy(),
-        solver_status="optimal" if res.status == 0 else f"status_{res.status}:{res.message}",
-        mip_gap=float(getattr(res, "mip_gap", 0.0) or 0.0),
+        solver_status=status,
+        mip_gap=gap,
         solve_seconds=elapsed,
     )
     sched.binding = binding_constraints(problem, sched)
     return sched
+
+
+def _solve_highs(c, A_csc, row_lo, row_hi, lb, ub, integrality, time_limit_s, mip_rel_gap):
+    """Solve with HiGHS in single-threaded mode.
+
+    HiGHS otherwise starts a process-wide pool of native worker threads on first use. On Windows that pool was
+    observed to block Python thread creation (threading.Thread.start never returned), which froze the API and the
+    test suite intermittently (2026-12-16). threads=1 creates no pool; our problems are small enough not to need it.
+    """
+    h = highspy.Highs()
+    h.setOptionValue("output_flag", False)
+    h.setOptionValue("threads", 1)
+    h.setOptionValue("time_limit", float(time_limit_s))
+    h.setOptionValue("mip_rel_gap", float(mip_rel_gap))
+    lp = highspy.HighsLp()
+    lp.num_col_, lp.num_row_ = int(A_csc.shape[1]), int(A_csc.shape[0])
+    inf = highspy.kHighsInf
+    lp.col_cost_ = np.asarray(c, float)
+    lp.col_lower_ = np.asarray(lb, float)
+    lp.col_upper_ = np.where(np.isinf(ub), inf, ub).astype(float)
+    lp.row_lower_ = np.where(np.isinf(row_lo), -inf, row_lo).astype(float)
+    lp.row_upper_ = np.where(np.isinf(row_hi), inf, row_hi).astype(float)
+    lp.a_matrix_.format_ = highspy.MatrixFormat.kColwise
+    lp.a_matrix_.start_ = A_csc.indptr.astype(np.int32)
+    lp.a_matrix_.index_ = A_csc.indices.astype(np.int32)
+    lp.a_matrix_.value_ = A_csc.data.astype(float)
+    lp.integrality_ = [highspy.HighsVarType.kInteger if k else highspy.HighsVarType.kContinuous for k in integrality]
+    h.passModel(lp)
+    h.run()
+    ms = h.getModelStatus()
+    info = h.getInfo()
+    if ms == highspy.HighsModelStatus.kOptimal:
+        status = "optimal"
+    elif info.primal_solution_status == 2:  # feasible incumbent (e.g. time limit reached)
+        status = f"feasible:{h.modelStatusToString(ms)}"
+    else:
+        raise InfeasibleError(f"Solver found no feasible schedule: {h.modelStatusToString(ms)}", {"status": str(ms)})
+    x = np.asarray(h.getSolution().col_value, float)
+    return x, status, float(info.mip_gap) if np.isfinite(info.mip_gap) else 0.0
 
 
 def _clean(a: np.ndarray) -> np.ndarray:

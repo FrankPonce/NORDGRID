@@ -26,6 +26,15 @@ Claude Desktop / Claude Code MCP config:
 { "mcpServers": { "nordgrid": { "command": "uv", "args": ["run", "--project", "D:/Repos/NORGRID", "nordgrid-mcp"] } } }
 ```
 
+## Access, jobs and browser tests
+
+* Anonymous callers get public data and rate-limited synthetic compute. Private profiles and writes need a token:
+  `uv run nordgrid-admin token-create --tenant my-installer` (printed once; only its hash is stored), then send
+  `Authorization: Bearer <token>`. Saving a profile is preview -> confirm (+ `Idempotency-Key`).
+* Full-year investment replay runs as a job: `POST /v1/jobs/investments`, poll `GET /v1/jobs/{id}`.
+* Browser tests (Edge on Windows, Chromium in CI): `cd apps/web; npm run test:e2e`.
+* Secrets such as `FINGRID_API_KEY` and `ENTSOE_TOKEN` are read from the git-ignored `.env` at the repo root.
+
 ## Continuous evaluation (runs without Claude or any LLM)
 
 `nordgrid-worker tick` ingests prices and weather vintages, commits tomorrow's price forecasts before gate closure,
@@ -51,7 +60,7 @@ or `docker compose up -d worker`. Set `ENTSOE_TOKEN` and `FINGRID_API_KEY` to en
 
 ## Tests
 
-`uv run pytest` — solver fixtures (hand-computed arbitrage, negative prices, reserve, terminal rule, wear,
+`uv run pytest` — access control (scopes, tenant isolation, confirmation, idempotency, jobs), solver fixtures (hand-computed arbitrage, negative prices, reserve, terminal rule, wear,
 infeasibility), a property test that the MILP is never beaten by any baseline and never violates a constraint,
 DST days (92/100 intervals), CSV import, investment no-payback case, scene revision conflicts, UI/REST/MCP parity,
 point-in-time leakage, prediction immutability and hash chain.

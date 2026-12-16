@@ -1,5 +1,8 @@
 """MCP adapter (stdio; Streamable HTTP via --http). Thin wrapper over nordgrid.services.
 
+The stdio transport serves the local user, so calls run as the trusted local principal (all scopes, own tenant).
+Remote Streamable HTTP must not be exposed beyond localhost until OAuth-compatible auth is added.
+
 Tool names use underscores (market_get_prices) rather than the dotted names of the
 spec catalogue (market.get_prices) for compatibility with MCP clients that reject
 dots; see ADR-0006. Errors are returned as the same typed envelope as REST.
@@ -13,7 +16,7 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
-from ..services import home, market, scene
+from ..services import auth, home, jobs, market, scene
 from ..services.common import NordgridError
 
 server = MCPServer(
@@ -77,6 +80,25 @@ def home_backtest(start_day: str, end_day: str, profile: dict | None = None) -> 
 def home_compare_investments(options: list[dict], profile: dict | None = None, lifetime_years: int = 12,
                              discount_rate: float = 0.04) -> dict:
     return _call(home.compare_investments, profile or {}, options, lifetime_years, discount_rate)
+
+
+@server.tool(name="home_compare_investments_full_year", description="Start a full-year replay (last 365 complete "
+             "days, battery charge carried overnight) as a background job. Returns job_id; poll jobs_get.")
+def home_compare_investments_full_year(options: list[dict], profile: dict | None = None, lifetime_years: int = 12,
+                                       discount_rate: float = 0.04) -> dict:
+    return _call(jobs.submit_investment, auth.LOCAL.tenant,
+                 {"profile": profile or {}, "options": options, "lifetime_years": lifetime_years,
+                  "discount_rate": discount_rate})
+
+
+@server.tool(name="jobs_get", description="Status, progress (0..1) and, when done, the result of a job.")
+def jobs_get(job_id: str) -> dict:
+    return _call(jobs.get, job_id, auth.LOCAL.tenant)
+
+
+@server.tool(name="jobs_cancel", description="Cancel a queued or running job you own.")
+def jobs_cancel(job_id: str) -> dict:
+    return _call(jobs.cancel, job_id, auth.LOCAL.tenant)
 
 
 @server.tool(name="home_explain_schedule", description="Deterministic reasons, binding constraints and values for a "

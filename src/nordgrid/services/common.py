@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import uuid
 from typing import Any
 
@@ -13,9 +14,28 @@ ERROR_CODES = ("INVALID_INPUT", "STALE_DATA", "INFEASIBLE", "FORBIDDEN", "CONFLI
                "NOT_FOUND")
 
 _store: Store | None = None
+# The calling principal for this request/tool call. Unset = trusted local caller (CLI, worker, tests, MCP stdio).
+current_principal: contextvars.ContextVar = contextvars.ContextVar("nordgrid_principal", default=None)
+
+
+def owner() -> str:
+    p = current_principal.get()
+    return p.tenant if p is not None else "local"
+
+
+def can_see(row_owner: str | None) -> bool:
+    """Owner check for every object lookup. Legacy rows without an owner are visible only to the local principal."""
+    return (row_owner or "local") == owner()
+
+
+_store_override: contextvars.ContextVar = contextvars.ContextVar("nordgrid_store", default=None)
 
 
 def get_store() -> Store:
+    """The active store. Background jobs pin the store they were submitted against (see jobs.py)."""
+    pinned = _store_override.get()
+    if pinned is not None:
+        return pinned
     global _store
     if _store is None:
         _store = Store()

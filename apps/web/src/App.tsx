@@ -41,7 +41,11 @@ export default function App() {
   const reducedMotion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
   const [gl] = useState(webglOk)
   const [twoD, setTwoD] = useState(!gl)
-  const [draft, setDraft] = useState<Draft>({ ...DEFAULT, day: yesterday() })
+  // ?day=YYYY-MM-DD opens a specific day (shareable, and used by the browser tests)
+  const [draft, setDraft] = useState<Draft>(() => {
+    const q = new URLSearchParams(location.search).get('day')
+    return { ...DEFAULT, day: q && /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : yesterday() }
+  })
   const [applied, setApplied] = useState<Draft | null>(null)
   const [scene, setScene] = useState<SceneManifest | null>(null)
   const [run, setRun] = useState<OptimiseResult | null>(null)

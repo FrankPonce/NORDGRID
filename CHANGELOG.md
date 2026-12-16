@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0 — 2026-12-16 — R1 gaps closed
+
+### Fixed
+- **Root cause of intermittent freezes**: HiGHS's native thread pool blocked Python thread creation on Windows
+  (test suite hung in ~1 of 2 runs; consistent with the earlier API stall). Solver now uses `highspy` with
+  `threads=1`: 8/8 clean runs, solves 2x faster, identical results (ADR-0006).
+- Investment runs now store the list of skipped days (it was added only to the response).
+- Jobs run in the submitter's context, so their results stay owned by the submitter.
+
+### Added
+- Fingrid ingestion live with verified dataset IDs/units/licence; settled series backfilled from 2025-01-01.
+- Full-year investment replay as a cancellable background job, with UI progress.
+- Access control: bearer tokens (hash-only), scopes, tenant isolation, guarded idempotent profile writes, audit log,
+  `nordgrid-admin` CLI.
+- Playwright browser tests (8) in Edge/Chromium, `?day=` deep links, API logs to a rotating file.
+- Tests: 33 Python (incl. access + concurrency) + 8 browser.
+
 ## 0.1.0 — 2026-12-16 — R0 + R1 vertical slice
 
 ### Added

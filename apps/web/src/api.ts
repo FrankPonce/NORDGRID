@@ -133,6 +133,18 @@ export const api = {
   investments: (profile: Partial<Profile>, options: object[]) =>
     call<InvestResult>('/v1/home/investments', { method: 'POST', body: JSON.stringify({ profile, options }) }),
   benchmarks: () => call<BenchResult>('/v1/benchmarks'),
+  startFullYear: (profile: Partial<Profile>, options: object[]) =>
+    call<Job>('/v1/jobs/investments', { method: 'POST', body: JSON.stringify({ profile, options }) }),
+  job: (id: string) => call<Job>(`/v1/jobs/${id}`),
+  cancelJob: (id: string) => call<Job>(`/v1/jobs/${id}/cancel`, { method: 'POST' }),
+}
+
+export type Job = {
+  job_id: string
+  status: 'queued' | 'running' | 'done' | 'error' | 'cancelled' | 'interrupted'
+  progress: number
+  error?: { code: string; message: string } | string | null
+  result?: InvestResult
 }
 
 export type FinanceRow = {
@@ -146,7 +158,7 @@ export type FinanceRow = {
 
 export type InvestResult = {
   options: { label: string; capex_eur: number; by_policy: Record<string, FinanceRow> }[]
-  method: { description: string; sample_period: string[]; skipped_days_missing_prices: string[] }
+  method: { id: string; description: string; sample_period: string[]; skipped_days_missing_prices: string[] }
   disclaimer: string
   finance: { lifetime_years: number; discount_rate: number }
 }

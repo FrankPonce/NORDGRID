@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dtime
 from zoneinfo import ZoneInfo
@@ -23,7 +24,7 @@ from ..domain.optimiser import InfeasibleError
 from ..domain.policies import POLICIES, POLICY_LABELS, run_policy
 from ..domain.problem import Problem
 from ..domain.synthetic import SYNTHETIC_CLEARNESS, load_profile_kw, solar_profile_kw
-from .common import NordgridError, envelope, get_store, new_id, source_refs
+from .common import NordgridError, can_see, envelope, get_store, new_id, owner, source_refs
 
 HEL = ZoneInfo("Europe/Helsinki")
 MAX_HORIZON_H = 48
@@ -106,8 +107,9 @@ def import_consumption_csv(text: str) -> dict:
     sid = new_id("csv")
     store = get_store()
     with store.connect() as c:
-        c.execute("INSERT INTO runs VALUES (?,?,?,?,?,?,?)", (sid, None, None, "csv_series", "{}",
-                  json.dumps({"step_s": step, "rows": [[iso(t), v] for t, v in rows]}), iso(utcnow())))
+        c.execute("INSERT INTO runs (run_id, scenario_id, scenario_revision, kind, request_json, result_json, created_at, owner)"
+                  " VALUES (?,?,?,?,?,?,?,?)", (sid, None, None, "csv_series", "{}",
+                  json.dumps({"step_s": step, "rows": [[iso(t), v] for t, v in rows]}), iso(utcnow()), owner()))
     return envelope({"csv_series_id": sid, "intervals": len(rows), "step_minutes": step / 60, "gaps": gaps,
                      "start_utc": iso(rows[0][0]), "end_utc": iso(rows[-1][0] + timedelta(seconds=step)),
                      "total_kwh": round(sum(v for _, v in rows), 3)},
@@ -117,8 +119,8 @@ def import_consumption_csv(text: str) -> dict:
 
 def _csv_load(series_id: str, starts: list[datetime], dt_h: float) -> np.ndarray:
     with get_store().connect() as c:
-        r = c.execute("SELECT result_json FROM runs WHERE run_id=? AND kind='csv_series'", (series_id,)).fetchone()
-    if not r:
+        r = c.execute("SELECT result_json, owner FROM runs WHERE run_id=? AND kind='csv_series'", (series_id,)).fetchone()
+    if not r or not can_see(r["owner"]):
         raise NordgridError("NOT_FOUND", f"CSV series {series_id} not found")
     d = json.loads(r["result_json"])
     step_h = d["step_s"] / 3600
@@ -218,16 +220,17 @@ def run_all_policies(prob: Problem, policies=POLICIES) -> dict[str, PolicyResult
 def _save_run(kind: str, request: dict, result: dict, scenario: tuple[str, int] | None = None) -> str:
     rid = new_id("run")
     with get_store().connect() as c:
-        c.execute("INSERT INTO runs VALUES (?,?,?,?,?,?,?)",
+        c.execute("INSERT INTO runs (run_id, scenario_id, scenario_revision, kind, request_json, result_json, created_at, owner)"
+                  " VALUES (?,?,?,?,?,?,?,?)",
                   (rid, scenario[0] if scenario else None, scenario[1] if scenario else None, kind,
-                   json.dumps(request, default=str), json.dumps(result, default=str), iso(utcnow())))
+                   json.dumps(request, default=str), json.dumps(result, default=str), iso(utcnow()), owner()))
     return rid
 
 
 def get_run(run_id: str) -> dict:
     with get_store().connect() as c:
         r = c.execute("SELECT * FROM runs WHERE run_id=?", (run_id,)).fetchone()
-    if not r:
+    if not r or not can_see(r["owner"]):  # foreign runs are reported as missing
         raise NordgridError("NOT_FOUND", f"Run {run_id} not found")
     return json.loads(r["result_json"])
 
@@ -304,12 +307,19 @@ def optimise(profile: dict | HouseholdProfile, day: str, horizon_hours: int = 24
 
 
 # ---------------------------------------------------------------- backtest
-def _rolling(p: HouseholdProfile, days: list[date], policies=POLICIES, carry_soc: bool = True) -> dict:
+class JobCancelled(Exception):
+    pass
+
+
+def _rolling(p: HouseholdProfile, days: list[date], policies=POLICIES, carry_soc: bool = True,
+             tick: Callable[[], None] | None = None) -> dict:
     totals: dict[str, dict] = {}
     per_day = []
     soc = {pol: None for pol in policies}
     src_ids: set[str] = set()
     for d in days:
+        if tick:
+            tick()  # progress + cancellation checkpoint (raises JobCancelled)
         start, end = _day_bounds(d, 24)
         prob0, sids = build_problem(p, start, end)
         src_ids |= set(sids)
@@ -385,17 +395,39 @@ def _sample_days(n_months: int = 12, per_month: tuple[int, ...] = (5, 15, 25)) -
     return sorted(out)
 
 
+def _full_year_days() -> list[tuple[date, int]]:
+    """The last 365 complete local days with archived prices (weight 1 each)."""
+    cov = get_store().coverage("da_price", "FI")
+    if not cov["last_interval_end_utc"]:
+        raise NordgridError("UNAVAILABLE", "No archived prices")
+    last_full = (parse_iso(cov["last_interval_end_utc"]) - timedelta(minutes=1)).astimezone(HEL).date() - timedelta(days=1)
+    return [(last_full - timedelta(days=k), 1) for k in range(364, -1, -1)]
+
+
+INVEST_METHODS = ("sampled_days_v1", "full_year_v1")
+
+
 def compare_investments(profile: dict | HouseholdProfile, options: list[dict], lifetime_years: int = 12,
                         discount_rate: float = 0.04, annual_savings_degradation: float = 0.02,
-                        price_escalation: float = 0.0) -> dict:
+                        price_escalation: float = 0.0, method: str = "sampled_days_v1",
+                        progress: Callable[[float], None] | None = None,
+                        cancelled: Callable[[], bool] | None = None) -> dict:
+    if method not in INVEST_METHODS:
+        raise NordgridError("INVALID_INPUT", f"method must be one of {INVEST_METHODS}")
+    full = method == "full_year_v1"
     p = _validate(profile)
     if not 1 <= len(options) <= MAX_INVEST_OPTIONS:
         raise NordgridError("INVALID_INPUT", f"Provide 1..{MAX_INVEST_OPTIONS} options")
     if not (1 <= lifetime_years <= 30 and -0.05 <= discount_rate <= 0.3):
         raise NordgridError("INVALID_INPUT", "lifetime_years 1..30, discount_rate -0.05..0.30")
-    sample_all = _sample_days()
+    sample_all = _full_year_days() if full else _sample_days()
     sample, skipped = [], []
-    for d, dim in sample_all:  # days without complete published prices are skipped, never imputed
+    n_pass = 2 + len(options or [])  # availability check + reference + one per option
+    for k, (d, dim) in enumerate(sample_all):  # days without complete published prices are skipped, never imputed
+        if cancelled and cancelled():
+            raise JobCancelled()
+        if progress and k % 10 == 0:
+            progress(k / (len(sample_all) * n_pass))
         try:
             build_problem(p, *_day_bounds(d, 24))
             sample.append((d, dim))
@@ -404,8 +436,19 @@ def compare_investments(profile: dict | HouseholdProfile, options: list[dict], l
     if len(sample) < 3:
         raise NordgridError("UNAVAILABLE", "Not enough archived price history for an investment estimate")
     months = sorted({(d.year, d.month) for d, _ in sample})
+    n_opts = sum(1 for o in options if isinstance(o, dict))
+    total = len(sample) * (2 + n_opts)
+    done = [len(sample)]  # the availability pass is already complete
+
+    def tick() -> None:
+        if cancelled and cancelled():
+            raise JobCancelled()
+        done[0] += 1
+        if progress:
+            progress(min(0.99, done[0] / max(1, total)))
+
     reference = p.model_copy(update={"battery": None})
-    ref = _rolling(reference, [d for d, _ in sample], ("no_battery",), carry_soc=False)
+    ref = _rolling(reference, [d for d, _ in sample], ("no_battery",), carry_soc=False, tick=tick)
     ref_day = {r["day"]: r["no_battery"] for r in ref["per_day"]}
     results = []
     for opt in options:
@@ -421,17 +464,21 @@ def compare_investments(profile: dict | HouseholdProfile, options: list[dict], l
         cand = p.model_copy(update={"battery": bat, "solar": p.solar.model_copy(
             update={"capacity_kwp": p.solar.capacity_kwp + add_pv})})
         pols = ("optimised", "self_consumption") if bat else ("no_battery",)
-        roll = _rolling(cand, [d for d, _ in sample], pols, carry_soc=False)
+        roll = _rolling(cand, [d for d, _ in sample], pols, carry_soc=full, tick=tick)
         by_policy = {}
         for pol in pols:
             annual = 0.0
             monthly = {}
             for (y, m) in months:
                 rows = [(r, dim) for (d, dim), r in zip(sample, roll["per_day"], strict=True) if (d.year, d.month) == (y, m)]
-                mean_saving = float(np.mean([ref_day[r["day"]] - r[pol] for r, _ in rows]))
-                monthly[f"{y}-{m:02d}"] = round(mean_saving * rows[0][1], 3)
-                annual += mean_saving * rows[0][1]
-            annual *= 12 / len(months)
+                if full:  # every day simulated: sum, no scaling
+                    month_sum = float(sum(ref_day[r["day"]] - r[pol] for r, _ in rows))
+                else:  # sampled: monthly mean daily saving x days in month
+                    month_sum = float(np.mean([ref_day[r["day"]] - r[pol] for r, _ in rows])) * rows[0][1]
+                monthly[f"{y}-{m:02d}"] = round(month_sum, 3)
+                annual += month_sum
+            if not full:
+                annual *= 12 / len(months)
             by_policy[pol] = {"label": POLICY_LABELS[pol], "annual_savings_eur": round(annual, 2),
                               "monthly_savings_eur": monthly, **_finance(capex, annual, lifetime_years, discount_rate,
                                                                           annual_savings_degradation, price_escalation)}
@@ -440,10 +487,13 @@ def compare_investments(profile: dict | HouseholdProfile, options: list[dict], l
     payload = {
         "options": results,
         "method": {
-            "id": "sampled_days_v1",
-            "description": f"{len(sample)} sampled days ({', '.join(str(d) for d in (5, 15, 25))} of each month) over "
-                           f"{len(months)} month(s) of archived FI day-ahead prices; each day solved independently "
-                           "starting at reserve SOC; monthly mean daily savings x days in month, scaled to 12 months.",
+            "id": method,
+            "description": (
+                f"All {len(sample)} complete days of the last 365 with archived FI day-ahead prices, solved day by day "
+                "with battery charge carried overnight; daily savings summed (no scaling)." if full else
+                f"{len(sample)} sampled days ({', '.join(str(d) for d in (5, 15, 25))} of each month) over "
+                f"{len(months)} month(s) of archived FI day-ahead prices; each day solved independently "
+                "starting at reserve SOC; monthly mean daily savings x days in month, scaled to 12 months."),
             "sample_period": [sample[0][0].isoformat(), sample[-1][0].isoformat()],
             "reference": "same household without battery (existing solar kept)",
         },
@@ -452,13 +502,15 @@ def compare_investments(profile: dict | HouseholdProfile, options: list[dict], l
         "savings_are": "simulated",
         "disclaimer": "Historical simulation with synthetic household load. Not a promise of future savings.",
     }
+    payload["method"]["skipped_days_missing_prices"] = skipped  # stored with the run, not only in this response
     payload["run_id"] = _save_run("investment", {"options": options, "profile": p.model_dump()}, payload)
     warnings = []
-    payload["method"]["skipped_days_missing_prices"] = skipped
     if skipped:
         warnings.append(f"{len(skipped)} sampled day(s) skipped because published prices were incomplete.")
-    if len(months) < 12:
+    if not full and len(months) < 12:
         warnings.append(f"Only {len(months)} month(s) of price history available; annual figure is extrapolated.")
+    if full and skipped:
+        warnings.append("Annual figure covers fewer than 365 days because some days lack complete prices.")
     return envelope(payload, units={**UNITS, "npv": "EUR", "payback": "years"},
                     sources=source_refs(get_store(), ref["source_ids"] + ["synthetic"]),
                     assumptions=BASE_ASSUMPTIONS + [

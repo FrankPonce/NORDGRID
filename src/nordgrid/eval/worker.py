@@ -65,10 +65,11 @@ def tick(store: Store) -> dict:
     if last is None or utcnow() - last >= timedelta(minutes=55):
         out["weather_open_meteo"] = _job(store, "weather_open_meteo", lambda: src.fetch_open_meteo_vintage(store))
     if os.environ.get("FINGRID_API_KEY"):
+        fg_http = src._Http(min_interval_s=2.5)
         for metric in src.FINGRID_DATASETS:
             out[f"fingrid_{metric}"] = _job(
                 store, f"fingrid_{metric}",
-                lambda m=metric: src.fetch_fingrid(store, m, utcnow() - timedelta(hours=6), utcnow() + timedelta(hours=36)))
+                lambda m=metric: src.fetch_fingrid(store, m, utcnow() - timedelta(hours=6), utcnow() + timedelta(hours=48), fg_http))
     out["forecast_b01"] = _job(store, "forecast_b01", lambda: {"committed": engine.run_prospective(store)})
     out["score"] = _job(store, "score", lambda: engine.score_outstanding(store))
     yesterday = (utcnow() - timedelta(days=1)).date()
@@ -100,6 +101,27 @@ def backfill(store: Store, since: date, until: date | None = None) -> dict:
                 total[k] += r.get(k, 0)
         d = e + timedelta(days=1)
     return total
+
+
+def backfill_fingrid(store: Store, since: date, until: date | None = None) -> dict:
+    """Backfill settled Fingrid series only. Forecast datasets are NOT backfilled: the API returns the latest
+    revision per target, which would leak information into backtests. Their vintages are collected live."""
+    until = until or datetime.now(UTC).date()
+    http = src._Http(min_interval_s=2.5)
+    out: dict = {}
+    for metric, (_, _, kind) in src.FINGRID_DATASETS.items():
+        if kind != "settled":
+            continue
+        d = since
+        while d < until:
+            e = min(d + timedelta(days=31), until)
+            a = datetime.combine(d, datetime.min.time(), UTC)
+            b = datetime.combine(e, datetime.min.time(), UTC)
+            r = _job(store, f"backfill_fingrid_{metric}", lambda m=metric, a=a, b=b: src.fetch_fingrid(store, m, a, b, http))
+            if r:
+                out[metric] = out.get(metric, 0) + r.get("new", 0)
+            d = e
+    return out
 
 
 def write_daily_report(store: Store, day: date) -> Path:
@@ -151,6 +173,8 @@ def main(argv: list[str] | None = None) -> None:
     lp.add_argument("--every", type=int, default=900)
     bf = sub.add_parser("backfill")
     bf.add_argument("--since", type=date.fromisoformat, default=date(2023, 1, 1))
+    bfg = sub.add_parser("backfill-fingrid")
+    bfg.add_argument("--since", type=date.fromisoformat, default=date(2025, 1, 1))
     bt = sub.add_parser("backtest")
     bt.add_argument("--since", type=date.fromisoformat, default=date(2024, 1, 1))
     bt.add_argument("--until", type=date.fromisoformat, default=None)
@@ -168,6 +192,8 @@ def main(argv: list[str] | None = None) -> None:
             time.sleep(a.every)
     elif a.cmd == "backfill":
         print(backfill(store, a.since))
+    elif a.cmd == "backfill-fingrid":
+        print(backfill_fingrid(store, a.since))
     elif a.cmd == "backtest":
         until = a.until or (datetime.now(src.BRU).date())
         print(engine.run_backtest(store, a.since, until))

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { api, type BenchResult, type InvestResult, type Profile } from '../api'
 import { eur } from '../format'
@@ -16,15 +16,35 @@ export function Invest({ profile, onClose }: { profile: Partial<Profile>; onClos
   const [res, setRes] = useState<InvestResult | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [job, setJob] = useState<{ id: string; progress: number } | null>(null)
+  const poll = useRef<number | null>(null)
+  useEffect(() => () => { if (poll.current) window.clearInterval(poll.current) }, [])
+  const payloadOpts = () => opts.map((o) => ({
+    label: o.label, capex_eur: o.capex,
+    battery: { capacity_kwh: o.capacity, max_charge_kw: o.power, max_discharge_kw: o.power, reserve_kwh: Math.min(1, o.capacity) },
+  }))
   const run = async () => {
     setBusy(true); setErr(null)
     try {
-      const r = await api.investments({ ...profile, battery: null }, opts.map((o) => ({
-        label: o.label, capex_eur: o.capex,
-        battery: { capacity_kwh: o.capacity, max_charge_kw: o.power, max_discharge_kw: o.power, reserve_kwh: Math.min(1, o.capacity) },
-      })))
+      const r = await api.investments({ ...profile, battery: null }, payloadOpts())
       setRes(r.payload)
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  }
+  const fullYear = async () => {
+    setErr(null)
+    try {
+      const j = (await api.startFullYear({ ...profile, battery: null }, payloadOpts())).payload
+      setJob({ id: j.job_id, progress: 0 })
+      poll.current = window.setInterval(async () => {
+        try {
+          const s = (await api.job(j.job_id)).payload
+          if (s.status === 'done' && s.result) { setRes(s.result); setJob(null) }
+          else if (s.status === 'running' || s.status === 'queued') { setJob({ id: j.job_id, progress: s.progress }); return }
+          else { setJob(null); setErr(s.status === 'cancelled' ? 'Full-year replay cancelled.' : `Full-year replay failed: ${typeof s.error === 'string' ? s.error : s.error?.message ?? s.status}`) }
+          if (poll.current) window.clearInterval(poll.current)
+        } catch (e) { setErr((e as Error).message) }
+      }, 1500)
+    } catch (e) { setErr((e as Error).message) }
   }
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="inv-h">
@@ -49,7 +69,17 @@ export function Invest({ profile, onClose }: { profile: Partial<Profile>; onClos
           </tbody>
         </table>
         <button className="verdict-btn" onClick={run} disabled={busy}>{busy ? 'Replaying 36 sampled days per option…' : 'Compare options'}</button>
-        {err && <p className="warn">{err}</p>}
+        {err && <p className="warn" role="alert">{err}</p>}
+        {res && !job && res.method.id !== 'full_year_v1' && (
+          <p className="small">These figures come from 36 sampled days. <button className="linklike-ink" onClick={fullYear}>Replay every day of the last year</button> for the exact figure (about a minute per option).</p>
+        )}
+        {job && (
+          <div className="job" role="status" aria-live="polite">
+            <span>Replaying the last 365 days… {Math.round(job.progress * 100)}%</span>
+            <progress max={1} value={job.progress} />
+            <button className="linklike-ink" onClick={() => api.cancelJob(job.id)}>Cancel</button>
+          </div>
+        )}
         {res && (
           <>
             <table className="verdict">
@@ -70,7 +100,7 @@ export function Invest({ profile, onClose }: { profile: Partial<Profile>; onClos
                 })}
               </tbody>
             </table>
-            <p className="fine">{res.disclaimer} {res.method.description} Discount rate {res.finance.discount_rate * 100}%. Savings fade 2% a year. Sample {res.method.sample_period.join(' to ')}.
+            <p className="fine"><b>{res.method.id === 'full_year_v1' ? 'Full-year replay.' : 'Sampled estimate.'}</b> {res.disclaimer} {res.method.description} Discount rate {res.finance.discount_rate * 100}%. Savings fade 2% a year. Sample {res.method.sample_period.join(' to ')}.
               {res.method.skipped_days_missing_prices.length > 0 && ` ${res.method.skipped_days_missing_prices.length} days skipped for missing prices.`}</p>
           </>
         )}
@@ -92,7 +122,7 @@ export function Lab({ onClose }: { onClose: () => void }) {
           <button className="tok" onClick={onClose} aria-label="Close"><X size={16} /></button>
         </header>
         <p className="small">Every forecast is stored permanently before the auction result is known, then scored when the price is published. Replays of past data and live forecasts are scored separately.</p>
-        {err && <p className="warn">{err}</p>}
+        {err && <p className="warn" role="alert">{err}</p>}
         {b && (['prospective', 'backtest'] as const).map((t) => (
           <section key={t}>
             <h3>{t === 'prospective' ? 'Live forecasts' : 'Replay of past data'} — Finnish day-ahead price</h3>
