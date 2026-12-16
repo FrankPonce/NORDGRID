@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0 — 2026-12-17 — Battery showroom (investment, visual)
+
+### Changed
+- "Is it worth it" is now a 3D showroom instead of a form: each option is a cabinet stacked from 2.5 kWh modules
+  (one power LED per kW) with paper tokens for size, power and quoted price. A coral price line stands at the
+  installed price; after comparing, each year's savings stack beside the cabinet using the same yearly cash flows as
+  the payback figure (capacity fade, undiscounted), so the pile crossing the line is the payback, and slabs above it
+  are profit. Each option carries a verdict flag ("Pays for itself in 8.9 years" / "Doesn't pay back in 12 years,
+  at this rate it would take N years", extrapolated by the same rule, capped at 60). CameraControls glides to the
+  selected option; the card shows its numbers ("least loss" rather than "best value" when every option loses).
+- Phones show one battery at a time with previous/next; a table view keeps every input and result as text.
+- Results go stale (and say so) when an option changes after a comparison.
+
 ## 0.6.0 — 2026-12-16 — Market map (T14)
 
 ### Added

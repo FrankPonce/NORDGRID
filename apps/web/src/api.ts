@@ -163,7 +163,7 @@ export type InvestResult = {
   options: { label: string; capex_eur: number; by_policy: Record<string, FinanceRow> }[]
   method: { id: string; description: string; sample_period: string[]; skipped_days_missing_prices: string[] }
   disclaimer: string
-  finance: { lifetime_years: number; discount_rate: number }
+  finance: { lifetime_years: number; discount_rate: number; annual_savings_degradation?: number; price_escalation?: number }
 }
 
 export type BoardRow = {

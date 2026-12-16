@@ -2,7 +2,8 @@ import { Box, RotateCcw, Rows3 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError, type OptimiseResult, type Profile, type SceneManifest } from './api'
 import { PartsTray, Receipt, TimeControl, type Draft } from './components/Chrome'
-import { Brief, Invest, Lab } from './components/Panels'
+import { Brief, Lab } from './components/Panels'
+import InvestSheet from './invest/InvestSheet'
 import TwoD from './components/TwoD'
 import MarketView from './market/MarketView'
 import { helsinkiToday } from './format'
@@ -192,7 +193,7 @@ export default function App() {
         Models: <a href="/models/CREDITS.md" target="_blank" rel="noreferrer">Polyfork, CC BY 4.0</a>.
       </footer>
 
-      {sheet === 'invest' && <Invest profile={toProfile(draft)} onClose={() => setSheet(null)} />}
+      {sheet === 'invest' && <InvestSheet profile={toProfile(draft)} onClose={() => setSheet(null)} reducedMotion={reducedMotion} />}
       {sheet === 'lab' && <Lab onClose={() => setSheet(null)} />}
       {sheet === 'brief' && <Brief onClose={() => setSheet(null)} />}
     </div>

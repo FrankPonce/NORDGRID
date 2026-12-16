@@ -65,14 +65,26 @@ test('changing a part marks results stale until re-solved', async ({ page }) => 
   await expect(page.locator('.solve')).toHaveCount(0)
 })
 
-test('investment sheet compares options and offers the full-year replay', async ({ page }) => {
+test('investment showroom compares options, flags payback and keeps a table view', async ({ page, request }) => {
   await open(page)
   await page.getByRole('button', { name: 'Is it worth it for this house?' }).click()
   const dialog = page.getByRole('dialog', { name: 'Is a battery worth it for this house?' })
+  await dialog.getByRole('button', { name: 'Less installed price of option 1' }).click()  // 4000 -> 3750 €
   await dialog.getByRole('button', { name: 'Compare options' }).click()
-  await expect(dialog.locator('.verdict tbody tr')).toHaveCount(3, { timeout: 30_000 })
+  await expect(dialog.locator('.verdict-flag')).toHaveCount(3, { timeout: 30_000 })
   await expect(dialog.getByText('Sampled estimate.')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Replay every day of the last year' })).toBeVisible()
+  // the flag states the API's payback figure for that option
+  const api = (await (await request.post('/v1/home/investments', { data: { profile: { ...PROFILE, battery: null }, options: [
+    { label: '5 kWh', capex_eur: 3750, battery: { capacity_kwh: 5, max_charge_kw: 3, max_discharge_kw: 3, reserve_kwh: 1 } }] } })).json()).payload
+  const pb = api.options[0].by_policy.optimised.simple_payback_years
+  await expect(dialog.locator('.verdict-flag').first()).toContainText(pb == null ? "Doesn't pay back" : `Pays for itself in ${pb.toFixed(1)} years`)
+  // accessible equivalent: the same results as a table
+  await dialog.getByRole('button', { name: 'Table view' }).click()
+  await expect(dialog.locator('.verdict tbody tr')).toHaveCount(3)
+  // changing an option marks the result stale
+  await dialog.getByRole('spinbutton', { name: 'Option 2 capacity' }).fill('12.5')
+  await expect(dialog.getByRole('button', { name: 'Compare again' })).toBeVisible()
 })
 
 test('every control has an accessible name', async ({ page }) => {
