@@ -12,6 +12,15 @@ Checked 2026-12-16. "Verified" means observed in this session; everything else i
 | Household consumption (Datahub / meters) | Real consumption | Needs user authorisation | Not accessed | Personal data | Synthetic profiles + user CSV instead |
 | Nord Pool directly | Day-ahead prices | Commercial licence | Not accessed | Commercial | Needed before public/commercial launch |
 
+## Market-model inputs (R2, verified 2026-12-16)
+* Fingrid: consumption (124), production (74), wind (75), nuclear (188), hydro (191), district-heat CHP (201),
+  industrial CHP (202), reserve/small-scale (205) - 3-minute series stored as hourly means; measured border flows
+  FI-SE1 (60), FI-SE3 (61), FI-EE (55), FI-NO (57); official day-ahead capacities (24-27, 112, 115).
+* The official NTC datasets for the Swedish borders contain only sporadic zero rows in 2025-2026 (consistent with
+  Nordic flow-based market coupling); FI-EE capacities stop in Oct 2026. The model therefore uses a documented proxy
+  (99.5th percentile of the previous 30 days of measured flow per direction) where no official value exists.
+* Energy-Charts day-ahead prices for SE1, SE3, EE and NO4 (same internal-use licence as FI prices), 2025-01-01 onward.
+
 ## Publication timing rules
 * Day-ahead (SDAC): gate closure 12:00 CET on D-1; results treated as public from **13:00 Europe/Brussels on D-1**
   (`published_at_basis = auction_rule`), or first-seen time if earlier.

@@ -1,0 +1,131 @@
+{
+  "period": [
+    "2025-01-01",
+    "2026-12-15"
+  ],
+  "days_scored": 696,
+  "hours_scored": 16607,
+  "days_skipped_missing_inputs": 18,
+  "skipped_sample": [
+    "2025-01-01",
+    "2025-01-02",
+    "2025-01-03",
+    "2025-01-04",
+    "2025-01-05",
+    "2025-01-06",
+    "2025-01-07",
+    "2025-01-08",
+    "2025-01-09",
+    "2025-01-10"
+  ],
+  "assumptions": {
+    "nuclear_mc": 8.0,
+    "wind_mc": 0.0,
+    "hydro_band": [
+      0.6,
+      1.15
+    ],
+    "scarcity_blocks": [
+      [
+        "condensing",
+        700.0,
+        120.0
+      ],
+      [
+        "peaking",
+        500.0,
+        250.0
+      ],
+      [
+        "demand_response",
+        600.0,
+        600.0
+      ]
+    ],
+    "no4_link_mw": 70.0,
+    "spill_cost": 0.0
+  },
+  "kind": "historical reconstruction (diagnostic; uses same-auction neighbour prices)",
+  "results": {
+    "model": {
+      "mae": 17.75,
+      "rmse": 35.81,
+      "bias": 2.92,
+      "corr": 0.807,
+      "mae_minus_eq_SE1_ci95": [
+        -4.82,
+        0.62
+      ],
+      "mae_minus_eq_SE3_ci95": [
+        -14.54,
+        -9.37
+      ],
+      "mae_minus_eq_mean3_ci95": [
+        -7.74,
+        -4.78
+      ]
+    },
+    "eq_SE1": {
+      "mae": 19.93,
+      "rmse": 45.19,
+      "bias": -19.77,
+      "corr": 0.745
+    },
+    "eq_SE3": {
+      "mae": 29.54,
+      "rmse": 48.78,
+      "bias": 14.71,
+      "corr": 0.682
+    },
+    "eq_EE": {
+      "mae": 36.58,
+      "rmse": 68.6,
+      "bias": 35.77,
+      "corr": 0.666
+    },
+    "eq_mean3": {
+      "mae": 24.04,
+      "rmse": 38.27,
+      "bias": 10.24,
+      "corr": 0.793
+    },
+    "decoupling_vs_SE1": {
+      "actual_share": 0.528,
+      "model_share": 0.757,
+      "precision": 0.633,
+      "recall": 0.907,
+      "mae_model_when_actually_decoupled": 23.52,
+      "mae_eqSE1_when_actually_decoupled": 37.55
+    },
+    "net_import_check": {
+      "corr_model_vs_measured": 0.477,
+      "mean_model_mw": 982.7,
+      "mean_measured_mw": 569.1,
+      "sign_agreement": 0.786
+    },
+    "by_season_mae": {
+      "winter (DJF)": {
+        "model": 24.3,
+        "eq_SE1": 26.88
+      },
+      "spring (MAM)": {
+        "model": 15.68,
+        "eq_SE1": 18.52
+      },
+      "summer (JJA)": {
+        "model": 13.02,
+        "eq_SE1": 12.48
+      },
+      "autumn (SON)": {
+        "model": 19.28,
+        "eq_SE1": 23.22
+      }
+    },
+    "scarcity_hours_unserved": 0,
+    "water_value_eur_mwh": {
+      "median": 40.65,
+      "p10": 8.0,
+      "p90": 115.48
+    }
+  }
+}

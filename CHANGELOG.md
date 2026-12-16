@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0 — 2026-12-16 — R2 started: fundamental market model (reconstruction stage)
+
+### Added
+- T12: Fingrid generation by type, border flows and capacities; Energy-Charts prices for SE1, SE3, EE, NO4 (2025 on).
+- T13: zonal economic-dispatch LP with dual prices, congestion, VOLL/spill bounds and hydro energy budgets whose
+  duals are water values; Finland + neighbours reconstruction model (ADR-0007).
+- T16: 696-day validation (`research/fi_reconstruction.py`).
+
+### Measured (historical reconstruction, diagnostic - uses same-auction neighbour prices)
+- MAE 17.75 EUR/MWh vs 19.93 for "FI = SE1" (difference CI [-4.8, +0.6]: not significant), RMSE 35.8 vs 45.2,
+  correlation 0.81 vs 0.75. In hours where FI actually decoupled from SE1 (53%): 23.5 vs 37.6.
+- Known weakness: predicts decoupling too often (precision 0.63) and over-imports (983 vs 569 MW mean net import).
+- Also: TaseHinta scored on its October test month (MAE 25.66; ~12% better than "imbalance = spot" over 93 days);
+  imbalance persistence baselines (research/).
+
 ## 0.2.0 — 2026-12-16 — R1 gaps closed
 
 ### Fixed

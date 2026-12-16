@@ -59,6 +59,9 @@ def tick(store: Store) -> dict:
     out["prices_energy_charts"] = _job(
         store, "prices_energy_charts",
         lambda: src.fetch_energy_charts_prices(store, today - timedelta(days=2), today + timedelta(days=1)))
+    for zone in src.NEIGHBOUR_ZONES:
+        out[f"prices_{zone}"] = _job(store, f"prices_{zone}", lambda z=zone: src.fetch_energy_charts_prices(
+            store, today - timedelta(days=1), today + timedelta(days=1), zone=z))
     out["prices_entsoe"] = _job(
         store, "prices_entsoe", lambda: src.fetch_entsoe_prices(store, today - timedelta(days=2), today + timedelta(days=1)))
     last = _last_ok(store, "weather_open_meteo")
@@ -75,6 +78,22 @@ def tick(store: Store) -> dict:
     yesterday = (utcnow() - timedelta(days=1)).date()
     if not (REPORT_DIR / "daily" / f"{yesterday.isoformat()}.json").exists():
         out["report"] = _job(store, "report_daily", lambda: {"path": str(write_daily_report(store, yesterday))})
+    return out
+
+
+def backfill_neighbour_prices(store: Store, since: date) -> dict:
+    """Day-ahead prices of FI's coupled neighbours (Energy-Charts; internal-use licence like FI prices)."""
+    until = datetime.now(src.BRU).date() + timedelta(days=1)
+    http = src._Http(min_interval_s=6.0)
+    out = {}
+    for zone in src.NEIGHBOUR_ZONES:
+        d = since
+        while d <= until:
+            e = min(d + timedelta(days=30), until)
+            r = _job(store, f"backfill_prices_{zone}", lambda a=d, b=e, z=zone: src.fetch_energy_charts_prices(store, a, b, http, z))
+            if r:
+                out[zone] = out.get(zone, 0) + r.get("new", 0)
+            d = e + timedelta(days=1)
     return out
 
 
@@ -103,18 +122,19 @@ def backfill(store: Store, since: date, until: date | None = None) -> dict:
     return total
 
 
-def backfill_fingrid(store: Store, since: date, until: date | None = None) -> dict:
+def backfill_fingrid(store: Store, since: date, until: date | None = None, only_skip: tuple = ("frequency_hz",)) -> dict:
     """Backfill settled Fingrid series only. Forecast datasets are NOT backfilled: the API returns the latest
     revision per target, which would leak information into backtests. Their vintages are collected live."""
     until = until or datetime.now(UTC).date()
     http = src._Http(min_interval_s=2.5)
     out: dict = {}
     for metric, (_, _, kind) in src.FINGRID_DATASETS.items():
-        if kind != "settled":
+        if kind == "forecast" or metric in only_skip:
             continue
         d = since
+        span = 13 if kind == "realtime" else 31  # 3-minute series: keep each request under the 20k page size
         while d < until:
-            e = min(d + timedelta(days=31), until)
+            e = min(d + timedelta(days=span), until)
             a = datetime.combine(d, datetime.min.time(), UTC)
             b = datetime.combine(e, datetime.min.time(), UTC)
             r = _job(store, f"backfill_fingrid_{metric}", lambda m=metric, a=a, b=b: src.fetch_fingrid(store, m, a, b, http))
@@ -175,6 +195,8 @@ def main(argv: list[str] | None = None) -> None:
     bf.add_argument("--since", type=date.fromisoformat, default=date(2023, 1, 1))
     bfg = sub.add_parser("backfill-fingrid")
     bfg.add_argument("--since", type=date.fromisoformat, default=date(2025, 1, 1))
+    bnp = sub.add_parser("backfill-neighbours")
+    bnp.add_argument("--since", type=date.fromisoformat, default=date(2025, 1, 1))
     bt = sub.add_parser("backtest")
     bt.add_argument("--since", type=date.fromisoformat, default=date(2024, 1, 1))
     bt.add_argument("--until", type=date.fromisoformat, default=None)
@@ -194,6 +216,8 @@ def main(argv: list[str] | None = None) -> None:
         print(backfill(store, a.since))
     elif a.cmd == "backfill-fingrid":
         print(backfill_fingrid(store, a.since))
+    elif a.cmd == "backfill-neighbours":
+        print(backfill_neighbour_prices(store, a.since))
     elif a.cmd == "backtest":
         until = a.until or (datetime.now(src.BRU).date())
         print(engine.run_backtest(store, a.since, until))
