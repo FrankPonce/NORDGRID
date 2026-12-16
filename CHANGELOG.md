@@ -11,7 +11,9 @@
 ### Measured (historical reconstruction, diagnostic - uses same-auction neighbour prices)
 - MAE 17.75 EUR/MWh vs 19.93 for "FI = SE1" (difference CI [-4.8, +0.6]: not significant), RMSE 35.8 vs 45.2,
   correlation 0.81 vs 0.75. In hours where FI actually decoupled from SE1 (53%): 23.5 vs 37.6.
-- Known weakness: predicts decoupling too often (precision 0.63) and over-imports (983 vs 569 MW mean net import).
+- Known weakness (v1): predicts decoupling too often (precision 0.63) and over-imports (983 vs 569 MW mean net import).
+- v2 (calibrated on 2025, 2026 locked and scored once): MAE 14.99 vs v1 17.52 (CI [-3.95, -1.38]) and vs FI = SE1
+  16.72 (CI [-5.0, +1.3], not significant); decoupling share 49.8% vs actual 51.3%; net-import correlation 0.88.
 - Also: TaseHinta scored on its October test month (MAE 25.66; ~12% better than "imbalance = spot" over 93 days);
   imbalance persistence baselines (research/).
 

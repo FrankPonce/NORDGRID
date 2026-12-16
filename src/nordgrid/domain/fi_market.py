@@ -35,7 +35,19 @@ ASSUMPTIONS = {
     "nuclear_mc": 8.0, "wind_mc": 0.0, "hydro_band": (0.6, 1.15),
     "scarcity_blocks": [("condensing", 700.0, 120.0), ("peaking", 500.0, 250.0), ("demand_response", 600.0, 600.0)],
     "no4_link_mw": 70.0, "spill_cost": 0.0,
+    # v2 knobs (calibrated on 2025 only; defaults reproduce v1)
+    "cap_quantile": 0.995,           # capacity proxy quantile of prior 30-day measured flows
+    "neighbour_block_mw": None,      # None = infinitely deep neighbours at one price (v1); else MW per block
+    "neighbour_offsets": (1.0, 3.0, 8.0, 20.0),   # EUR/MWh above (offers) / below (bids) the neighbour price
+    "neighbour_tail_offset": 50.0,   # unlimited depth this far from the neighbour price
+    "chp_flex_share": 0.0,           # share of CHP output that is flexible (offered at chp_flex_mc), rest must-run
+    "chp_flex_mc": 60.0,
+    "demand_flex_share": 0.0,        # share of load that bids (boilers, industry), split over demand_flex_bids
+    "demand_flex_bids": (40.0, 90.0, 200.0),
 }
+# v2: calibrated on 2025 only (research/fi_calibrate.py); 2026 was locked and scored once.
+CALIBRATED_V2 = {**ASSUMPTIONS, "nuclear_mc": 0.0, "cap_quantile": 0.95}
+
 FI_SERIES = ("consumption_mw", "wind_generation_mw", "production_mw", "nuclear_generation_mw", "hydro_generation_mw",
              "chp_district_heat_mw", "chp_industry_mw", "reserve_small_mw",
              "cap_fi_se1_mw", "cap_se1_fi_mw", "cap_fi_se3_mw", "cap_se3_fi_mw", "cap_fi_ee_mw", "cap_ee_fi_mw",
@@ -123,12 +135,32 @@ def border_capacity(store: Store, day: date, d: dict, border: str) -> tuple[np.n
     f = f[~np.isnan(f)]
     if len(f) < 24 * 7:
         return np.full(T, np.nan), np.full(T, np.nan), "missing"
+    d[f"prior_flows_{border}"] = f
     return np.full(T, max(0.0, np.percentile(f, 99.5))), np.full(T, max(0.0, -np.percentile(f, 0.5))), "flow_proxy"
 
 
 def reconstruct_day(store: Store, day: date, a: dict = ASSUMPTIONS) -> DayResult | None:
+    return solve_prepared(prepare_day(store, day), a)
+
+
+def prepare_day(store: Store, day: date) -> dict:
+    """All database reads for one day (inputs + capacity history), so calibration can re-solve without I/O."""
     d = load_day(store, day)
-    caps = {b: border_capacity(store, day, d, b) for b in BORDERS}
+    d["_caps"] = {b: border_capacity(store, day, d, b) for b in BORDERS}
+    d["_day"] = day
+    return d
+
+
+def solve_prepared(d: dict, a: dict = ASSUMPTIONS) -> DayResult | None:
+    day = d["_day"]
+    caps = {}
+    for b, (fwd, back, basis) in d["_caps"].items():
+        q = a.get("cap_quantile", 0.995)
+        if basis == "flow_proxy" and q != 0.995:
+            f = d[f"prior_flows_{b}"]
+            T0 = len(d["hours"])
+            fwd, back = np.full(T0, max(0.0, np.percentile(f, 100 * q))), np.full(T0, max(0.0, -np.percentile(f, 100 * (1 - q))))
+        caps[b] = (fwd, back, basis)
     for b, (fwd, back, _) in caps.items():
         d[f"capf_{b}"], d[f"capb_{b}"] = fwd, back
     ok = np.ones(len(d["hours"]), bool)
@@ -138,7 +170,7 @@ def reconstruct_day(store: Store, day: date, a: dict = ASSUMPTIONS) -> DayResult
         return None
     sel = np.nonzero(ok)[0]
     T = len(sel)
-    g = {k: np.asarray(d[k], float)[sel] for k in d if k != "hours"}
+    g = {k: np.asarray(d[k], float)[sel] for k in d if not k.startswith("_") and k != "hours" and not k.startswith("prior_")}
     for k in ("wind_generation_mw", "nuclear_generation_mw", "hydro_generation_mw", "chp_district_heat_mw",
               "chp_industry_mw", "reserve_small_mw", "production_mw"):
         g[k] = np.maximum(g[k], 0.0)  # measured series can read slightly negative when a plant is offline
@@ -148,25 +180,48 @@ def reconstruct_day(store: Store, day: date, a: dict = ASSUMPTIONS) -> DayResult
     must_total = must + other
     hy = g["hydro_generation_mw"]
     lo_f, hi_f = a["hydro_band"]
+    chp = g["chp_district_heat_mw"] + g["chp_industry_mw"]
+    chp_flex = a.get("chp_flex_share", 0.0) * chp
+    must_total = must_total - chp_flex
     units = [
         Unit("must_run", "FI", np.zeros(T), must_total, pmin=must_total, kind="must_run"),
+        Unit("chp_flexible", "FI", np.full(T, a.get("chp_flex_mc", 60.0)), chp_flex, pmin=np.zeros(T), kind="chp"),
         Unit("wind", "FI", np.full(T, a["wind_mc"]), g["wind_generation_mw"], kind="wind"),
         Unit("nuclear", "FI", np.full(T, a["nuclear_mc"]), g["nuclear_generation_mw"], kind="nuclear"),
         Unit("hydro", "FI", np.zeros(T), np.full(T, hy.max() * hi_f), pmin=np.full(T, hy.mean() * lo_f), kind="hydro"),
     ]
     units += [Unit(n, "FI", np.full(T, mc), np.full(T, mw), kind="scarcity") for n, mw, mc in a["scarcity_blocks"]]
     flex = []
+    block = a.get("neighbour_block_mw")
     for z in NEIGHBOURS:
-        units.append(Unit(f"{z}_offers", z, g[f"price_{z}"], np.full(T, BIG), kind="neighbour"))
-        flex.append(FlexDemand(f"{z}_bids", z, g[f"price_{z}"], np.full(T, BIG)))
+        p = g[f"price_{z}"]
+        if block is None:  # v1: infinitely deep at one price
+            units.append(Unit(f"{z}_offers", z, p, np.full(T, BIG), kind="neighbour"))
+            flex.append(FlexDemand(f"{z}_bids", z, p, np.full(T, BIG)))
+            continue
+        # v2: a stepped curve around the neighbour's price, so flows respond gradually instead of all-or-nothing
+        for k, off in enumerate(a["neighbour_offsets"]):
+            units.append(Unit(f"{z}_offer_{k}", z, p + off, np.full(T, block), kind="neighbour"))
+            flex.append(FlexDemand(f"{z}_bid_{k}", z, p - off, np.full(T, block)))
+        tail = a["neighbour_tail_offset"]
+        units.append(Unit(f"{z}_offer_tail", z, p + tail, np.full(T, BIG), kind="neighbour"))
+        flex.append(FlexDemand(f"{z}_bid_tail", z, p - tail, np.full(T, BIG)))
+    # price-responsive Finnish demand (electric boilers, industry): served only below its bid
+    share = a.get("demand_flex_share", 0.0)
+    fi_load = g["consumption_mw"]
+    if share > 0:
+        bids = a["demand_flex_bids"]
+        for k, bid in enumerate(bids):
+            flex.append(FlexDemand(f"fi_flex_{k}", "FI", np.full(T, bid), fi_load * share / len(bids)))
+        fi_load = fi_load * (1 - share)
     lines = [
-        Line("FI-SE1", "FI", "SE1", g["capf_se1"], g["capb_se1"]),
-        Line("FI-SE3", "FI", "SE3", g["capf_se3"], g["capb_se3"]),
-        Line("FI-EE", "FI", "EE", g["capf_ee"], g["capb_ee"]),
+        Line("FI-SE1", "FI", "SE1", caps["se1"][0][sel], caps["se1"][1][sel]),
+        Line("FI-SE3", "FI", "SE3", caps["se3"][0][sel], caps["se3"][1][sel]),
+        Line("FI-EE", "FI", "EE", caps["ee"][0][sel], caps["ee"][1][sel]),
         Line("FI-NO4", "FI", "NO4", np.full(T, a["no4_link_mw"]), np.full(T, a["no4_link_mw"])),
     ]
     zones = ["FI", *NEIGHBOURS]
-    load = {"FI": g["consumption_mw"], **{z: np.zeros(T) for z in NEIGHBOURS}}
+    load = {"FI": fi_load, **{z: np.zeros(T) for z in NEIGHBOURS}}
     r = solve_dispatch(zones, load, units, lines, flex, spill_cost=a["spill_cost"],
                        budgets=[EnergyBudget("hydro", np.arange(T), float(hy.sum()))])
     net_imp_model = -sum(r.flows[ln.name] for ln in lines)
