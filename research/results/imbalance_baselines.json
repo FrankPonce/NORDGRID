@@ -1,0 +1,199 @@
+{
+  "frozen_settings": {
+    "tau_h": 3,
+    "band_shrink": 1.0,
+    "avail_min": 60,
+    "tuned_on": "August+September"
+  },
+  "months": {
+    "august": {
+      "tasehinta": {
+        "mae": 27.08,
+        "pinball": 6.22,
+        "spike_brier": 0.0648,
+        "direction_brier": 0.4207,
+        "coverage_p10_p90": 0.824,
+        "points_gain_vs_spot_pct": 16.6
+      },
+      "spot": {
+        "mae": 29.66,
+        "pinball": 8.84,
+        "spike_brier": 0.0785,
+        "direction_brier": 0.4797,
+        "coverage_p10_p90": 0.62,
+        "daily_mae_ci95": [
+          18.38,
+          40.36
+        ]
+      },
+      "persist": {
+        "mae": 36.21,
+        "pinball": 8.06,
+        "spike_brier": 0.1039,
+        "direction_brier": 0.4797,
+        "coverage_p10_p90": 0.735,
+        "daily_mae_ci95": [
+          22.88,
+          50.39
+        ],
+        "points_gain_vs_spot_pct": -14.2
+      },
+      "decay": {
+        "mae": 27.93,
+        "pinball": 8.51,
+        "spike_brier": 0.0757,
+        "direction_brier": 0.4797,
+        "coverage_p10_p90": 0.684,
+        "daily_mae_ci95": [
+          17.87,
+          38.29
+        ],
+        "points_gain_vs_spot_pct": 4.0
+      },
+      "decay_dir": {
+        "mae": 27.93,
+        "pinball": 8.51,
+        "spike_brier": 0.0757,
+        "direction_brier": 0.4767,
+        "coverage_p10_p90": 0.684,
+        "daily_mae_ci95": [
+          17.87,
+          38.29
+        ],
+        "points_gain_vs_spot_pct": 4.1
+      },
+      "decay_dir_avail30min": {
+        "mae": 27.63,
+        "pinball": 8.43,
+        "spike_brier": 0.0743,
+        "direction_brier": 0.4772
+      }
+    },
+    "september": {
+      "tasehinta": {
+        "mae": 40.05,
+        "pinball": 11.02,
+        "spike_brier": 0.0837,
+        "direction_brier": 0.3806,
+        "coverage_p10_p90": 0.814,
+        "points_gain_vs_spot_pct": 19.4
+      },
+      "spot": {
+        "mae": 46.4,
+        "pinball": 14.61,
+        "spike_brier": 0.1109,
+        "direction_brier": 0.4534,
+        "coverage_p10_p90": 0.767,
+        "daily_mae_ci95": [
+          41.0,
+          50.56
+        ]
+      },
+      "persist": {
+        "mae": 61.8,
+        "pinball": 14.39,
+        "spike_brier": 0.1434,
+        "direction_brier": 0.4534,
+        "coverage_p10_p90": 0.81,
+        "daily_mae_ci95": [
+          48.77,
+          71.08
+        ],
+        "points_gain_vs_spot_pct": -19.4
+      },
+      "decay": {
+        "mae": 44.37,
+        "pinball": 14.46,
+        "spike_brier": 0.1084,
+        "direction_brier": 0.4534,
+        "coverage_p10_p90": 0.783,
+        "daily_mae_ci95": [
+          35.95,
+          51.29
+        ],
+        "points_gain_vs_spot_pct": 2.5
+      },
+      "decay_dir": {
+        "mae": 44.37,
+        "pinball": 14.46,
+        "spike_brier": 0.1084,
+        "direction_brier": 0.4433,
+        "coverage_p10_p90": 0.783,
+        "daily_mae_ci95": [
+          35.95,
+          51.29
+        ],
+        "points_gain_vs_spot_pct": 2.7
+      },
+      "decay_dir_avail30min": {
+        "mae": 44.11,
+        "pinball": 14.39,
+        "spike_brier": 0.1086,
+        "direction_brier": 0.4463
+      }
+    },
+    "october_test": {
+      "tasehinta": {
+        "mae": 25.66,
+        "pinball": 6.7,
+        "spike_brier": 0.0537,
+        "direction_brier": 0.3819,
+        "coverage_p10_p90": 0.886,
+        "points_gain_vs_spot_pct": 20.5
+      },
+      "spot": {
+        "mae": 30.03,
+        "pinball": 9.71,
+        "spike_brier": 0.071,
+        "direction_brier": 0.4231,
+        "coverage_p10_p90": 0.842,
+        "daily_mae_ci95": [
+          23.61,
+          36.47
+        ]
+      },
+      "persist": {
+        "mae": 39.22,
+        "pinball": 9.39,
+        "spike_brier": 0.0958,
+        "direction_brier": 0.4231,
+        "coverage_p10_p90": 0.884,
+        "daily_mae_ci95": [
+          27.24,
+          53.18
+        ],
+        "points_gain_vs_spot_pct": -19.4
+      },
+      "decay": {
+        "mae": 27.98,
+        "pinball": 9.57,
+        "spike_brier": 0.0681,
+        "direction_brier": 0.4231,
+        "coverage_p10_p90": 0.858,
+        "daily_mae_ci95": [
+          20.73,
+          36.15
+        ],
+        "points_gain_vs_spot_pct": 3.9
+      },
+      "decay_dir": {
+        "mae": 27.98,
+        "pinball": 9.57,
+        "spike_brier": 0.0681,
+        "direction_brier": 0.4268,
+        "coverage_p10_p90": 0.858,
+        "daily_mae_ci95": [
+          20.73,
+          36.15
+        ],
+        "points_gain_vs_spot_pct": 3.8
+      },
+      "decay_dir_avail30min": {
+        "mae": 27.48,
+        "pinball": 9.53,
+        "spike_brier": 0.0666,
+        "direction_brier": 0.4257
+      }
+    }
+  }
+}
