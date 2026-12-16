@@ -133,6 +133,8 @@ export const api = {
   investments: (profile: Partial<Profile>, options: object[]) =>
     call<InvestResult>('/v1/home/investments', { method: 'POST', body: JSON.stringify({ profile, options }) }),
   benchmarks: () => call<BenchResult>('/v1/benchmarks'),
+  marketScene: (day?: string) => call<MarketScene>(`/v1/market/scene${day ? `?day=${day}` : ''}`),
+  simulate: (body: SimulateBody) => call<SimResult>('/v1/market/simulate', { method: 'POST', body: JSON.stringify(body) }),
   briefing: (day?: string) => call<Briefing>(`/v1/market/briefing${day ? `?day=${day}` : ''}`),
   startFullYear: (profile: Partial<Profile>, options: object[]) =>
     call<Job>('/v1/jobs/investments', { method: 'POST', body: JSON.stringify({ profile, options }) }),
@@ -185,3 +187,18 @@ export type BenchResult = {
 
 export type BriefFact = { id: string; label: string; value: number | string; unit: string; status: string; source: string }
 export type Briefing = { delivery_day: string; prices_published: boolean; facts: BriefFact[]; notes: string[]; text_markdown: string; fact_check: string }
+
+export type MarketScene = {
+  day: string
+  hours_utc: string[]
+  hours_local: string[]
+  zones: { FI: { price: (number | null)[]; model_price: (number | null)[]; demand_mw: (number | null)[]; mix_mw: Record<string, (number | null)[]> } } & Record<string, { price: (number | null)[] }>
+  flows_mw: Record<string, (number | null)[]>
+  capacity_basis: Record<string, string>
+}
+export type SimulateBody = { day: string; wind_scale: number; demand_scale: number; nuclear_outage_mw: number; capacity_scale: Record<string, number> }
+export type SimResult = {
+  base: { fi_price: number[]; net_import_mw: number[]; unserved_mw: number[] }
+  scenario_result: { fi_price: number[]; net_import_mw: number[]; unserved_mw: number[] }
+  summary: Record<string, number>
+}

@@ -34,7 +34,9 @@ POLICY_LABELS = {
 }
 
 
-def simulate(p: Problem, setpoint_kw: np.ndarray, policy: str, load_following_discharge: bool = True) -> Schedule:
+def simulate(
+    p: Problem, setpoint_kw: np.ndarray, policy: str, load_following_discharge: bool = True
+) -> Schedule:
     """Apply battery set-points (+charge / -discharge, kW) under physical limits."""
     n, dt = p.n, p.dt_h
     ch = np.zeros(n)

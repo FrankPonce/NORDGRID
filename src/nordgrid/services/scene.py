@@ -47,20 +47,28 @@ def _load(scene_id: str) -> dict:
 
 def _save(m: dict) -> None:
     with get_store().connect() as c:
-        c.execute("INSERT INTO scenes (scene_id, manifest_json, updated_at, owner) VALUES (?,?,?,?) ON CONFLICT(scene_id) "
-                  "DO UPDATE SET manifest_json=excluded.manifest_json, updated_at=excluded.updated_at",
-                  (m["scene_id"], json.dumps(m), iso(utcnow()), owner()))
+        c.execute(
+            "INSERT INTO scenes (scene_id, manifest_json, updated_at, owner) VALUES (?,?,?,?) ON CONFLICT(scene_id) "
+            "DO UPDATE SET manifest_json=excluded.manifest_json, updated_at=excluded.updated_at",
+            (m["scene_id"], json.dumps(m), iso(utcnow()), owner()),
+        )
 
 
 def _scenario(m: dict) -> HouseholdProfile:
     with get_store().connect() as c:
-        r = c.execute("SELECT profile_json FROM scenarios WHERE scenario_id=? AND revision=?",
-                      (m["scenario_id"], m["revision"])).fetchone()
+        r = c.execute(
+            "SELECT profile_json FROM scenarios WHERE scenario_id=? AND revision=?",
+            (m["scenario_id"], m["revision"]),
+        ).fetchone()
     return HouseholdProfile.model_validate_json(r["profile_json"])
 
 
 def _wrap(m: dict, warnings: list[str] | None = None) -> dict:
-    return envelope({"scene": m}, warnings=warnings, data_status="synthetic" if _scenario(m).synthetic else "user_supplied")
+    return envelope(
+        {"scene": m},
+        warnings=warnings,
+        data_status="synthetic" if _scenario(m).synthetic else "user_supplied",
+    )
 
 
 def create(profile: dict | None = None, day: str | None = None, run: bool = False) -> dict:
@@ -69,10 +77,22 @@ def create(profile: dict | None = None, day: str | None = None, run: bool = Fals
     with get_store().connect() as c:
         c.execute("INSERT INTO scenarios VALUES (?,?,?,?)", (scn, 1, p.model_dump_json(), iso(utcnow())))
     m = {
-        "schema_version": SCENE_SCHEMA_VERSION, "scene_id": sid, "scenario_id": scn, "revision": 1, "run_id": None,
-        "result_status": "not_run", "mode": "simulate", "day_local": day, "interval_index": 0, "metric": "power_flow",
-        "assets": _assets(p), "highlights": [], "data_refs": {},
-        "asset_licences": [{"asset": "procedural-low-poly-house", "licence": "own work (code-generated geometry)"}],
+        "schema_version": SCENE_SCHEMA_VERSION,
+        "scene_id": sid,
+        "scenario_id": scn,
+        "revision": 1,
+        "run_id": None,
+        "result_status": "not_run",
+        "mode": "simulate",
+        "day_local": day,
+        "interval_index": 0,
+        "metric": "power_flow",
+        "assets": _assets(p),
+        "highlights": [],
+        "data_refs": {},
+        "asset_licences": [
+            {"asset": "procedural-low-poly-house", "licence": "own work (code-generated geometry)"}
+        ],
     }
     _save(m)
     if run:
@@ -87,8 +107,12 @@ def get(scene_id: str) -> dict:
 def configure_asset(scene_id: str, asset_id: str, parameters: dict, expected_revision: int) -> dict:
     m = _load(scene_id)
     if expected_revision != m["revision"]:
-        raise NordgridError("CONFLICT", f"Scene is at revision {m['revision']}, not {expected_revision}",
-                            {"current_revision": m["revision"]}, "Fetch the scene, then retry with its revision.")
+        raise NordgridError(
+            "CONFLICT",
+            f"Scene is at revision {m['revision']}, not {expected_revision}",
+            {"current_revision": m["revision"]},
+            "Fetch the scene, then retry with its revision.",
+        )
     if asset_id not in ASSET_LAYOUT:
         raise NordgridError("INVALID_INPUT", f"Unknown asset {asset_id!r}", {"assets": list(ASSET_LAYOUT)})
     p = _scenario(m)
@@ -102,12 +126,17 @@ def configure_asset(scene_id: str, asset_id: str, parameters: dict, expected_rev
     try:
         p2 = HouseholdProfile.model_validate({**p.model_dump(), ref: new_val})
     except ValidationError as e:
-        raise NordgridError("INVALID_INPUT", f"Invalid parameters for {asset_id}",
-                            {"errors": json.loads(e.json(include_url=False))}) from e
+        raise NordgridError(
+            "INVALID_INPUT",
+            f"Invalid parameters for {asset_id}",
+            {"errors": json.loads(e.json(include_url=False))},
+        ) from e
     m["revision"] += 1
     with get_store().connect() as c:
-        c.execute("INSERT INTO scenarios VALUES (?,?,?,?)", (m["scenario_id"], m["revision"], p2.model_dump_json(),
-                                                             iso(utcnow())))
+        c.execute(
+            "INSERT INTO scenarios VALUES (?,?,?,?)",
+            (m["scenario_id"], m["revision"], p2.model_dump_json(), iso(utcnow())),
+        )
     m["run_id"], m["result_status"], m["interval_index"] = None, "stale_needs_rerun", 0
     m["assets"] = _assets(p2)
     _save(m)
@@ -120,8 +149,13 @@ def run_scene(scene_id: str, day: str | None = None, horizon_hours: int = 24) ->
     if not d:
         raise NordgridError("INVALID_INPUT", "No day given for this scene")
     res = home.optimise(_scenario(m), d, horizon_hours, scenario=(m["scenario_id"], m["revision"]))
-    m.update(run_id=res["payload"]["run_id"], result_status="current", day_local=d, interval_index=0,
-             data_refs={"run": f"/v1/runs/{res['payload']['run_id']}"})
+    m.update(
+        run_id=res["payload"]["run_id"],
+        result_status="current",
+        day_local=d,
+        interval_index=0,
+        data_refs={"run": f"/v1/runs/{res['payload']['run_id']}"},
+    )
     _save(m)
     res["payload"]["scene"] = m
     return res

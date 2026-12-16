@@ -62,15 +62,27 @@ def register_models(store: Store) -> None:
         for m in B01_MODELS:
             c.execute(
                 "INSERT OR IGNORE INTO models VALUES (?,?,?,?,?,?,?)",
-                (B01, m.name, m.version, m.description, json.dumps(m.config, sort_keys=True), None, iso(utcnow())),
+                (
+                    B01,
+                    m.name,
+                    m.version,
+                    m.description,
+                    json.dumps(m.config, sort_keys=True),
+                    None,
+                    iso(utcnow()),
+                ),
             )
 
 
 def load_history(store: Store, as_of: datetime, lookback_days: int = 21) -> History:
-    rows = store.observations("da_price", "FI", as_of - timedelta(days=lookback_days), as_of + timedelta(days=3),
-                              as_of=as_of)
-    return History([parse_iso(r["interval_start_utc"]) for r in rows], [parse_iso(r["interval_end_utc"]) for r in rows],
-                   [r["value"] for r in rows])
+    rows = store.observations(
+        "da_price", "FI", as_of - timedelta(days=lookback_days), as_of + timedelta(days=3), as_of=as_of
+    )
+    return History(
+        [parse_iso(r["interval_start_utc"]) for r in rows],
+        [parse_iso(r["interval_end_utc"]) for r in rows],
+        [r["value"] for r in rows],
+    )
 
 
 def _input_hash(h: History) -> str:
@@ -93,7 +105,11 @@ def commit_predictions(store: Store, track: str, model: Model, origin: datetime,
     if track == "prospective" and issued >= deadline:
         raise ValueError("prospective predictions must be committed before the deadline")
     hist = load_history(store, origin)
-    if hist.last_end is not None and hist.ends and max(hist.ends) > datetime.combine(day, dtime(0), BRU).astimezone(UTC):
+    if (
+        hist.last_end is not None
+        and hist.ends
+        and max(hist.ends) > datetime.combine(day, dtime(0), BRU).astimezone(UTC)
+    ):
         raise AssertionError("leakage guard: history contains target-day data")
     targets = delivery_targets(day)
     t0 = time.perf_counter()
@@ -112,11 +128,19 @@ def commit_predictions(store: Store, track: str, model: Model, origin: datetime,
                 skipped += 1
                 continue
             row = {
-                "benchmark": B01, "track": track, "model": model.name, "model_version": model.version,
-                "origin_utc": iso(origin), "issued_at": iso(issued), "deadline_utc": iso(deadline),
-                "target_start_utc": iso(s), "target_end_utc": iso(e),
-                "horizon_h": round((s - origin).total_seconds() / 3600, 4), "value": round(float(v), 6),
-                "unit": "EUR/MWh", "input_hash": ih,
+                "benchmark": B01,
+                "track": track,
+                "model": model.name,
+                "model_version": model.version,
+                "origin_utc": iso(origin),
+                "issued_at": iso(issued),
+                "deadline_utc": iso(deadline),
+                "target_start_utc": iso(s),
+                "target_end_utc": iso(e),
+                "horizon_h": round((s - origin).total_seconds() / 3600, 4),
+                "value": round(float(v), 6),
+                "unit": "EUR/MWh",
+                "input_hash": ih,
             }
             rh = hashlib.sha256(((prev or "") + json.dumps(row, sort_keys=True)).encode()).hexdigest()
             cur = c.execute(
@@ -136,8 +160,10 @@ def commit_predictions(store: Store, track: str, model: Model, origin: datetime,
 def has_predictions(store: Store, track: str, model: str, day: date) -> bool:
     s, _ = delivery_targets(day)[0]
     with store.connect() as c:
-        r = c.execute("SELECT 1 FROM predictions WHERE benchmark=? AND track=? AND model=? AND target_start_utc=? LIMIT 1",
-                      (B01, track, model, iso(s))).fetchone()
+        r = c.execute(
+            "SELECT 1 FROM predictions WHERE benchmark=? AND track=? AND model=? AND target_start_utc=? LIMIT 1",
+            (B01, track, model, iso(s)),
+        ).fetchone()
     return r is not None
 
 
@@ -155,9 +181,16 @@ def run_prospective(store: Store, now: datetime | None = None) -> list[dict]:
             out.append(commit_predictions(store, "prospective", m, origin, target_day))
         elif local.time() >= dtime(12, 0):
             with store.connect() as c:
-                c.execute("INSERT OR IGNORE INTO missed_origins VALUES (?,?,?,?,?)",
-                          (B01, m.name, iso(da_gate_closure(target_day)), "worker did not run inside issue window",
-                           iso(now)))
+                c.execute(
+                    "INSERT OR IGNORE INTO missed_origins VALUES (?,?,?,?,?)",
+                    (
+                        B01,
+                        m.name,
+                        iso(da_gate_closure(target_day)),
+                        "worker did not run inside issue window",
+                        iso(now),
+                    ),
+                )
     return out
 
 
@@ -204,17 +237,22 @@ def score_outstanding(store: Store) -> int:
             if a is None or a["interval_end_utc"] <= r["target_start_utc"]:
                 continue
             err = r["value"] - a["value"]
-            c.execute("INSERT INTO scores VALUES (?,?,?,?,?,?)", (r["id"], a["value"], a["revision"], err, abs(err), now))
+            c.execute(
+                "INSERT INTO scores VALUES (?,?,?,?,?,?)",
+                (r["id"], a["value"], a["revision"], err, abs(err), now),
+            )
             n += 1
         c.execute("COMMIT")
     return n
 
 
 def leaderboard(store: Store, track: str, benchmark: str = B01, since: str | None = None) -> dict:
-    q = ("SELECT p.model, p.model_version, COUNT(*) n, COUNT(DISTINCT p.origin_utc) origins, AVG(s.abs_error) mae, "
-         "AVG(s.error*s.error) mse, AVG(s.error) bias, MIN(p.target_start_utc) first_target, "
-         "MAX(p.target_start_utc) last_target, AVG(p.compute_ms) compute_ms "
-         "FROM predictions p JOIN scores s ON s.prediction_id=p.id WHERE p.benchmark=? AND p.track=?")
+    q = (
+        "SELECT p.model, p.model_version, COUNT(*) n, COUNT(DISTINCT p.origin_utc) origins, AVG(s.abs_error) mae, "
+        "AVG(s.error*s.error) mse, AVG(s.error) bias, MIN(p.target_start_utc) first_target, "
+        "MAX(p.target_start_utc) last_target, AVG(p.compute_ms) compute_ms "
+        "FROM predictions p JOIN scores s ON s.prediction_id=p.id WHERE p.benchmark=? AND p.track=?"
+    )
     params: list = [benchmark, track]
     if since:
         q += " AND p.target_start_utc >= ?"
@@ -224,8 +262,12 @@ def leaderboard(store: Store, track: str, benchmark: str = B01, since: str | Non
         rows = [dict(r) for r in c.execute(q, params).fetchall()]
         pending = c.execute(
             "SELECT COUNT(*) FROM predictions p LEFT JOIN scores s ON s.prediction_id=p.id "
-            "WHERE s.prediction_id IS NULL AND p.benchmark=? AND p.track=?", (benchmark, track)).fetchone()[0]
-        missed = c.execute("SELECT COUNT(*) FROM missed_origins WHERE benchmark=?", (benchmark,)).fetchone()[0]
+            "WHERE s.prediction_id IS NULL AND p.benchmark=? AND p.track=?",
+            (benchmark, track),
+        ).fetchone()[0]
+        missed = c.execute("SELECT COUNT(*) FROM missed_origins WHERE benchmark=?", (benchmark,)).fetchone()[
+            0
+        ]
     ref = next((r["mae"] for r in rows if r["model"] == "naive_7d"), None)
     for r in rows:
         r["rmse"] = math.sqrt(r.pop("mse"))
@@ -234,10 +276,14 @@ def leaderboard(store: Store, track: str, benchmark: str = B01, since: str | Non
             if r[k] is not None:
                 r[k] = round(r[k], 4)
     return {
-        "benchmark": benchmark, "track": track, "unit": BENCHMARKS[benchmark]["unit"], "models": rows,
-        "pending_predictions": pending, "missed_origins": missed,
+        "benchmark": benchmark,
+        "track": track,
+        "unit": BENCHMARKS[benchmark]["unit"],
+        "models": rows,
+        "pending_predictions": pending,
+        "missed_origins": missed,
         "note": "Point forecasts only; pinball/coverage added when quantile models are registered. "
-                "No statistical superiority claimed; see research spec §04.",
+        "No statistical superiority claimed; see research spec §04.",
     }
 
 
@@ -246,9 +292,24 @@ def verify_chain(store: Store) -> dict:
         rows = c.execute("SELECT * FROM predictions ORDER BY id").fetchall()
     prev = None
     for r in rows:
-        row = {k: r[k] for k in ("benchmark", "track", "model", "model_version", "origin_utc", "issued_at",
-                                 "deadline_utc", "target_start_utc", "target_end_utc", "horizon_h", "value", "unit",
-                                 "input_hash")}
+        row = {
+            k: r[k]
+            for k in (
+                "benchmark",
+                "track",
+                "model",
+                "model_version",
+                "origin_utc",
+                "issued_at",
+                "deadline_utc",
+                "target_start_utc",
+                "target_end_utc",
+                "horizon_h",
+                "value",
+                "unit",
+                "input_hash",
+            )
+        }
         h = hashlib.sha256(((prev or "") + json.dumps(row, sort_keys=True)).encode()).hexdigest()
         if r["prev_hash"] != prev or r["row_hash"] != h:
             return {"ok": False, "first_bad_id": r["id"], "checked": len(rows)}

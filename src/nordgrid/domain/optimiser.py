@@ -176,7 +176,9 @@ def _solve_highs(c, A_csc, row_lo, row_hi, lb, ub, integrality, time_limit_s, mi
     lp.a_matrix_.start_ = A_csc.indptr.astype(np.int32)
     lp.a_matrix_.index_ = A_csc.indices.astype(np.int32)
     lp.a_matrix_.value_ = A_csc.data.astype(float)
-    lp.integrality_ = [highspy.HighsVarType.kInteger if k else highspy.HighsVarType.kContinuous for k in integrality]
+    lp.integrality_ = [
+        highspy.HighsVarType.kInteger if k else highspy.HighsVarType.kContinuous for k in integrality
+    ]
     h.passModel(lp)
     h.run()
     ms = h.getModelStatus()
@@ -186,7 +188,9 @@ def _solve_highs(c, A_csc, row_lo, row_hi, lb, ub, integrality, time_limit_s, mi
     elif info.primal_solution_status == 2:  # feasible incumbent (e.g. time limit reached)
         status = f"feasible:{h.modelStatusToString(ms)}"
     else:
-        raise InfeasibleError(f"Solver found no feasible schedule: {h.modelStatusToString(ms)}", {"status": str(ms)})
+        raise InfeasibleError(
+            f"Solver found no feasible schedule: {h.modelStatusToString(ms)}", {"status": str(ms)}
+        )
     x = np.asarray(h.getSolution().col_value, float)
     return x, status, float(info.mip_gap) if np.isfinite(info.mip_gap) else 0.0
 
@@ -204,7 +208,9 @@ def binding_constraints(problem: Problem, s: Schedule, tol: float = 1e-4) -> lis
     def rec(name: str, mask: np.ndarray, limit: float, unit: str) -> None:
         ids = np.nonzero(mask)[0]
         if ids.size:
-            out.append({"constraint": name, "limit": round(limit, 4), "unit": unit, "intervals": ids.tolist()})
+            out.append(
+                {"constraint": name, "limit": round(limit, 4), "unit": unit, "intervals": ids.tolist()}
+            )
 
     if problem.has_battery:
         b = problem.battery
@@ -213,8 +219,17 @@ def binding_constraints(problem: Problem, s: Schedule, tol: float = 1e-4) -> lis
         rec("soc_at_reserve", (e <= b.reserve_kwh + tol) & (b.reserve_kwh > 0), b.reserve_kwh, "kWh")
         rec("charge_at_power_limit", s.charge_kw >= b.max_charge_kw - tol, b.max_charge_kw, "kW")
         rec("discharge_at_power_limit", s.discharge_kw >= b.max_discharge_kw - tol, b.max_discharge_kw, "kW")
-    rec("import_at_limit", s.import_kw >= problem.grid.import_limit_kw - tol, problem.grid.import_limit_kw, "kW")
-    rec("export_at_limit", (s.export_kw >= problem.grid.export_limit_kw - tol) & (problem.grid.export_limit_kw > 0),
-        problem.grid.export_limit_kw, "kW")
+    rec(
+        "import_at_limit",
+        s.import_kw >= problem.grid.import_limit_kw - tol,
+        problem.grid.import_limit_kw,
+        "kW",
+    )
+    rec(
+        "export_at_limit",
+        (s.export_kw >= problem.grid.export_limit_kw - tol) & (problem.grid.export_limit_kw > 0),
+        problem.grid.export_limit_kw,
+        "kW",
+    )
     rec("solar_curtailed", s.pv_used_kw < problem.pv_kw - tol, 0.0, "kW")
     return out

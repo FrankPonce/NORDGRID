@@ -58,8 +58,11 @@ class Principal:
 
     def require(self, scope: str) -> None:
         if scope not in self.scopes:
-            raise NordgridError("FORBIDDEN", f"This action needs the '{scope}' scope",
-                                hint="Send Authorization: Bearer <token> for a token with that scope.")
+            raise NordgridError(
+                "FORBIDDEN",
+                f"This action needs the '{scope}' scope",
+                hint="Send Authorization: Bearer <token> for a token with that scope.",
+            )
 
 
 LOCAL = Principal("local", ALL_SCOPES, True)
@@ -85,10 +88,14 @@ def principal_from_bearer(authorization: str | None, client: str) -> Principal:
         return Principal(f"anon:{client}", ANON_SCOPES, False)
     scheme, _, token = authorization.partition(" ")
     if scheme.lower() != "bearer" or not token:
-        raise NordgridError("FORBIDDEN", "Malformed Authorization header", hint="Use: Authorization: Bearer <token>")
+        raise NordgridError(
+            "FORBIDDEN", "Malformed Authorization header", hint="Use: Authorization: Bearer <token>"
+        )
     with get_store().connect() as c:
-        r = c.execute("SELECT tenant, scopes FROM api_tokens WHERE token_sha256=? AND revoked_at IS NULL",
-                      (_sha(token.strip()),)).fetchone()
+        r = c.execute(
+            "SELECT tenant, scopes FROM api_tokens WHERE token_sha256=? AND revoked_at IS NULL",
+            (_sha(token.strip()),),
+        ).fetchone()
     if not r:
         raise NordgridError("FORBIDDEN", "Unknown or revoked token")
     return Principal(r["tenant"], tuple(r["scopes"].split(",")), True)
@@ -96,7 +103,10 @@ def principal_from_bearer(authorization: str | None, client: str) -> Principal:
 
 def audit(p: Principal, action: str, resource: str | None = None) -> None:
     with get_store().connect() as c:
-        c.execute("INSERT INTO audit(actor, action, resource, at) VALUES (?,?,?,?)", (p.tenant, action, resource, iso(utcnow())))
+        c.execute(
+            "INSERT INTO audit(actor, action, resource, at) VALUES (?,?,?,?)",
+            (p.tenant, action, resource, iso(utcnow())),
+        )
 
 
 # ---------------------------------------------------------------- guarded writes
@@ -118,14 +128,20 @@ def confirmation_for(p: Principal, action: str, payload: dict) -> dict:
     expires = utcnow() + CONFIRM_TTL
     body = f"{p.tenant}|{action}|{_sha(canonical(payload))}|{iso(expires)}"
     sig = hmac.new(_secret(), body.encode(), hashlib.sha256).hexdigest()
-    return {"confirmation_token": f"{iso(expires)}.{sig}", "expires_at": iso(expires),
-            "payload_sha256": _sha(canonical(payload))}
+    return {
+        "confirmation_token": f"{iso(expires)}.{sig}",
+        "expires_at": iso(expires),
+        "payload_sha256": _sha(canonical(payload)),
+    }
 
 
 def verify_confirmation(p: Principal, action: str, payload: dict, token: str | None) -> None:
     if not token or "." not in token:
-        raise NordgridError("FORBIDDEN", "A confirmation token from the preview step is required",
-                            hint="Call the preview endpoint with the exact payload first.")
+        raise NordgridError(
+            "FORBIDDEN",
+            "A confirmation token from the preview step is required",
+            hint="Call the preview endpoint with the exact payload first.",
+        )
     expires_s, sig = token.rsplit(".", 1)
     try:
         expires = parse_iso(expires_s)
@@ -145,17 +161,24 @@ def verify_confirmation(p: Principal, action: str, payload: dict, token: str | N
 
 def idempotent(p: Principal, key: str | None, request: dict, fn) -> dict:
     if not key or len(key) > 200:
-        raise NordgridError("INVALID_INPUT", "Idempotency-Key header (1..200 chars) is required for persistent writes")
+        raise NordgridError(
+            "INVALID_INPUT", "Idempotency-Key header (1..200 chars) is required for persistent writes"
+        )
     rh = _sha(canonical(request))
     with get_store().connect() as c:
-        r = c.execute("SELECT request_sha256, response_json FROM idempotency WHERE tenant=? AND key=?", (p.tenant, key)).fetchone()
+        r = c.execute(
+            "SELECT request_sha256, response_json FROM idempotency WHERE tenant=? AND key=?", (p.tenant, key)
+        ).fetchone()
     if r:
         if r["request_sha256"] != rh:
             raise NordgridError("CONFLICT", "Idempotency-Key was already used with a different request")
         return json.loads(r["response_json"])
     resp = fn()
     with get_store().connect() as c:
-        c.execute("INSERT OR IGNORE INTO idempotency VALUES (?,?,?,?,?)", (p.tenant, key, rh, json.dumps(resp), iso(utcnow())))
+        c.execute(
+            "INSERT OR IGNORE INTO idempotency VALUES (?,?,?,?,?)",
+            (p.tenant, key, rh, json.dumps(resp), iso(utcnow())),
+        )
     return resp
 
 
@@ -178,9 +201,14 @@ def main(argv: list[str] | None = None) -> None:
             raise SystemExit(f"unknown scopes: {sorted(bad)}")
         token = "ngt_" + secrets.token_urlsafe(32)
         with get_store().connect() as c:
-            c.execute("INSERT INTO api_tokens VALUES (?,?,?,?,?,NULL)", (_sha(token), a.tenant, ",".join(scopes), a.label, iso(utcnow())))
+            c.execute(
+                "INSERT INTO api_tokens VALUES (?,?,?,?,?,NULL)",
+                (_sha(token), a.tenant, ",".join(scopes), a.label, iso(utcnow())),
+            )
         print(token)  # shown once; only the hash is stored
     else:
         with get_store().connect() as c:
-            n = c.execute("UPDATE api_tokens SET revoked_at=? WHERE token_sha256=?", (iso(utcnow()), _sha(a.token))).rowcount
+            n = c.execute(
+                "UPDATE api_tokens SET revoked_at=? WHERE token_sha256=?", (iso(utcnow()), _sha(a.token))
+            ).rowcount
         print("revoked" if n else "not found")

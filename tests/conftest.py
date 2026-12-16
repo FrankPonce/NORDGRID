@@ -26,3 +26,10 @@ def store(tmp_path):
     jobs.cancel_all()  # jobs are pinned to this temp store and stop at the next checkpoint
     common.set_store(None)
 
+
+@pytest.fixture()
+def seed_fi_day(store):
+    """Seed SYNTHETIC Fingrid series (32 days back) and neighbour prices so the Finland model can run on `day`."""
+    from nordgrid.devtools.fixtures import seed_fi_day as _seed_fi_day
+
+    return lambda day: _seed_fi_day(store, day)

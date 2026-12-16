@@ -34,7 +34,11 @@ def _job(store: Store, name: str, fn) -> object:
     started = utcnow()
     try:
         res = fn()
-        rows = res.get("new", 0) + res.get("revised", 0) if isinstance(res, dict) else (res if isinstance(res, int) else 0)
+        rows = (
+            res.get("new", 0) + res.get("revised", 0)
+            if isinstance(res, dict)
+            else (res if isinstance(res, int) else 0)
+        )
         store.log(name, started, "ok", rows, json.dumps(res, default=str)[:1000])
         log.info("%s ok %s", name, res)
         return res
@@ -49,7 +53,9 @@ def _job(store: Store, name: str, fn) -> object:
 
 def _last_ok(store: Store, job: str) -> datetime | None:
     with store.connect() as c:
-        r = c.execute("SELECT MAX(started_at) FROM ingest_log WHERE job=? AND status='ok'", (job,)).fetchone()[0]
+        r = c.execute(
+            "SELECT MAX(started_at) FROM ingest_log WHERE job=? AND status='ok'", (job,)
+        ).fetchone()[0]
     return parse_iso(r) if r else None
 
 
@@ -57,22 +63,38 @@ def tick(store: Store) -> dict:
     today = datetime.now(src.BRU).date()
     out: dict = {}
     out["prices_energy_charts"] = _job(
-        store, "prices_energy_charts",
-        lambda: src.fetch_energy_charts_prices(store, today - timedelta(days=2), today + timedelta(days=1)))
+        store,
+        "prices_energy_charts",
+        lambda: src.fetch_energy_charts_prices(store, today - timedelta(days=2), today + timedelta(days=1)),
+    )
     for zone in src.NEIGHBOUR_ZONES:
-        out[f"prices_{zone}"] = _job(store, f"prices_{zone}", lambda z=zone: src.fetch_energy_charts_prices(
-            store, today - timedelta(days=1), today + timedelta(days=1), zone=z))
+        out[f"prices_{zone}"] = _job(
+            store,
+            f"prices_{zone}",
+            lambda z=zone: src.fetch_energy_charts_prices(
+                store, today - timedelta(days=1), today + timedelta(days=1), zone=z
+            ),
+        )
     out["prices_entsoe"] = _job(
-        store, "prices_entsoe", lambda: src.fetch_entsoe_prices(store, today - timedelta(days=2), today + timedelta(days=1)))
+        store,
+        "prices_entsoe",
+        lambda: src.fetch_entsoe_prices(store, today - timedelta(days=2), today + timedelta(days=1)),
+    )
     last = _last_ok(store, "weather_open_meteo")
     if last is None or utcnow() - last >= timedelta(minutes=55):
-        out["weather_open_meteo"] = _job(store, "weather_open_meteo", lambda: src.fetch_open_meteo_vintage(store))
+        out["weather_open_meteo"] = _job(
+            store, "weather_open_meteo", lambda: src.fetch_open_meteo_vintage(store)
+        )
     if os.environ.get("FINGRID_API_KEY"):
         fg_http = src._Http(min_interval_s=2.5)
         for metric in src.FINGRID_DATASETS:
             out[f"fingrid_{metric}"] = _job(
-                store, f"fingrid_{metric}",
-                lambda m=metric: src.fetch_fingrid(store, m, utcnow() - timedelta(hours=6), utcnow() + timedelta(hours=48), fg_http))
+                store,
+                f"fingrid_{metric}",
+                lambda m=metric: src.fetch_fingrid(
+                    store, m, utcnow() - timedelta(hours=6), utcnow() + timedelta(hours=48), fg_http
+                ),
+            )
     out["forecast_b01"] = _job(store, "forecast_b01", lambda: {"committed": engine.run_prospective(store)})
     out["score"] = _job(store, "score", lambda: engine.score_outstanding(store))
     # market briefings: tomorrow once its prices are published (~13:00 CET), and today
@@ -81,7 +103,9 @@ def tick(store: Store) -> dict:
             out[f"briefing_{d}"] = _job(store, "briefing", lambda dd=d: {"path": str(write_briefing(dd))})
     yesterday = (utcnow() - timedelta(days=1)).date()
     if not (REPORT_DIR / "daily" / f"{yesterday.isoformat()}.json").exists():
-        out["report"] = _job(store, "report_daily", lambda: {"path": str(write_daily_report(store, yesterday))})
+        out["report"] = _job(
+            store, "report_daily", lambda: {"path": str(write_daily_report(store, yesterday))}
+        )
     return out
 
 
@@ -94,7 +118,11 @@ def backfill_neighbour_prices(store: Store, since: date) -> dict:
         d = since
         while d <= until:
             e = min(d + timedelta(days=30), until)
-            r = _job(store, f"backfill_prices_{zone}", lambda a=d, b=e, z=zone: src.fetch_energy_charts_prices(store, a, b, http, z))
+            r = _job(
+                store,
+                f"backfill_prices_{zone}",
+                lambda a=d, b=e, z=zone: src.fetch_energy_charts_prices(store, a, b, http, z),
+            )
             if r:
                 out[zone] = out.get(zone, 0) + r.get("new", 0)
             d = e + timedelta(days=1)
@@ -112,13 +140,20 @@ def backfill(store: Store, since: date, until: date | None = None) -> dict:
         b_utc = datetime.combine(e + timedelta(days=1), datetime.min.time(), src.BRU).astimezone(UTC)
         hours = (b_utc - a_utc).total_seconds() / 3600
         with store.connect() as c:
-            have = c.execute("SELECT SUM((julianday(interval_end_utc)-julianday(interval_start_utc))*24) FROM "
-                             "observations WHERE metric='da_price' AND zone='FI' AND revision=0 AND "
-                             "interval_start_utc>=? AND interval_start_utc<?", (iso(a_utc), iso(b_utc))).fetchone()[0]
+            have = c.execute(
+                "SELECT SUM((julianday(interval_end_utc)-julianday(interval_start_utc))*24) FROM "
+                "observations WHERE metric='da_price' AND zone='FI' AND revision=0 AND "
+                "interval_start_utc>=? AND interval_start_utc<?",
+                (iso(a_utc), iso(b_utc)),
+            ).fetchone()[0]
         if have and have >= hours - 0.01 and e < until - timedelta(days=2):
             d = e + timedelta(days=1)
             continue  # chunk already complete
-        r = _job(store, "backfill_energy_charts", lambda a=d, b=e: src.fetch_energy_charts_prices(store, a, b, http))
+        r = _job(
+            store,
+            "backfill_energy_charts",
+            lambda a=d, b=e: src.fetch_energy_charts_prices(store, a, b, http),
+        )
         if r:
             for k in total:
                 total[k] += r.get(k, 0)
@@ -126,14 +161,18 @@ def backfill(store: Store, since: date, until: date | None = None) -> dict:
     return total
 
 
-def backfill_fingrid(store: Store, since: date, until: date | None = None, only_skip: tuple = ("frequency_hz",)) -> dict:
+def backfill_fingrid(
+    store: Store, since: date, until: date | None = None, only_skip: tuple = ("frequency_hz",)
+) -> dict:
     """Backfill settled Fingrid series only. Forecast datasets are NOT backfilled: the API returns the latest
     revision per target, which would leak information into backtests. Their vintages are collected live."""
     until = until or datetime.now(UTC).date()
     http = src._Http(min_interval_s=2.5)
     out: dict = {}
     for metric, (_, _, kind) in src.FINGRID_DATASETS.items():
-        if kind == "forecast" or metric in only_skip:  # 'dayahead' forecasts are single daily vintages: safe to backfill
+        if (
+            kind == "forecast" or metric in only_skip
+        ):  # 'dayahead' forecasts are single daily vintages: safe to backfill
             continue
         d = since
         span = 13 if kind == "realtime" else 31  # 3-minute series: keep each request under the 20k page size
@@ -141,7 +180,11 @@ def backfill_fingrid(store: Store, since: date, until: date | None = None, only_
             e = min(d + timedelta(days=span), until)
             a = datetime.combine(d, datetime.min.time(), UTC)
             b = datetime.combine(e, datetime.min.time(), UTC)
-            r = _job(store, f"backfill_fingrid_{metric}", lambda m=metric, a=a, b=b: src.fetch_fingrid(store, m, a, b, http))
+            r = _job(
+                store,
+                f"backfill_fingrid_{metric}",
+                lambda m=metric, a=a, b=b: src.fetch_fingrid(store, m, a, b, http),
+            )
             if r:
                 out[metric] = out.get(metric, 0) + r.get("new", 0)
             d = e
@@ -163,9 +206,14 @@ def write_briefing(day: date) -> Path:
 def write_daily_report(store: Store, day: date) -> Path:
     REPORT_DIR.joinpath("daily").mkdir(parents=True, exist_ok=True)
     with store.connect() as c:
-        jobs = [dict(r) for r in c.execute(
-            "SELECT job, status, COUNT(*) n, SUM(rows) rows FROM ingest_log WHERE started_at >= ? AND started_at < ? "
-            "GROUP BY job, status", (f"{day.isoformat()}T00:00:00Z", f"{(day + timedelta(days=1)).isoformat()}T00:00:00Z"))]
+        jobs = [
+            dict(r)
+            for r in c.execute(
+                "SELECT job, status, COUNT(*) n, SUM(rows) rows FROM ingest_log WHERE started_at >= ? AND started_at < ? "
+                "GROUP BY job, status",
+                (f"{day.isoformat()}T00:00:00Z", f"{(day + timedelta(days=1)).isoformat()}T00:00:00Z"),
+            )
+        ]
     rep = {
         "report_date": day.isoformat(),
         "generated_at": iso(utcnow()),
@@ -178,17 +226,30 @@ def write_daily_report(store: Store, day: date) -> Path:
     }
     jp = REPORT_DIR / "daily" / f"{day.isoformat()}.json"
     jp.write_text(json.dumps(rep, indent=2, default=str), encoding="utf-8")
-    md = [f"# NORDGRID daily evaluation report — {day.isoformat()}", "",
-          f"Generated {rep['generated_at']}. Values are computed from archived observations; nothing is imputed.", ""]
+    md = [
+        f"# NORDGRID daily evaluation report — {day.isoformat()}",
+        "",
+        f"Generated {rep['generated_at']}. Values are computed from archived observations; nothing is imputed.",
+        "",
+    ]
     for track in ("prospective", "backtest"):
         lb = rep[track]
-        md += [f"## B01 FI day-ahead price — {track}", "",
-               f"Pending (unscored) predictions: {lb['pending_predictions']}; missed origins: {lb['missed_origins']}", ""]
+        md += [
+            f"## B01 FI day-ahead price — {track}",
+            "",
+            f"Pending (unscored) predictions: {lb['pending_predictions']}; missed origins: {lb['missed_origins']}",
+            "",
+        ]
         if lb["models"]:
-            md += ["| model | n | origins | MAE €/MWh | RMSE | bias | skill vs naive_7d |", "|---|---|---|---|---|---|---|"]
+            md += [
+                "| model | n | origins | MAE €/MWh | RMSE | bias | skill vs naive_7d |",
+                "|---|---|---|---|---|---|---|",
+            ]
             for m in lb["models"]:
-                md.append(f"| {m['model']} {m['model_version']} | {m['n']} | {m['origins']} | {m['mae']} | {m['rmse']} | "
-                          f"{m['bias']} | {m['skill_vs_naive_7d']} |")
+                md.append(
+                    f"| {m['model']} {m['model_version']} | {m['n']} | {m['origins']} | {m['mae']} | {m['rmse']} | "
+                    f"{m['bias']} | {m['skill_vs_naive_7d']} |"
+                )
         else:
             md.append("_No scored predictions yet._")
         md.append("")

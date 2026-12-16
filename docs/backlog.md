@@ -28,7 +28,7 @@ Open items found while building R0–R2, ordered by value. "Needs you" items can
 ## Product and platform
 | Item | Spec | Notes |
 |---|---|---|
-| T14 Market map scene (zones, flows, generation, scenarios) | PR-09 | |
+| T14 follow-ups: neighbour price response in scenarios (now held fixed); investment sheet as a 3D battery chooser | PR-09 / PR-04 | Market map done (0.6.0) |
 | T15 scene compare/highlight, expiring redacted share links; optional LLM phrasing of briefings (must pass `check_text`) | PR-10 | Briefings done |
 | dbt Core transformations over the export (skill showcase) | master §08 | Parquet export done |
 | Alerts preview/create/delete with consent + durable delivery | PR-06/07, master §07 acceptance | Required for the "agent creates an authorised alert" demo |

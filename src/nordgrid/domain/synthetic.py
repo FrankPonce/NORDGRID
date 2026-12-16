@@ -31,8 +31,32 @@ PV_SYSTEM_LOSSES = 0.86
 
 # Relative hourly appliance load (local time), mean ~1.0
 _DAY_SHAPE = np.array(
-    [0.55, 0.5, 0.48, 0.47, 0.48, 0.55, 0.85, 1.25, 1.2, 0.95, 0.85, 0.85,
-     0.9, 0.85, 0.85, 0.95, 1.15, 1.55, 1.75, 1.7, 1.55, 1.35, 1.0, 0.72]
+    [
+        0.55,
+        0.5,
+        0.48,
+        0.47,
+        0.48,
+        0.55,
+        0.85,
+        1.25,
+        1.2,
+        0.95,
+        0.85,
+        0.85,
+        0.9,
+        0.85,
+        0.85,
+        0.95,
+        1.15,
+        1.55,
+        1.75,
+        1.7,
+        1.55,
+        1.35,
+        1.0,
+        0.72,
+    ]
 )
 
 
@@ -99,7 +123,13 @@ def _cached(key: tuple, build) -> np.ndarray:
 
 
 def load_profile_kw(starts_utc: list[datetime], dt_h: float, c: Consumption) -> np.ndarray:
-    key = ("load", starts_utc[0].isoformat() if starts_utc else "", len(starts_utc), dt_h, c.model_dump_json())
+    key = (
+        "load",
+        starts_utc[0].isoformat() if starts_utc else "",
+        len(starts_utc),
+        dt_h,
+        c.model_dump_json(),
+    )
     return _cached(key, lambda: _load_profile_kw(starts_utc, dt_h, c))
 
 
@@ -118,10 +148,22 @@ def _sun_position(ts_utc: datetime, lat: float, lon: float) -> tuple[float, floa
     doy = ts_utc.timetuple().tm_yday
     hour = ts_utc.hour + ts_utc.minute / 60 + ts_utc.second / 3600
     g = 2 * math.pi / 365 * (doy - 1 + (hour - 12) / 24)
-    decl = (0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g)
-            + 0.000907 * math.sin(2 * g) - 0.002697 * math.cos(3 * g) + 0.00148 * math.sin(3 * g))
-    eqt = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g)
-                    - 0.014615 * math.cos(2 * g) - 0.040849 * math.sin(2 * g))
+    decl = (
+        0.006918
+        - 0.399912 * math.cos(g)
+        + 0.070257 * math.sin(g)
+        - 0.006758 * math.cos(2 * g)
+        + 0.000907 * math.sin(2 * g)
+        - 0.002697 * math.cos(3 * g)
+        + 0.00148 * math.sin(3 * g)
+    )
+    eqt = 229.18 * (
+        0.000075
+        + 0.001868 * math.cos(g)
+        - 0.032077 * math.sin(g)
+        - 0.014615 * math.cos(2 * g)
+        - 0.040849 * math.sin(2 * g)
+    )
     tst = hour * 60 + eqt + 4 * lon
     ha = math.radians(tst / 4 - 180)
     phi = math.radians(lat)
@@ -133,8 +175,14 @@ def _sun_position(ts_utc: datetime, lat: float, lon: float) -> tuple[float, floa
 
 
 def solar_profile_kw(starts_utc: list[datetime], dt_h: float, solar: Solar, loc: Location) -> np.ndarray:
-    key = ("pv", starts_utc[0].isoformat() if starts_utc else "", len(starts_utc), dt_h, solar.model_dump_json(),
-           loc.model_dump_json())
+    key = (
+        "pv",
+        starts_utc[0].isoformat() if starts_utc else "",
+        len(starts_utc),
+        dt_h,
+        solar.model_dump_json(),
+        loc.model_dump_json(),
+    )
     return _cached(key, lambda: _solar_profile_kw(starts_utc, dt_h, solar, loc))
 
 
@@ -156,8 +204,9 @@ def _solar_profile_kw(starts_utc: list[datetime], dt_h: float, solar: Solar, loc
             ghi = 1098 * cz * math.exp(-0.057 / cz)  # Haurwitz clear-sky W/m2
             dni = ghi * 0.8 / max(cz, 0.05)
             dhi = ghi * 0.2
-            cos_inc = (math.cos(math.pi / 2 - elev) * math.cos(tilt)
-                       + math.sin(math.pi / 2 - elev) * math.sin(tilt) * math.cos(az - paz))
+            cos_inc = math.cos(math.pi / 2 - elev) * math.cos(tilt) + math.sin(math.pi / 2 - elev) * math.sin(
+                tilt
+            ) * math.cos(az - paz)
             poa = max(0.0, dni * cos_inc) * min(1.0, cz * 3) + dhi * (1 + math.cos(tilt)) / 2
             acc += poa
         out[i] = solar.capacity_kwp * (acc / sub) / 1000.0 * SYNTHETIC_CLEARNESS * PV_SYSTEM_LOSSES

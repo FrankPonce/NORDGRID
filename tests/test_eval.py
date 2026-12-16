@@ -52,9 +52,13 @@ def test_naive_1d_equals_previous_day(store):
     engine.register_models(store)
     engine.run_backtest(store, date(2026, 3, 12), date(2026, 3, 12))
     with store.connect() as c:
-        p = c.execute("SELECT value, target_start_utc FROM predictions WHERE model='naive_1d' ORDER BY id LIMIT 1").fetchone()
+        p = c.execute(
+            "SELECT value, target_start_utc FROM predictions WHERE model='naive_1d' ORDER BY id LIMIT 1"
+        ).fetchone()
     t = datetime.fromisoformat(p["target_start_utc"].replace("Z", "+00:00"))
-    prev = store.observations("da_price", "FI", t - timedelta(days=1), t - timedelta(days=1) + timedelta(minutes=15))
+    prev = store.observations(
+        "da_price", "FI", t - timedelta(days=1), t - timedelta(days=1) + timedelta(minutes=15)
+    )
     assert p["value"] == pytest.approx(prev[0]["value"])
 
 
@@ -65,7 +69,9 @@ def test_prospective_respects_deadline(store):
     with store.connect() as c:
         assert c.execute("SELECT COUNT(*) FROM missed_origins").fetchone()[0] == len(B01_MODELS)
     with pytest.raises(ValueError):
-        engine.commit_predictions(store, "backtest", B01_MODELS[0], da_gate_closure(date(2026, 3, 21)), date(2026, 3, 21))
+        engine.commit_predictions(
+            store, "backtest", B01_MODELS[0], da_gate_closure(date(2026, 3, 21)), date(2026, 3, 21)
+        )
 
 
 def test_entsoe_a03_parser():

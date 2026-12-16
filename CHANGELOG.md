@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.0 — 2026-12-16 — Market map (T14)
+
+### Added
+- Market scene service: hourly FI + SE1/SE3/EE/NO4 day-ahead prices, measured interconnector flows (+ = import),
+  Finland's generation mix and demand, and the CALIBRATED_V2 reconstruction for a day. REST `GET /v1/market/scene`,
+  MCP `market_get_scene`.
+- Scenarios: wind, demand, nuclear outage and per-border transfer capacity, bounded inputs, base vs scenario from the
+  same model; neighbour prices held fixed (stated in the UI). REST `POST /v1/market/simulate`, MCP `market_simulate`.
+- Web `#market`: 3D maquette. Zones are green land tiles whose height and wall colour encode price
+  (turquoise -> ivory -> amber -> coral, negative lilac); particle streams per interconnector (density ∝ MW);
+  Finland's generation as model plants (nuclear, wind farm, dam, CHP heat/industry, small-scale) sized by MW and
+  laid out inside Finland's outline, with vapour/smoke ∝ output and an exact share ring; scenario result as a
+  ghost outline; CameraControls glide to a clicked zone. Flat SVG map carries the same data without WebGL.
+- Browser tests for the market surface (card and scenario parity with the API, flat map); `?day=` on `#market`.
+
+### Changed
+- Synthetic Finland seeding moved to `devtools/fixtures.seed_fi_day` (used by pytest and the e2e server).
+
 ## 0.5.0 — 2026-12-16 — Daily market briefing and Power BI export
 
 ### Added

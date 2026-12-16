@@ -82,7 +82,9 @@ class Tariff(BaseModel):
     )
     vat_rate: float = Field(0.255, ge=0, le=0.5)
     export_margin_c_per_kwh: float = Field(0.30, ge=0, le=20, description="Deducted from spot when selling")
-    monthly_fixed_eur: float = Field(0.0, ge=0, description="Identical across alternatives; excluded from savings")
+    monthly_fixed_eur: float = Field(
+        0.0, ge=0, description="Identical across alternatives; excluded from savings"
+    )
     demand_charge_eur_per_kw: float = Field(
         0.0, ge=0, description="Charge on the horizon's peak import kW (0 = no power-based tariff)"
     )

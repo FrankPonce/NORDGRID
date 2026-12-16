@@ -53,8 +53,8 @@ class Model:
     version: str
     description: str
     config: dict = {}
-    origin_time: time = time(10, 0)   # CET issue time on D for delivery day D+1 (before 12:00 gate closure)
-    needs_store: bool = False         # True: predict() also receives store/origin/day (point-in-time reads only)
+    origin_time: time = time(10, 0)  # CET issue time on D for delivery day D+1 (before 12:00 gate closure)
+    needs_store: bool = False  # True: predict() also receives store/origin/day (point-in-time reads only)
 
     def predict(self, hist: History, targets: list[datetime]) -> list[float | None]:
         raise NotImplementedError
@@ -115,7 +115,9 @@ class FundamentalExAnte(Model):
 
     name = "fundamental_v1"
     version = "1.0.0"
-    description = "Zonal dispatch FI+SE1/SE3/EE/NO4 with day-ahead Fingrid forecasts, persisted neighbour prices"
+    description = (
+        "Zonal dispatch FI+SE1/SE3/EE/NO4 with day-ahead Fingrid forecasts, persisted neighbour prices"
+    )
     origin_time = time(11, 15)
     needs_store = True
 
@@ -127,8 +129,14 @@ class FundamentalExAnte(Model):
         self.params = getattr(fi_market, self.params_name)
         self.config = {k: (list(v) if isinstance(v, tuple) else v) for k, v in self.params.items()}
 
-    def predict(self, hist: History, targets: list[datetime], store=None, origin: datetime | None = None,
-                day: date | None = None) -> list[float | None]:
+    def predict(
+        self,
+        hist: History,
+        targets: list[datetime],
+        store=None,
+        origin: datetime | None = None,
+        day: date | None = None,
+    ) -> list[float | None]:
         from ..domain.fi_market import forecast_day
 
         r = forecast_day(store, day, origin, self.params)

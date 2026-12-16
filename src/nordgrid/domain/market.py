@@ -30,8 +30,8 @@ VOLL_EUR_MWH = 4000.0  # SDAC harmonised max clearing price (indicative ceiling 
 class Unit:
     name: str
     zone: str
-    mc: np.ndarray            # EUR/MWh per step
-    pmax: np.ndarray          # MW per step
+    mc: np.ndarray  # EUR/MWh per step
+    pmax: np.ndarray  # MW per step
     pmin: np.ndarray | None = None
     kind: str = "other"
 
@@ -42,8 +42,8 @@ class FlexDemand:
 
     name: str
     zone: str
-    bid: np.ndarray           # EUR/MWh
-    dmax: np.ndarray          # MW
+    bid: np.ndarray  # EUR/MWh
+    dmax: np.ndarray  # MW
 
 
 @dataclass
@@ -51,8 +51,8 @@ class Line:
     name: str
     frm: str
     to: str
-    cap_fwd: np.ndarray       # MW, frm -> to
-    cap_back: np.ndarray      # MW, to -> frm
+    cap_fwd: np.ndarray  # MW, frm -> to
+    cap_back: np.ndarray  # MW, to -> frm
 
 
 @dataclass
@@ -60,7 +60,7 @@ class EnergyBudget:
     """sum_{t in steps} g[unit, t] * dt == energy_mwh (e.g. a hydro plant's daily water). Its dual is a water value."""
 
     unit: str
-    steps: np.ndarray         # indices into the time axis
+    steps: np.ndarray  # indices into the time axis
     energy_mwh: float
 
 
@@ -73,16 +73,24 @@ class DispatchResult:
     demand_served: dict[str, np.ndarray]
     unserved: dict[str, np.ndarray]
     spilled: dict[str, np.ndarray]
-    congested: dict[str, np.ndarray]        # +1 at forward limit, -1 at backward limit, 0 otherwise
-    budget_values: list[float]              # EUR/MWh, dual of each EnergyBudget (water value)
+    congested: dict[str, np.ndarray]  # +1 at forward limit, -1 at backward limit, 0 otherwise
+    budget_values: list[float]  # EUR/MWh, dual of each EnergyBudget (water value)
     status: str
     objective: float
     notes: list[str] = field(default_factory=list)
 
 
-def solve_dispatch(zones: list[str], load: dict[str, np.ndarray], units: list[Unit], lines: list[Line],
-                   flex: list[FlexDemand] | None = None, spill_cost: float = 0.0, voll: float = VOLL_EUR_MWH,
-                   dt_h: float = 1.0, budgets: list[EnergyBudget] | None = None) -> DispatchResult:
+def solve_dispatch(
+    zones: list[str],
+    load: dict[str, np.ndarray],
+    units: list[Unit],
+    lines: list[Line],
+    flex: list[FlexDemand] | None = None,
+    spill_cost: float = 0.0,
+    voll: float = VOLL_EUR_MWH,
+    dt_h: float = 1.0,
+    budgets: list[EnergyBudget] | None = None,
+) -> DispatchResult:
     flex = flex or []
     budgets = budgets or []
     T = len(next(iter(load.values())))
@@ -104,27 +112,27 @@ def solve_dispatch(zones: list[str], load: dict[str, np.ndarray], units: list[Un
 
     for k, u in enumerate(units):
         col0 = off_g + k * T
-        c[col0: col0 + T] = dt_h * np.asarray(u.mc, float)
-        lb[col0: col0 + T] = 0.0 if u.pmin is None else np.asarray(u.pmin, float)
-        ub[col0: col0 + T] = np.asarray(u.pmax, float)
+        c[col0 : col0 + T] = dt_h * np.asarray(u.mc, float)
+        lb[col0 : col0 + T] = 0.0 if u.pmin is None else np.asarray(u.pmin, float)
+        ub[col0 : col0 + T] = np.asarray(u.pmax, float)
         put(zi[u.zone], col0, 1.0)
     for k, d in enumerate(flex):
         col0 = off_d + k * T
-        c[col0: col0 + T] = -dt_h * np.asarray(d.bid, float)
-        ub[col0: col0 + T] = np.asarray(d.dmax, float)
+        c[col0 : col0 + T] = -dt_h * np.asarray(d.bid, float)
+        ub[col0 : col0 + T] = np.asarray(d.dmax, float)
         put(zi[d.zone], col0, -1.0)
     for k, ln in enumerate(lines):
         col0 = off_f + k * T
-        lb[col0: col0 + T] = -np.asarray(ln.cap_back, float)
-        ub[col0: col0 + T] = np.asarray(ln.cap_fwd, float)
+        lb[col0 : col0 + T] = -np.asarray(ln.cap_back, float)
+        ub[col0 : col0 + T] = np.asarray(ln.cap_fwd, float)
         put(zi[ln.frm], col0, -1.0)
         put(zi[ln.to], col0, 1.0)
     for z in range(nZ):
         col_s, col_x = off_s + z * T, off_x + z * T
-        c[col_s: col_s + T] = dt_h * voll
-        c[col_x: col_x + T] = dt_h * spill_cost
-        ub[col_s: col_s + T] = np.inf
-        ub[col_x: col_x + T] = np.inf
+        c[col_s : col_s + T] = dt_h * voll
+        c[col_x : col_x + T] = dt_h * spill_cost
+        ub[col_s : col_s + T] = np.inf
+        ub[col_x : col_x + T] = np.inf
         put(z, col_s, 1.0)
         put(z, col_x, -1.0)
     if np.any(lb > ub + 1e-9):
@@ -136,8 +144,12 @@ def solve_dispatch(zones: list[str], load: dict[str, np.ndarray], units: list[Un
         cols.append(off_g + ui[bud.unit] * T + st)
         vals.append(np.full(len(st), dt_h))
     nR = nZ * T + len(budgets)
-    A = sparse.coo_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(nR, nv)).tocsc()
-    rhs = np.concatenate([np.asarray(load[z], float) for z in zones] + [np.array([b.energy_mwh for b in budgets], float)])
+    A = sparse.coo_matrix(
+        (np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(nR, nv)
+    ).tocsc()
+    rhs = np.concatenate(
+        [np.asarray(load[z], float) for z in zones] + [np.array([b.energy_mwh for b in budgets], float)]
+    )
 
     h = highspy.Highs()
     h.setOptionValue("output_flag", False)
@@ -165,23 +177,25 @@ def solve_dispatch(zones: list[str], load: dict[str, np.ndarray], units: list[Un
     duals = np.asarray(sol.row_dual) / dt_h
 
     def block(off: int, k: int) -> np.ndarray:
-        return x[off + k * T: off + (k + 1) * T]
+        return x[off + k * T : off + (k + 1) * T]
 
     flows = {ln.name: block(off_f, k) for k, ln in enumerate(lines)}
     congested = {}
     for ln in lines:
         f = flows[ln.name]
-        congested[ln.name] = np.where(f >= np.asarray(ln.cap_fwd) - 1e-6, 1, np.where(f <= -np.asarray(ln.cap_back) + 1e-6, -1, 0))
+        congested[ln.name] = np.where(
+            f >= np.asarray(ln.cap_fwd) - 1e-6, 1, np.where(f <= -np.asarray(ln.cap_back) + 1e-6, -1, 0)
+        )
     return DispatchResult(
         zones=zones,
-        prices={z: duals[zi[z] * T: (zi[z] + 1) * T] for z in zones},
+        prices={z: duals[zi[z] * T : (zi[z] + 1) * T] for z in zones},
         flows=flows,
         dispatch={u.name: block(off_g, k) for k, u in enumerate(units)},
         demand_served={d.name: block(off_d, k) for k, d in enumerate(flex)},
         unserved={z: block(off_s, zi[z]) for z in zones},
         spilled={z: block(off_x, zi[z]) for z in zones},
         congested=congested,
-        budget_values=[float(v) / dt_h for v in duals[nZ * T:]] if budgets else [],
+        budget_values=[float(v) / dt_h for v in duals[nZ * T :]] if budgets else [],
         status="optimal",
         objective=float(h.getInfo().objective_function_value),
     )

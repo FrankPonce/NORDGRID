@@ -1,6 +1,6 @@
 """Throwaway API for browser tests: a temporary store with synthetic fixture prices (March 2026) + the web build.
 
-    uv run python -m nordgrid.devtools.e2e_server --port 8020
+uv run python -m nordgrid.devtools.e2e_server --port 8020
 """
 
 from __future__ import annotations
@@ -22,10 +22,11 @@ def main() -> None:
     os.environ.setdefault("NORDGRID_COMPUTE_PER_MIN", "1000")
     from ..data.store import Store
     from ..services import common
-    from .fixtures import seed_prices
+    from .fixtures import seed_fi_day, seed_prices
 
     store = Store(tmp)
     seed_prices(store, date(2026, 3, 1), date(2026, 4, 3))
+    seed_fi_day(store, date(2026, 4, 2))  # synthetic Fingrid + neighbour series for the market map
     common.set_store(store)
     import uvicorn
 

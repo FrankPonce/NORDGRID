@@ -19,7 +19,9 @@ DEMO = {"solar": {"capacity_kwp": 5}}
 
 
 def test_tariff_arithmetic():
-    t = Tariff(retail_margin_c_per_kwh=0.5, distribution_c_per_kwh=5, electricity_tax_c_per_kwh=2.253, vat_rate=0.255)
+    t = Tariff(
+        retail_margin_c_per_kwh=0.5, distribution_c_per_kwh=5, electricity_tax_c_per_kwh=2.253, vat_rate=0.255
+    )
     # 100 EUR/MWh = 10 c/kWh; (10+0.5+5+2.253) c * 1.255 = 22.280015 c/kWh
     assert buy_price_eur_per_kwh(t, np.array([100.0]))[0] == pytest.approx(0.22280015)
     assert sell_price_eur_per_kwh(t, np.array([100.0]))[0] == pytest.approx(0.097)
@@ -34,8 +36,21 @@ def test_dst_days(store, day, expected):
 
 def test_optimise_envelope_and_feasibility(store):
     res = home.optimise(DEMO, "2026-03-10")
-    for k in ("schema_version", "request_id", "status", "generated_at", "as_of", "timezone", "units", "sources",
-              "assumptions", "warnings", "model_version", "freshness", "payload"):
+    for k in (
+        "schema_version",
+        "request_id",
+        "status",
+        "generated_at",
+        "as_of",
+        "timezone",
+        "units",
+        "sources",
+        "assumptions",
+        "warnings",
+        "model_version",
+        "freshness",
+        "payload",
+    ):
         assert k in res
     p = res["payload"]
     assert p["feasible"] and p["savings_are"] == "simulated"
@@ -66,7 +81,9 @@ def test_backtest_carries_soc_and_ranks(store):
 
 
 def test_csv_import_and_use(store):
-    lines = ["timestamp,kwh"] + [f"2026-03-10T{h:02d}:00:00+02:00,{0.5 + (h % 5) * 0.1:.2f}" for h in range(24)]
+    lines = ["timestamp,kwh"] + [
+        f"2026-03-10T{h:02d}:00:00+02:00,{0.5 + (h % 5) * 0.1:.2f}" for h in range(24)
+    ]
     lines += [f"2026-03-11T{h:02d}:00:00+02:00,0.5" for h in range(24)]
     sid = home.import_consumption_csv("\n".join(lines))["payload"]["csv_series_id"]
     prof = {"synthetic": False, "consumption": {"source": "csv", "csv_series_id": sid}}
@@ -78,10 +95,13 @@ def test_csv_import_and_use(store):
 
 
 def test_investment_negative_case_reports_no_payback(store):
-    res = home.compare_investments(DEMO, [
-        {"label": "10 kWh", "capex_eur": 6000, "battery": {"capacity_kwh": 10}},
-        {"label": "absurd price", "capex_eur": 10_000_000, "battery": {"capacity_kwh": 5}},
-    ])["payload"]
+    res = home.compare_investments(
+        DEMO,
+        [
+            {"label": "10 kWh", "capex_eur": 6000, "battery": {"capacity_kwh": 10}},
+            {"label": "absurd price", "capex_eur": 10_000_000, "battery": {"capacity_kwh": 5}},
+        ],
+    )["payload"]
     absurd = res["options"][1]["by_policy"]["optimised"]
     assert absurd["simple_payback_years"] is None and absurd["npv_eur"] < 0
 
@@ -101,7 +121,9 @@ def test_scene_contract(store):
     with pytest.raises(NordgridError) as e:
         scene.configure_asset(m["scene_id"], "battery", {"capacity_kwh": 15}, expected_revision=99)
     assert e.value.code == "CONFLICT"
-    c = scene.configure_asset(m["scene_id"], "battery", {"capacity_kwh": 15}, expected_revision=1)["payload"]["scene"]
+    c = scene.configure_asset(m["scene_id"], "battery", {"capacity_kwh": 15}, expected_revision=1)["payload"][
+        "scene"
+    ]
     assert c["revision"] == 2 and c["run_id"] is None and c["result_status"] == "stale_needs_rerun"
     with pytest.raises(NordgridError):
         scene.set_time(m["scene_id"], 0)
@@ -112,8 +134,11 @@ def test_scene_contract(store):
 def _strip(d):
     """Remove per-call identifiers so numbers can be compared."""
     if isinstance(d, dict):
-        return {k: _strip(v) for k, v in d.items()
-                if k not in ("run_id", "request_id", "generated_at", "as_of", "solve_seconds", "freshness")}
+        return {
+            k: _strip(v)
+            for k, v in d.items()
+            if k not in ("run_id", "request_id", "generated_at", "as_of", "solve_seconds", "freshness")
+        }
     if isinstance(d, list):
         return [_strip(x) for x in d]
     return d
@@ -127,12 +152,17 @@ def test_ui_rest_mcp_parity(store):
 
     # the same principal on every surface: a REST token for the local tenant that MCP stdio runs as
     from nordgrid.services.auth import main as admin
+
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         admin(["token-create", "--tenant", "local"])
     hdr = {"Authorization": f"Bearer {buf.getvalue().strip()}"}
     direct = home.optimise(DEMO, "2026-03-10")
-    rest = TestClient(app).post("/v1/home/optimise", json={"profile": DEMO, "day": "2026-03-10"}, headers=hdr).json()
+    rest = (
+        TestClient(app)
+        .post("/v1/home/optimise", json={"profile": DEMO, "day": "2026-03-10"}, headers=hdr)
+        .json()
+    )
     res = asyncio.run(mcp_server.server.call_tool("home_optimise", {"day": "2026-03-10", "profile": DEMO}))
     mcp_payload = _mcp_json(res)
     assert _strip(direct["payload"]) == _strip(rest["payload"]) == _strip(mcp_payload["payload"])
@@ -171,6 +201,10 @@ def test_concurrent_solves_do_not_block(store):
     client = TestClient(app)
     days = [f"2026-03-{d:02d}" for d in range(2, 14)]
     with cf.ThreadPoolExecutor(12) as ex:
-        codes = list(ex.map(lambda d: client.post("/v1/home/optimise", json={"profile": DEMO, "day": d}).status_code, days))
+        codes = list(
+            ex.map(
+                lambda d: client.post("/v1/home/optimise", json={"profile": DEMO, "day": d}).status_code, days
+            )
+        )
     assert set(codes) <= {200, 429}
     assert client.get("/v1/health").status_code == 200

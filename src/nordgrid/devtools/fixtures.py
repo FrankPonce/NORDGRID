@@ -28,8 +28,88 @@ def seed_prices(store: Store, start: date, end: date, step_min: int = 15) -> Non
         e = t + timedelta(minutes=step_min)
         day = t.astimezone(BRU).date()
         pub = datetime.combine(day - timedelta(days=1), time(13), BRU).astimezone(UTC)
-        rows.append({"source_id": "synthetic", "metric": "da_price", "zone": "FI", "interval_start_utc": iso(t),
-                     "interval_end_utc": iso(e), "value": fixture_price(t), "unit": "EUR/MWh", "published_at": iso(pub),
-                     "published_at_basis": "auction_rule", "ingested_at": iso(pub), "payload_sha256": None})
+        rows.append(
+            {
+                "source_id": "synthetic",
+                "metric": "da_price",
+                "zone": "FI",
+                "interval_start_utc": iso(t),
+                "interval_end_utc": iso(e),
+                "value": fixture_price(t),
+                "unit": "EUR/MWh",
+                "published_at": iso(pub),
+                "published_at_basis": "auction_rule",
+                "ingested_at": iso(pub),
+                "payload_sha256": None,
+            }
+        )
         t = e
     store.upsert_observations(rows)
+
+
+def seed_fi_day(store: Store, day: date) -> None:
+    """SYNTHETIC Fingrid series for the 31 days before `day` plus neighbour prices (the FI fixture with offsets),
+    so the Finland market model can run on `day`. Relabels FI fixture prices as energy_charts, as the model reads them."""
+    import numpy as np
+
+    from ..domain.fi_market import FI_SERIES, NEIGHBOURS
+
+    start = datetime.combine(day - timedelta(days=31), time(0), ZoneInfo("Europe/Helsinki")).astimezone(UTC)
+    hours = [start + timedelta(hours=k) for k in range(33 * 24)]
+    base = {
+        "consumption_mw": 9000,
+        "wind_generation_mw": 2000,
+        "nuclear_generation_mw": 4000,
+        "hydro_generation_mw": 1500,
+        "chp_district_heat_mw": 800,
+        "chp_industry_mw": 600,
+        "reserve_small_mw": 100,
+        "flow_fi_se1_mw": -800,
+        "flow_fi_se3_mw": 200,
+        "flow_fi_ee_mw": 300,
+        "flow_fi_no_mw": 0,
+    }
+    base["production_mw"] = sum(
+        base[k]
+        for k in (
+            "wind_generation_mw",
+            "nuclear_generation_mw",
+            "hydro_generation_mw",
+            "chp_district_heat_mw",
+            "chp_industry_mw",
+            "reserve_small_mw",
+        )
+    )
+    rows = []
+    for m in FI_SERIES:
+        if m not in base:
+            continue
+        for k, h in enumerate(hours):
+            wobble = 400 * np.sin(k / 24 * 2 * np.pi) if m in ("consumption_mw", "flow_fi_se1_mw") else 0.0
+            rows.append(
+                {
+                    "source_id": "fingrid",
+                    "metric": m,
+                    "zone": "FI",
+                    "interval_start_utc": iso(h),
+                    "interval_end_utc": iso(h + timedelta(hours=1)),
+                    "value": base[m] + wobble,
+                    "unit": "MW",
+                    "published_at": iso(h),
+                    "published_at_basis": "test",
+                    "ingested_at": iso(h),
+                }
+            )
+    store.upsert_observations(rows)
+    with store.connect() as c:
+        c.execute("UPDATE observations SET source_id='energy_charts' WHERE metric='da_price' AND zone='FI'")
+        if not c.execute(
+            "SELECT 1 FROM observations WHERE metric='da_price' AND zone='SE1' LIMIT 1"
+        ).fetchone():
+            for z, off in zip(NEIGHBOURS, (-10, 0, 15, -20), strict=True):
+                c.execute(
+                    "INSERT INTO observations SELECT 'energy_charts', metric, ?, interval_start_utc, interval_end_utc, "
+                    "value + ?, unit, published_at, published_at_basis, ingested_at, revision, payload_sha256 "
+                    "FROM observations WHERE metric='da_price' AND zone='FI'",
+                    (z, off),
+                )

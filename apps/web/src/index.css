@@ -224,6 +224,40 @@ button:disabled { cursor: default; }
 .verdict tr.bad th::before { border: 1.5px solid var(--rust-ink); }
 .verdict td:nth-child(4) { font-weight: 700; }
 
+/* ---------------------------------------------------------------- market surface */
+.market { position: absolute; inset: 0; }
+.map { position: absolute; left: 50%; top: 52%; transform: translate(-58%, -50%); height: calc(100% - 120px); max-width: 62%; }
+.zone-label { font: 700 22px 'Schibsted Grotesk', sans-serif; fill: var(--ink); }
+.zone-label.ctx { fill: #50647a; font-weight: 500; }
+.zone-price { font: 700 26px 'Schibsted Grotesk', sans-serif; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.flow-label { font: 700 17px 'Schibsted Grotesk', sans-serif; fill: var(--ivory); paint-order: stroke; stroke: var(--night); stroke-width: 4px; }
+.map-note { font: 400 15px 'Schibsted Grotesk', sans-serif; fill: var(--ivory-3); }
+.flow { stroke-dasharray: 14 10; animation: flow 1.2s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -24; } }
+.zone-note span { min-width: 0; white-space: nowrap; }
+.zone-note { white-space: nowrap; }
+.zone-note.is-selected { outline: 2px solid var(--turquoise); }
+.flow-tag { font: 700 12px 'Schibsted Grotesk', sans-serif; color: var(--ivory); background: rgba(8,18,29,.8); padding: 2px 7px; border-radius: 8px; white-space: nowrap; pointer-events: none; }
+.stack-note span { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.stack-note i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+.market .view-tools { z-index: 6; }
+.market-card { max-height: calc(100% - 90px); overflow: auto; width: 320px; }
+.market-card .lines { font-size: 0.85rem; }
+.mix { display: flex; height: 14px; border-radius: 3px; overflow: hidden; margin: 12px 0 6px; }
+.mix-key { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; font-size: 0.74rem; color: var(--ink-2); }
+.mix-key i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+.mix-key b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.sim-result h3 { margin: 14px 0 4px; font-size: 0.95rem; }
+.sim-chart { width: 100%; height: auto; }
+.sim-tick { font: 400 11px 'Schibsted Grotesk', sans-serif; fill: var(--ink-2); }
+.dial-key i { vertical-align: -1px; }
+@media (max-width: 1100px) { .map { max-width: 70%; transform: translate(-50%, -50%); } }
+@media (max-width: 760px) {
+  .market { position: static; }
+  .map { position: relative; left: auto; top: auto; transform: none; max-width: 100%; width: 100%; height: auto; margin-top: 56px; }
+}
+@media (prefers-reduced-motion: reduce) { .flow { animation: none; } }
+
 /* ---------------------------------------------------------------- 2D table mode */
 .mode-2d { background: var(--navy); }
 .twod { position: absolute; top: 60px; left: 384px; right: 352px; bottom: 140px; display: grid; grid-template-rows: auto 1fr; gap: 10px; z-index: 2; }

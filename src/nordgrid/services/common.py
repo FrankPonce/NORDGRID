@@ -10,8 +10,16 @@ from .. import SOLVER_VERSION, __version__
 from ..data.store import Store, iso, utcnow
 
 SCHEMA_VERSION = "1.0"
-ERROR_CODES = ("INVALID_INPUT", "STALE_DATA", "INFEASIBLE", "FORBIDDEN", "CONFLICT", "RATE_LIMIT", "UNAVAILABLE",
-               "NOT_FOUND")
+ERROR_CODES = (
+    "INVALID_INPUT",
+    "STALE_DATA",
+    "INFEASIBLE",
+    "FORBIDDEN",
+    "CONFLICT",
+    "RATE_LIMIT",
+    "UNAVAILABLE",
+    "NOT_FOUND",
+)
 
 _store: Store | None = None
 # The calling principal for this request/tool call. Unset = trusted local caller (CLI, worker, tests, MCP stdio).
@@ -48,8 +56,16 @@ def set_store(store: Store) -> None:
 
 
 class NordgridError(Exception):
-    http_status = {"INVALID_INPUT": 422, "STALE_DATA": 409, "INFEASIBLE": 422, "FORBIDDEN": 403, "CONFLICT": 409,
-                   "RATE_LIMIT": 429, "UNAVAILABLE": 503, "NOT_FOUND": 404}
+    http_status = {
+        "INVALID_INPUT": 422,
+        "STALE_DATA": 409,
+        "INFEASIBLE": 422,
+        "FORBIDDEN": 403,
+        "CONFLICT": 409,
+        "RATE_LIMIT": 429,
+        "UNAVAILABLE": 503,
+        "NOT_FOUND": 404,
+    }
 
     def __init__(self, code: str, message: str, details: dict | None = None, hint: str | None = None):
         assert code in ERROR_CODES, code
@@ -62,7 +78,12 @@ class NordgridError(Exception):
             "request_id": new_id("req"),
             "status": "error",
             "generated_at": iso(utcnow()),
-            "error": {"code": self.code, "message": self.message, "details": self.details, "next_step": self.hint},
+            "error": {
+                "code": self.code,
+                "message": self.message,
+                "details": self.details,
+                "next_step": self.hint,
+            },
         }
 
 
@@ -92,7 +113,9 @@ def envelope(
     srcs = sources or []
     warns = list(warnings or [])
     if any(s.get("redistribution") == "internal_only" for s in srcs):
-        warns.append("Price data source is licensed for private/internal use only; not cleared for public redistribution.")
+        warns.append(
+            "Price data source is licensed for private/internal use only; not cleared for public redistribution."
+        )
     return {
         "schema_version": SCHEMA_VERSION,
         "request_id": new_id("req"),

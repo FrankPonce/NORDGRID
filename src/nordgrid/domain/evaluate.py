@@ -30,8 +30,15 @@ def evaluate(p: Problem, s: Schedule) -> PolicyResult:
     p = problem_for(p, s.policy)
     wear = p.battery.wear_eur_per_kwh if p.has_battery else 0.0
     ledger = build_ledger(
-        p.tariff, p.spot_eur_mwh, p.dt_h, s.import_kw, s.export_kw, s.discharge_kw, wear,
-        s.terminal_shortfall_kwh, p.terminal_value_eur_per_kwh,
+        p.tariff,
+        p.spot_eur_mwh,
+        p.dt_h,
+        s.import_kw,
+        s.export_kw,
+        s.discharge_kw,
+        wear,
+        s.terminal_shortfall_kwh,
+        p.terminal_value_eur_per_kwh,
     )
     dt = p.dt_h
     charged = float(np.sum(s.charge_kw) * dt)

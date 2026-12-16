@@ -4,6 +4,7 @@ import { api, ApiError, type OptimiseResult, type Profile, type SceneManifest } 
 import { PartsTray, Receipt, TimeControl, type Draft } from './components/Chrome'
 import { Brief, Invest, Lab } from './components/Panels'
 import TwoD from './components/TwoD'
+import MarketView from './market/MarketView'
 import { helsinkiToday } from './format'
 import type { AssetId } from './scene/HouseScene'
 
@@ -55,6 +56,12 @@ export default function App() {
   const [selected, setSelected] = useState<AssetId | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
+  const [surface, setSurface] = useState<'home' | 'market'>(() => (location.hash === '#market' ? 'market' : 'home'))
+  useEffect(() => {
+    const onHash = () => setSurface(location.hash === '#market' ? 'market' : 'home')
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
   const [sheet, setSheet] = useState<'invest' | 'lab' | 'brief' | null>(null)
   const [resetKey, setResetKey] = useState(0)
   const [range, setRange] = useState({ min: '2023-01-01', max: helsinkiToday() })
@@ -111,7 +118,7 @@ export default function App() {
   // arrow keys scrub when focus is not in a form control
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!run || sheet) return
+      if (!run || sheet || surface !== 'home') return
       const tag = (e.target as HTMLElement)?.tagName
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return
       if (e.key === 'ArrowRight') setIndex((i) => (i + 1) % run.intervals.length)
@@ -122,7 +129,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [run, sheet])
+  }, [run, sheet, surface])
 
   const internalOnly = meta?.sources.some((s) => s.redistribution === 'internal_only')
 
@@ -130,10 +137,10 @@ export default function App() {
     <div className={`app${twoD ? ' mode-2d' : ''}`}>
       {gl && run && (
         // kept mounted (hidden + paused) in 2D mode: unmounting WebGL + HTML labels mid-render throws
-        <div className="stage" hidden={twoD} aria-hidden={twoD}>
+        <div className="stage" hidden={twoD || surface !== 'home'} aria-hidden={twoD || surface !== 'home'}>
           <Suspense fallback={<div className="stage-loading">Setting up the model…</div>}>
             <HouseScene intervals={run.intervals} index={index} onIndex={setIndex} profile={run.profile} selected={selected}
-              onSelect={setSelected} reducedMotion={reducedMotion} resetKey={resetKey} paused={twoD} tiltShift={!new URLSearchParams(location.search).has('notilt')} />
+              onSelect={setSelected} reducedMotion={reducedMotion} resetKey={resetKey} paused={twoD || surface !== 'home'} tiltShift={!new URLSearchParams(location.search).has('notilt')} />
           </Suspense>
         </div>
       )}
@@ -141,8 +148,8 @@ export default function App() {
       <header className="masthead">
         <span className="wordmark">NORDGRID</span>
         <nav aria-label="Surfaces">
-          <a aria-disabled="true" title="The Nordic market map is in development">Market</a>
-          <a aria-current="page">Home</a>
+          <a href="#market" aria-current={surface === 'market' ? 'page' : undefined} onClick={() => setSurface('market')}>Market</a>
+          <a href="#home" aria-current={surface === 'home' ? 'page' : undefined} onClick={() => setSurface('home')}>Home</a>
           <a aria-disabled="true" title="Community scenes are planned">Community</a>
           <button className="linklike" onClick={() => setSheet('brief')}>Market brief</button>
           <button className="linklike" onClick={() => setSheet('lab')}>Forecast lab</button>
@@ -154,20 +161,22 @@ export default function App() {
         </div>
       </header>
 
-      <div className="view-tools">
+      {surface === 'home' && <div className="view-tools">
         {!twoD && <button className="tok" onClick={() => setResetKey((k) => k + 1)} aria-label="Reset the camera" title="Reset the camera"><RotateCcw size={15} /></button>}
         <button className="tok wide" onClick={() => setTwoD(!twoD)} disabled={!gl && twoD} aria-pressed={twoD}>
           {twoD ? <><Box size={15} /> Model</> : <><Rows3 size={15} /> Table</>}
         </button>
-      </div>
+      </div>}
 
-      {run && <Receipt run={run} index={index} stale={stale} onVerdict={() => setSheet('invest')} />}
+      {surface === 'market' && <MarketView reducedMotion={reducedMotion} />}
 
-      <PartsTray draft={draft} setDraft={setDraft} stale={stale} busy={busy} onRun={simulate} minDay={range.min} maxDay={range.max} />
+      {surface === 'home' && run && <Receipt run={run} index={index} stale={stale} onVerdict={() => setSheet('invest')} />}
 
-      {run && <TimeControl run={run} index={index} onIndex={setIndex} playing={playing} onPlaying={setPlaying} />}
+      {surface === 'home' && <PartsTray draft={draft} setDraft={setDraft} stale={stale} busy={busy} onRun={simulate} minDay={range.min} maxDay={range.max} />}
 
-      {twoD && run && <TwoD run={run} index={index} onIndex={setIndex} />}
+      {surface === 'home' && run && <TimeControl run={run} index={index} onIndex={setIndex} playing={playing} onPlaying={setPlaying} />}
+
+      {surface === 'home' && twoD && run && <TwoD run={run} index={index} onIndex={setIndex} />}
 
       {error && (
         <div className="alert" role="alert">
@@ -176,7 +185,7 @@ export default function App() {
         </div>
       )}
 
-      {!run && !error && <div className="boot">Solving the first schedule…</div>}
+      {surface === 'home' && !run && !error && <div className="boot">Solving the first schedule…</div>}
 
       <footer className="colophon">
         Prices: published FI day-ahead{internalOnly ? ', private-use licence' : ''}{meta?.stale ? ', latest day not yet archived' : ''}.{' '}
