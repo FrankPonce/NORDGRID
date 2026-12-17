@@ -47,6 +47,10 @@ CREATE TABLE IF NOT EXISTS used_confirmations (
 CREATE TABLE IF NOT EXISTS audit (
     id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT NOT NULL, action TEXT NOT NULL, resource TEXT, at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS shares (
+    share_id TEXT PRIMARY KEY, scene_id TEXT NOT NULL, owner TEXT NOT NULL, created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL, revoked_at TEXT, redacted INTEGER NOT NULL, snapshot_json TEXT NOT NULL
+);
 """
 
 
@@ -71,7 +75,7 @@ LOCAL = Principal("local", ALL_SCOPES, True)
 def ensure_schema(store=None) -> None:
     with (store or get_store()).connect() as c:
         have = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        if not {"api_tokens", "profiles", "idempotency", "used_confirmations", "audit"} <= have:
+        if not {"api_tokens", "profiles", "idempotency", "used_confirmations", "audit", "shares"} <= have:
             c.executescript(AUTH_SCHEMA)
         for table in ("scenes", "runs"):
             cols = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}

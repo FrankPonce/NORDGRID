@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from .. import __version__
 from ..data.store import ROOT
-from ..services import auth, briefing, home, jobs, market, market_scene, profiles, scene
+from ..services import auth, briefing, home, jobs, market, market_scene, profiles, scene, shares
 from ..services.common import NordgridError, current_principal
 
 
@@ -285,6 +285,64 @@ def scene_run(scene_id: str, request: Request, day: str | None = None, horizon_h
 @app.post("/v1/scenes/{scene_id}/time")
 def scene_time(scene_id: str, interval_index: int = Body(..., embed=True)) -> dict:
     return scene.set_time(scene_id, interval_index)
+
+
+class HighlightReq(BaseModel):
+    asset_ids: list[str] = Field(default_factory=list, description="Assets to mark (max 5)")
+    metric: str | None = Field(None, description="power_flow | price | soc | cost")
+    note: str | None = Field(None, description="Plain text, max 140 characters")
+
+
+class CompareReq(BaseModel):
+    scene_a: str
+    scene_b: str
+
+
+class ShareReq(BaseModel):
+    expires_hours: int = Field(shares.DEFAULT_HOURS, description="1..168")
+    include_details: bool = Field(
+        False, description="Publish household detail (consent); synthetic houses are full anyway"
+    )
+    confirmation_token: str | None = None
+
+
+@app.post("/v1/scenes/{scene_id}/highlight")
+def scene_highlight(scene_id: str, req: HighlightReq) -> dict:
+    return scene.highlight(scene_id, req.asset_ids, req.metric, req.note)
+
+
+@app.post("/v1/scenes/compare")
+def scene_compare(req: CompareReq) -> dict:
+    return scene.compare(req.scene_a, req.scene_b)
+
+
+@app.post("/v1/scenes/{scene_id}/share/preview")
+def scene_share_preview(scene_id: str, req: ShareReq) -> dict:
+    return shares.preview(scene_id, req.expires_hours, req.include_details)
+
+
+@app.post("/v1/scenes/{scene_id}/share")
+def scene_share(scene_id: str, req: ShareReq, idempotency_key: str | None = Header(None)) -> dict:
+    return shares.create(
+        scene_id, req.confirmation_token, idempotency_key, req.expires_hours, req.include_details
+    )
+
+
+@app.get("/v1/shares")
+def shares_list() -> dict:
+    return shares.list_mine()
+
+
+@app.post("/v1/shares/{share_id}/revoke")
+def share_revoke(share_id: str) -> dict:
+    return shares.revoke(share_id)
+
+
+@app.get("/v1/shared/{token}")
+def shared_get(token: str, request: Request) -> dict:
+    """Public, no account needed. Unknown, expired and revoked links all answer NOT_FOUND."""
+    _limit(request, 0.5)
+    return shares.resolve(token)
 
 
 # --- static web build (single-container deployment) --------------------------------

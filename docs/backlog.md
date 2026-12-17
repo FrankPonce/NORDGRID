@@ -29,7 +29,7 @@ Open items found while building R0–R2, ordered by value. "Needs you" items can
 | Item | Spec | Notes |
 |---|---|---|
 | T14 follow-up: neighbour price response in scenarios (now held fixed) | PR-09 | Market map done (0.6.0); battery showroom done (0.7.0) |
-| T15 scene compare/highlight, expiring redacted share links; optional LLM phrasing of briefings (must pass `check_text`) | PR-10 | Briefings done |
+| Optional LLM phrasing of briefings (must pass `check_text`); a UI path to create shares for signed-in users | PR-10 | Briefings, compare/highlight and share links done (0.8.0) |
 | dbt Core transformations over the export (skill showcase) | master §08 | Parquet export done |
 | Alerts preview/create/delete with consent + durable delivery | PR-06/07, master §07 acceptance | Required for the "agent creates an authorised alert" demo |
 | Forecast mode in the UI (now that forecasts exist) | PR-05 | |

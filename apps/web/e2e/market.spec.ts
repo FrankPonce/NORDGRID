@@ -40,3 +40,12 @@ test('the flat map carries the same data without WebGL', async ({ page }) => {
   await expect(page.getByRole('img', { name: /Generation mix:/ })).toBeVisible()
   await expect(page.locator('svg .flow-label').first()).toContainText('MW')
 })
+
+test('a dead share link says so without revealing whether it ever existed', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto('/#shared/shr_000000000000.not-a-real-token')
+  await expect(page.getByRole('heading', { name: 'This link no longer works' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Try NORDGRID on your own house/ })).toBeVisible()
+  expect(errors).toEqual([])
+})

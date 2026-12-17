@@ -397,6 +397,7 @@ def optimise(
         "binding_constraints": s.binding,
         "profile": p.model_dump(),
         "dry_run": dry_run,
+        "price_source_ids": sorted(set(src_ids)),  # licence check for anything that republishes these prices
     }
     if savings < 0:
         payload["note"] = "The battery does not save money in this horizon after losses and wear."

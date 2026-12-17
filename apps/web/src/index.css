@@ -372,3 +372,25 @@ meter { width: 100%; height: 8px; }
 .verdict-flag span { font-size: 0.66rem; opacity: 0.8; }
 .verdict-flag.good { background: #59C08A; color: var(--ink); }
 .verdict-flag.bad { background: #F7DCD2; color: var(--ink); border: 1px solid #E0603C; }
+
+/* ---------------------------------------------------------------- shared link (postcard on the table) */
+.shared-table { min-height: 100vh; display: grid; place-items: center; padding: 64px 20px 40px; background: radial-gradient(ellipse at 50% 30%, #13263A, #08121D 70%); }
+.shared-brand { position: fixed; top: 22px; left: 28px; color: var(--paper); font-weight: 700; letter-spacing: 0.28em; font-size: 0.8rem; text-decoration: none; }
+.postcard { width: min(640px, 100%); background: var(--paper); color: var(--ink); padding: 30px 34px 28px; border-radius: 3px; transform: rotate(-0.5deg); filter: drop-shadow(0 22px 30px rgba(0, 0, 0, 0.5)); position: relative; }
+.postcard .eyebrow { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-2); margin: 0 0 8px; }
+.postcard h1 { font-size: clamp(1.4rem, 3.4vw, 2rem); line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 8px; max-width: 24ch; }
+.postcard h1 em { font-style: normal; color: var(--teal, #0E8F84); }
+.postcard .sub { font-size: 0.88rem; color: var(--ink-2); margin: 0 0 16px; max-width: 56ch; }
+.postcard .small { font-size: 0.84rem; color: var(--ink-2); }
+.postcard .lines { font-size: 0.88rem; }
+.postcard .fine { font-size: 0.72rem; color: var(--ink-2); margin: 16px 0 14px; }
+.postcard .as-link { display: inline-block; width: auto; padding: 10px 18px; text-decoration: none; background: var(--turquoise); color: var(--ink); }
+.shared-parts { list-style: none; display: flex; gap: 10px; padding: 0; margin: 0 0 16px; flex-wrap: wrap; }
+.shared-parts li { padding: 6px 10px; border-radius: 6px; background: #fff; box-shadow: 0 3px 6px rgba(18, 32, 47, 0.18); font-size: 0.82rem; }
+.shared-parts li:nth-child(2) { transform: rotate(-1deg); }
+.shared-parts b { font-size: 1rem; font-variant-numeric: tabular-nums; }
+.shared-chart { width: 100%; height: auto; display: block; margin: 4px 0 10px; }
+.shared-tick { font-size: 9px; fill: var(--ink-2); }
+.taped-note { position: absolute; right: -18px; top: 70px; width: 170px; padding: 12px 14px; background: #FFE9A8; color: var(--ink); font-size: 0.84rem; transform: rotate(3deg); box-shadow: 0 8px 14px rgba(0, 0, 0, 0.3); }
+.taped-note::before { content: ''; position: absolute; top: -9px; left: 50%; width: 56px; height: 18px; transform: translateX(-50%) rotate(-3deg); background: rgba(255, 255, 255, 0.55); }
+@media (max-width: 760px) { .taped-note { position: static; width: auto; transform: rotate(-1deg); margin: 10px 0; } .postcard { padding: 22px 20px; transform: none; } }

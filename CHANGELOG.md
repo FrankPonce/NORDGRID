@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.0 — 2026-12-17 — Scene compare, highlight and share links (T15, closes R2)
+
+### Added
+- `scene.highlight`: mark up to 5 assets and/or a metric with a plain-text note; presentation only.
+- `scene.compare`: two scenes with current runs — cost, savings, peak import, import, battery throughput deltas,
+  changed parameters, per-interval cost deltas when both cover the same day.
+- Share links (`scene.share`): guarded write (preview -> confirmation bound to exact parameters -> Idempotency-Key),
+  frozen snapshot, redacted by default (no consumption, schedule, euro amounts or location), synthetic houses in
+  full, user-supplied detail only with explicit `include_details`. Prices only when every source may be
+  redistributed. Expiry 1-168 h, owner revocation, audit. HMAC-derived tokens never stored; unknown, tampered,
+  expired and revoked links answer identically. ADR-0008.
+- REST: `/v1/scenes/{id}/highlight`, `/v1/scenes/compare`, `/v1/scenes/{id}/share/preview`, `/v1/scenes/{id}/share`,
+  `/v1/shares`, `/v1/shares/{id}/revoke`, public `/v1/shared/{token}`. MCP: `scene_highlight`, `scene_compare`,
+  `scene_share_preview`, `scene_share`, `scene_share_revoke`, `scene_shares_list`.
+- Web: `/#shared/<token>` read-only postcard (savings %, equipment, licensed price strip, taped highlight note,
+  expiry and redaction notice); dead links say so without revealing whether they existed.
+- Runs record `price_source_ids` (licence checks for anything that republishes prices).
+
 ## 0.7.0 — 2026-12-17 — Battery showroom (investment, visual)
 
 ### Changed

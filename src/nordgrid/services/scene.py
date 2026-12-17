@@ -174,3 +174,113 @@ def set_time(scene_id: str, interval_index: int) -> dict:
     out = _wrap(m)
     out["payload"]["interval"] = iv  # same immutable values the renderer shows; no re-solve
     return out
+
+
+# ---------------------------------------------------------------- highlight / compare (T15)
+MAX_HIGHLIGHTS = 5
+MAX_NOTE = 140
+
+
+def highlight(
+    scene_id: str, asset_ids: list[str] | None = None, metric: str | None = None, note: str | None = None
+) -> dict:
+    """Presentation-only marks on a scene (what to look at). Does not change the scenario revision or the run."""
+    m = _load(scene_id)
+    have = {a["id"] for a in m["assets"]}
+    ids = list(dict.fromkeys(asset_ids or []))
+    unknown = [a for a in ids if a not in have]
+    if unknown:
+        raise NordgridError("INVALID_INPUT", f"Unknown asset(s) {unknown}", {"assets": sorted(have)})
+    if len(ids) > MAX_HIGHLIGHTS:
+        raise NordgridError("INVALID_INPUT", f"At most {MAX_HIGHLIGHTS} highlighted assets")
+    if metric is not None and metric not in METRICS:
+        raise NordgridError("INVALID_INPUT", f"metric must be one of {list(METRICS)}")
+    if note is not None:
+        note = " ".join(str(note).split())  # plain text only; renderers must not interpret it
+        if len(note) > MAX_NOTE:
+            raise NordgridError("INVALID_INPUT", f"note must be at most {MAX_NOTE} characters")
+    m["highlights"] = [{"asset_id": a} for a in ids]
+    if metric:
+        m["metric"] = metric
+    m["highlight_note"] = note or None
+    _save(m)
+    return _wrap(m)
+
+
+def _flat(d: dict, prefix: str = "") -> dict:
+    out = {}
+    for k, v in d.items():
+        key = f"{prefix}{k}"
+        if isinstance(v, dict):
+            out.update(_flat(v, key + "."))
+        else:
+            out[key] = v
+    return out
+
+
+def _run_stats(run: dict) -> dict:
+    iv = run["intervals"]
+    dt = run["interval_minutes"] / 60
+    return {
+        "run_id": run.get("run_id"),
+        "day_local": run["day_local"],
+        "cost_eur": run["cost_eur"],
+        "baseline_cost_eur": run["baseline_cost_eur"],
+        "savings_eur": run["savings_eur"],
+        "peak_import_kw": round(max(i["import_kw"] for i in iv), 3),
+        "import_kwh": round(sum(i["import_kw"] for i in iv) * dt, 3),
+        "battery_throughput_kwh": round(sum(i["discharge_kw"] for i in iv) * dt, 3),
+    }
+
+
+def compare(scene_a: str, scene_b: str) -> dict:
+    """Side-by-side of two scenes the caller can see, both with a current run: what changed and what it did."""
+    ma, mb = _load(scene_a), _load(scene_b)
+    for m in (ma, mb):
+        if m["result_status"] != "current" or not m["run_id"]:
+            raise NordgridError(
+                "CONFLICT", f"Scene {m['scene_id']} has no current result", hint="Call scene.run first."
+            )
+    ra, rb = home.get_run(ma["run_id"]), home.get_run(mb["run_id"])
+    pa, pb = _flat(_scenario(ma).model_dump()), _flat(_scenario(mb).model_dump())
+    changed = [
+        {"parameter": k, "a": pa.get(k), "b": pb.get(k)}
+        for k in sorted(set(pa) | set(pb))
+        if pa.get(k) != pb.get(k) and not k.startswith(("profile_id", "label"))
+    ]
+    sa, sb = {**_run_stats(ra), "run_id": ma["run_id"]}, {**_run_stats(rb), "run_id": mb["run_id"]}
+    same_prices = ra["day_local"] == rb["day_local"] and len(ra["intervals"]) == len(rb["intervals"])
+    delta = {
+        k: round(sb[k] - sa[k], 4)
+        for k in ("cost_eur", "savings_eur", "peak_import_kw", "import_kwh", "battery_throughput_kwh")
+    }
+    cost_delta = (
+        [
+            round(b["cost_eur"] - a["cost_eur"], 5)
+            for a, b in zip(ra["intervals"], rb["intervals"], strict=True)
+        ]
+        if same_prices
+        else None
+    )
+    warnings = (
+        []
+        if same_prices
+        else ["The scenes cover different days, so price conditions differ; per-interval deltas omitted."]
+    )
+    return envelope(
+        {
+            "a": {"scene_id": scene_a, **sa},
+            "b": {"scene_id": scene_b, **sb},
+            "delta_b_minus_a": delta,
+            "changed_parameters": changed,
+            "interval_cost_delta_eur": cost_delta,
+        },
+        warnings=warnings,
+        units={
+            "cost_eur": "EUR",
+            "peak_import_kw": "kW",
+            "import_kwh": "kWh",
+            "battery_throughput_kwh": "kWh",
+        },
+        data_status="simulated",
+    )

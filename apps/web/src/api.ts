@@ -116,6 +116,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<Envelope<T>> {
 }
 
 export const api = {
+  shared: (token: string) => call<SharedResult>(`/v1/shared/${encodeURIComponent(token)}`),
   health: () => fetch('/v1/health').then((r) => r.json()),
   createScene: (profile: Partial<Profile>, day: string) =>
     call<OptimiseResult>('/v1/scenes', { method: 'POST', body: JSON.stringify({ profile, day, run: true }) }),
@@ -202,3 +203,22 @@ export type SimResult = {
   scenario_result: { fi_price: number[]; net_import_mw: number[]; unserved_mw: number[] }
   summary: Record<string, number>
 }
+
+export type SharedSnapshot = {
+  kind: string
+  day_local: string
+  interval_minutes: number
+  household: string
+  equipment: { battery: { capacity_kwh: number; max_charge_kw: number; max_discharge_kw: number } | null; solar_kwp: number }
+  savings_pct_of_baseline: number | null
+  binding_constraints: string[]
+  highlights: { asset_id: string }[]
+  highlight_note: string | null
+  metric: string | null
+  prices_eur_mwh: number[] | null
+  price_sources: { name: string; licence: string }[]
+  notices: string[]
+  savings_are: string
+  detail?: { cost_eur: number; baseline_cost_eur: number; savings_eur: number; intervals: { index: number; start_utc: string; load_kw: number; charge_kw: number; discharge_kw: number; soc_end_kwh: number }[] }
+}
+export type SharedResult = { shared: SharedSnapshot; expires_at: string; redacted: boolean }

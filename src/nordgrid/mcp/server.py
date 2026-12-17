@@ -16,7 +16,7 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
-from ..services import auth, briefing, home, jobs, market, market_scene, scene
+from ..services import auth, briefing, home, jobs, market, market_scene, scene, shares
 from ..services.common import NordgridError
 
 server = MCPServer(
@@ -218,6 +218,60 @@ def scene_set_time(scene_id: str, interval_index: int) -> dict:
 @server.tool(name="scene_get", description="Get a scene manifest.")
 def scene_get(scene_id: str) -> dict:
     return _call(scene.get, scene_id)
+
+
+@server.tool(
+    name="scene_highlight",
+    description="Mark up to 5 assets and/or a metric (power_flow|price|soc|cost) with an optional plain-text note "
+    "(<=140 chars). Presentation only: the scenario revision and results are unchanged.",
+)
+def scene_highlight(
+    scene_id: str, asset_ids: list[str] | None = None, metric: str | None = None, note: str | None = None
+) -> dict:
+    return _call(scene.highlight, scene_id, asset_ids or [], metric, note)
+
+
+@server.tool(
+    name="scene_compare",
+    description="Compare two scenes with current results: cost, savings, peak import, import and battery "
+    "throughput (b minus a), changed parameters, and per-interval cost deltas when both cover the same day.",
+)
+def scene_compare(scene_a: str, scene_b: str) -> dict:
+    return _call(scene.compare, scene_a, scene_b)
+
+
+@server.tool(
+    name="scene_share_preview",
+    description="Show exactly what a share link would publish (redacted by default: no consumption, schedule, "
+    "location or euro amounts; prices only if their licence allows) and get a confirmation token. Creates nothing.",
+)
+def scene_share_preview(scene_id: str, expires_hours: int = 24, include_details: bool = False) -> dict:
+    return _call(shares.preview, scene_id, expires_hours, include_details)
+
+
+@server.tool(
+    name="scene_share",
+    description="Create the share link previewed by scene_share_preview (same parameters + confirmation_token + "
+    "idempotency_key). Expires after expires_hours (1..168); revoke with scene_share_revoke.",
+)
+def scene_share(
+    scene_id: str,
+    confirmation_token: str,
+    idempotency_key: str,
+    expires_hours: int = 24,
+    include_details: bool = False,
+) -> dict:
+    return _call(shares.create, scene_id, confirmation_token, idempotency_key, expires_hours, include_details)
+
+
+@server.tool(name="scene_share_revoke", description="Revoke one of your share links immediately.")
+def scene_share_revoke(share_id: str) -> dict:
+    return _call(shares.revoke, share_id)
+
+
+@server.tool(name="scene_shares_list", description="List your share links with expiry and revocation status.")
+def scene_shares_list() -> dict:
+    return _call(shares.list_mine)
 
 
 @server.resource("nordgrid://methodology", name="methodology", mime_type="text/markdown")

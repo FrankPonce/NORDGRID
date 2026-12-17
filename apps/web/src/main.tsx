@@ -5,9 +5,11 @@ import '@fontsource/schibsted-grotesk/500.css'
 import '@fontsource/schibsted-grotesk/700.css'
 import './index.css'
 import App from './App.tsx'
+import SharedView from './shared/SharedView'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {/* #shared/<token>: a read-only shared scenario (no account, no household app behind it) */}
+    {location.hash.startsWith('#shared/') ? <SharedView token={decodeURIComponent(location.hash.slice(8))} /> : <App />}
   </StrictMode>,
 )
