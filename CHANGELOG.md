@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.9.0 — 2026-12-17 — Day-ahead demand and solar forecasts (T18), benchmark B03, Tomorrow view
+
+### Added
+- Point-in-time inputs: Open-Meteo previous_day2 weather vintages (8 Finnish points, 2024-02..), Fingrid 362
+  small-scale solar surplus (AV06) stamped available after the 12-day correction window, 2024 demand backfill.
+- `nordgrid.forecast`: feature rows from one function for research and live use; leakage test rebuilds them from
+  only what was published at each origin (incl. DST). Baselines, ridge, LightGBM (native API, optional `forecast`
+  extra) with 10/90 % quantiles and a residual mode.
+- `research/t18_forecast.py`: train 2024-03..2025, validate H1 2026, locked test H2 2026 scored once.
+  Demand: residual-on-Fingrid LightGBM 322.1 MW MAE vs Fingrid 331.8 (CI includes zero, no superiority claim);
+  solar: 0.128 vs naive 0.331 kWh/site-h (−61 %). 80 % intervals under-cover (65-66 %). ADR-0009.
+- `GET /v1/grid/forecast?task=demand|solar&day=`, MCP `grid_get_forecast`: p10/p50/p90, Fingrid alongside, weather
+  drivers, and the model's locked-test record in every response.
+- Benchmark B03 (FI demand) on the prediction ledger: prospective commits within 1 h of the 12:00 origin,
+  backtest over the test period (`nordgrid-worker backtest-demand`), scored against Fingrid 124.
+- Web "Tomorrow" (`#tomorrow`): a horizon diorama — ridge = median, mist = 80 % range, power line = Fingrid,
+  town windows/panels react to the hour, real solar elevation drives sun and light, snow below 0 °C; hour slider;
+  flat fan chart + table view.
+
+### Fixed
+- Ledger: negative zero hashed as "-0.0" broke `verify_chain` for 6,830 B01 fundamental rows (no content changed);
+  values are canonicalised and the legacy form is verified and counted.
+- Model cards now record residual mode; a version committed with the broken card is retracted (new append-only
+  `retractions` table) and excluded from leaderboards with its reason.
+
 ## 0.8.0 — 2026-12-17 — Scene compare, highlight and share links (T15, closes R2)
 
 ### Added

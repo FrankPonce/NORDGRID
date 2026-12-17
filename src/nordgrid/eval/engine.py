@@ -36,7 +36,13 @@ BENCHMARKS = {
         "status": "active",
     },
     "B02_imbalance_price": {"title": "Imbalance price", "status": "blocked: needs FINGRID_API_KEY"},
-    "B03_fi_demand": {"title": "FI electricity demand", "status": "blocked: needs FINGRID_API_KEY"},
+    "B03_fi_demand": {
+        "title": "FI electricity demand (hourly MW), delivery day D+1",
+        "unit": "MW",
+        "deadline_rule": "within 1 h of the origin (12:00 Europe/Helsinki on D-1)",
+        "origin_rule_backtest": "12:00 Europe/Helsinki on D-1",
+        "status": "active",
+    },
     "B04_fi_wind": {"title": "FI wind generation", "status": "blocked: needs FINGRID_API_KEY"},
     "B05_fi_solar": {"title": "FI solar generation", "status": "planned"},
     "B06_battery_value": {"title": "Battery scheduling economic value", "status": "planned"},
@@ -138,7 +144,7 @@ def commit_predictions(store: Store, track: str, model: Model, origin: datetime,
                 "target_start_utc": iso(s),
                 "target_end_utc": iso(e),
                 "horizon_h": round((s - origin).total_seconds() / 3600, 4),
-                "value": round(float(v), 6),
+                "value": round(float(v), 6) + 0.0,  # + 0.0 turns -0.0 into 0.0 (SQLite stores both as 0.0)
                 "unit": "EUR/MWh",
                 "input_hash": ih,
             }
@@ -257,6 +263,10 @@ def leaderboard(store: Store, track: str, benchmark: str = B01, since: str | Non
     if since:
         q += " AND p.target_start_utc >= ?"
         params.append(since)
+    q += (
+        " AND NOT EXISTS (SELECT 1 FROM retractions x WHERE x.benchmark=p.benchmark AND x.model=p.model "
+        "AND x.model_version=p.model_version)"
+    )
     q += " GROUP BY p.model, p.model_version ORDER BY mae"
     with store.connect() as c:
         rows = [dict(r) for r in c.execute(q, params).fetchall()]
@@ -267,6 +277,13 @@ def leaderboard(store: Store, track: str, benchmark: str = B01, since: str | Non
         ).fetchone()[0]
         missed = c.execute("SELECT COUNT(*) FROM missed_origins WHERE benchmark=?", (benchmark,)).fetchone()[
             0
+        ]
+        retracted = [
+            dict(r)
+            for r in c.execute(
+                "SELECT model, model_version, reason, retracted_at FROM retractions WHERE benchmark=?",
+                (benchmark,),
+            )
         ]
     ref = next((r["mae"] for r in rows if r["model"] == "naive_7d"), None)
     for r in rows:
@@ -282,15 +299,35 @@ def leaderboard(store: Store, track: str, benchmark: str = B01, since: str | Non
         "models": rows,
         "pending_predictions": pending,
         "missed_origins": missed,
+        "retracted": retracted,
         "note": "Point forecasts only; pinball/coverage added when quantile models are registered. "
         "No statistical superiority claimed; see research spec §04.",
     }
+
+
+def retract(store: Store, benchmark: str, model: str, model_version: str, reason: str) -> dict:
+    """Withdraw a model version from leaderboards. Its predictions stay in the ledger (immutable, still chained)."""
+    if not reason.strip():
+        raise ValueError("a retraction needs a reason")
+    with store.connect() as c:
+        n = c.execute(
+            "SELECT COUNT(*) FROM predictions WHERE benchmark=? AND model=? AND model_version=?",
+            (benchmark, model, model_version),
+        ).fetchone()[0]
+        if not n:
+            raise ValueError("no such predictions")
+        c.execute(
+            "INSERT OR IGNORE INTO retractions VALUES (?,?,?,?,?)",
+            (benchmark, model, model_version, reason.strip(), iso(utcnow())),
+        )
+    return {"benchmark": benchmark, "model": model, "model_version": model_version, "predictions": n}
 
 
 def verify_chain(store: Store) -> dict:
     with store.connect() as c:
         rows = c.execute("SELECT * FROM predictions ORDER BY id").fetchall()
     prev = None
+    legacy_zero = 0
     for r in rows:
         row = {
             k: r[k]
@@ -311,7 +348,21 @@ def verify_chain(store: Store) -> dict:
             )
         }
         h = hashlib.sha256(((prev or "") + json.dumps(row, sort_keys=True)).encode()).hexdigest()
+        if r["prev_hash"] == prev and r["row_hash"] != h and row["value"] == 0:
+            # Rows committed before 2026-12-17 hashed a negative zero as "-0.0"; SQLite stores it as 0.0.
+            # Accept exactly that legacy form (and count it) instead of rewriting immutable rows.
+            legacy = hashlib.sha256(
+                ((prev or "") + json.dumps({**row, "value": -0.0}, sort_keys=True)).encode()
+            )
+            if legacy.hexdigest() == r["row_hash"]:
+                h = r["row_hash"]
+                legacy_zero += 1
         if r["prev_hash"] != prev or r["row_hash"] != h:
-            return {"ok": False, "first_bad_id": r["id"], "checked": len(rows)}
+            return {
+                "ok": False,
+                "first_bad_id": r["id"],
+                "checked": len(rows),
+                "legacy_negative_zero": legacy_zero,
+            }
         prev = r["row_hash"]
-    return {"ok": True, "checked": len(rows)}
+    return {"ok": True, "checked": len(rows), "legacy_negative_zero": legacy_zero}

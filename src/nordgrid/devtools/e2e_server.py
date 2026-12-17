@@ -27,12 +27,39 @@ def main() -> None:
     store = Store(tmp)
     seed_prices(store, date(2026, 3, 1), date(2026, 4, 3))
     seed_fi_day(store, date(2026, 4, 2))  # synthetic Fingrid + neighbour series for the market map
+    _train_tiny_forecaster(store, tmp)  # synthetic T18 inputs + a small model, so the Tomorrow view has data
     common.set_store(store)
     import uvicorn
 
     from ..api.app import app
 
     uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning", access_log=False)
+
+
+def _train_tiny_forecaster(store, tmp: Path) -> None:
+    try:
+        import lightgbm  # noqa: F401
+    except ImportError:
+        return  # the Tomorrow view then shows "no trained model"
+    from datetime import UTC, datetime, timedelta
+
+    import numpy as np
+
+    from ..forecast import features as F
+    from ..forecast import models as M
+    from .fixtures import seed_forecast_inputs
+
+    seed_forecast_inputs(store, date(2026, 2, 1), date(2026, 4, 8))
+    s = F.load_series(store, datetime(2026, 2, 1, tzinfo=UTC), datetime(2026, 4, 8, tzinfo=UTC))
+    for task, extra, name in (
+        ("demand", ["tso"], "t18_demand"),
+        ("solar", ["solar_da"], "t18_solar"),
+    ):
+        feats = (F.DEMAND_FEATURES if task == "demand" else F.SOLAR_FEATURES) + extra
+        rows = [r for d in range(30) for r in F.rows_for_day(s, date(2026, 2, 25) + timedelta(days=d), task)]
+        y = np.array([r["y"] for r in rows])
+        M.GBM(feats, {"n_estimators": 60}).fit(rows, y).save(tmp / "models" / name)
+    os.environ["NORDGRID_MODEL_DIR"] = str(tmp / "models")
 
 
 if __name__ == "__main__":

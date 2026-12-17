@@ -139,8 +139,12 @@ def get_benchmarks() -> dict:
                 "prospective": engine.leaderboard(store, "prospective"),
                 "backtest": engine.leaderboard(store, "backtest"),
             },
+            "B03": {
+                "prospective": engine.leaderboard(store, "prospective", "B03_fi_demand"),
+                "backtest": engine.leaderboard(store, "backtest", "B03_fi_demand"),
+            },
             "chain": engine.verify_chain(store),
         },
-        units={"mae": "EUR/MWh", "rmse": "EUR/MWh", "bias": "EUR/MWh"},
+        units={"B01": "EUR/MWh", "B03": "MW"},
         assumptions=["Prospective and backtest tracks are reported separately and never merged."],
     )

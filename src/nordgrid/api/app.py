@@ -158,6 +158,15 @@ def market_simulate(req: SimulateReq, request: Request) -> dict:
     )
 
 
+@app.get("/v1/grid/forecast")
+def grid_forecast(request: Request, task: str = "demand", day: str | None = None) -> dict:
+    """Day-ahead forecast (T18) from the data as it existed at the origin; carries the locked-test record."""
+    _limit(request)
+    from ..services import forecast as grid_fc
+
+    return grid_fc.get_forecast(task, day)
+
+
 @app.get("/v1/benchmarks")
 def benchmarks() -> dict:
     return market.get_benchmarks()

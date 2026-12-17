@@ -24,7 +24,7 @@ from pathlib import Path
 
 from ..data import sources as src
 from ..data.store import ROOT, Store, iso, parse_iso, utcnow
-from . import engine
+from . import demand, engine
 
 log = logging.getLogger("nordgrid.worker")
 REPORT_DIR = Path(os.environ.get("NORDGRID_REPORT_DIR", ROOT / "reports"))
@@ -96,7 +96,9 @@ def tick(store: Store) -> dict:
                 ),
             )
     out["forecast_b01"] = _job(store, "forecast_b01", lambda: {"committed": engine.run_prospective(store)})
+    out["forecast_b03"] = _job(store, "forecast_b03", lambda: {"committed": demand.run_prospective(store)})
     out["score"] = _job(store, "score", lambda: engine.score_outstanding(store))
+    out["score_b03"] = _job(store, "score_b03", lambda: demand.score(store))
     # market briefings: tomorrow once its prices are published (~13:00 CET), and today
     if datetime.now(src.BRU).hour >= 14:
         for d in (today, today + timedelta(days=1)):
@@ -274,6 +276,9 @@ def main(argv: list[str] | None = None) -> None:
     bfg.add_argument("--since", type=date.fromisoformat, default=date(2025, 1, 1))
     bnp = sub.add_parser("backfill-neighbours")
     bnp.add_argument("--since", type=date.fromisoformat, default=date(2025, 1, 1))
+    bd = sub.add_parser("backtest-demand")
+    bd.add_argument("--since", type=date.fromisoformat, default=date(2026, 7, 1))
+    bd.add_argument("--until", type=date.fromisoformat, default=None)
     bt = sub.add_parser("backtest")
     bt.add_argument("--since", type=date.fromisoformat, default=date(2024, 1, 1))
     bt.add_argument("--until", type=date.fromisoformat, default=None)
@@ -298,6 +303,9 @@ def main(argv: list[str] | None = None) -> None:
         print(backfill_fingrid(store, a.since))
     elif a.cmd == "backfill-neighbours":
         print(backfill_neighbour_prices(store, a.since))
+    elif a.cmd == "backtest-demand":
+        until = a.until or (datetime.now(src.BRU).date() - timedelta(days=2))
+        print("committed", demand.run_backtest(store, a.since, until), "scored", demand.score(store))
     elif a.cmd == "backtest":
         until = a.until or (datetime.now(src.BRU).date())
         print(engine.run_backtest(store, a.since, until))

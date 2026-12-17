@@ -16,7 +16,7 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
-from ..services import auth, briefing, home, jobs, market, market_scene, scene, shares
+from ..services import auth, briefing, forecast, home, jobs, market, market_scene, scene, shares
 from ..services.common import NordgridError
 
 server = MCPServer(
@@ -218,6 +218,16 @@ def scene_set_time(scene_id: str, interval_index: int) -> dict:
 @server.tool(name="scene_get", description="Get a scene manifest.")
 def scene_get(scene_id: str) -> dict:
     return _call(scene.get, scene_id)
+
+
+@server.tool(
+    name="grid_get_forecast",
+    description="Day-ahead forecast for a Helsinki delivery day (default tomorrow). task='demand' (FI consumption "
+    "MW, with Fingrid's own forecast alongside) or 'solar' (small-scale solar surplus kWh per site). Returns p10/p50/p90 "
+    "per hour from data available at 12:00 Helsinki the day before, plus the model's locked-test record.",
+)
+def grid_get_forecast(task: str = "demand", day: str | None = None) -> dict:
+    return _call(forecast.get_forecast, task, day)
 
 
 @server.tool(

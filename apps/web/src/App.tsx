@@ -6,6 +6,7 @@ import { Brief, Lab } from './components/Panels'
 import InvestSheet from './invest/InvestSheet'
 import TwoD from './components/TwoD'
 import MarketView from './market/MarketView'
+import TomorrowView from './tomorrow/TomorrowView'
 import { helsinkiToday } from './format'
 import type { AssetId } from './scene/HouseScene'
 
@@ -57,9 +58,10 @@ export default function App() {
   const [selected, setSelected] = useState<AssetId | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
-  const [surface, setSurface] = useState<'home' | 'market'>(() => (location.hash === '#market' ? 'market' : 'home'))
+  const surfaceOf = () => (location.hash === '#market' ? 'market' : location.hash === '#tomorrow' ? 'tomorrow' : 'home')
+  const [surface, setSurface] = useState<'home' | 'market' | 'tomorrow'>(surfaceOf)
   useEffect(() => {
-    const onHash = () => setSurface(location.hash === '#market' ? 'market' : 'home')
+    const onHash = () => setSurface(surfaceOf())
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
@@ -150,6 +152,7 @@ export default function App() {
         <span className="wordmark">NORDGRID</span>
         <nav aria-label="Surfaces">
           <a href="#market" aria-current={surface === 'market' ? 'page' : undefined} onClick={() => setSurface('market')}>Market</a>
+          <a href="#tomorrow" aria-current={surface === 'tomorrow' ? 'page' : undefined} onClick={() => setSurface('tomorrow')}>Tomorrow</a>
           <a href="#home" aria-current={surface === 'home' ? 'page' : undefined} onClick={() => setSurface('home')}>Home</a>
           <a aria-disabled="true" title="Community scenes are planned">Community</a>
           <button className="linklike" onClick={() => setSheet('brief')}>Market brief</button>
@@ -170,6 +173,7 @@ export default function App() {
       </div>}
 
       {surface === 'market' && <MarketView reducedMotion={reducedMotion} />}
+      {surface === 'tomorrow' && <TomorrowView reducedMotion={reducedMotion} />}
 
       {surface === 'home' && run && <Receipt run={run} index={index} stale={stale} onVerdict={() => setSheet('invest')} />}
 

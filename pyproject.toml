@@ -25,6 +25,11 @@ nordgrid-mcp = "nordgrid.mcp.server:main"
 nordgrid-worker = "nordgrid.eval.worker:main"
 nordgrid-admin = "nordgrid.services.auth:main"
 
+[project.optional-dependencies]
+forecast = [
+    "lightgbm>=4.3",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8",

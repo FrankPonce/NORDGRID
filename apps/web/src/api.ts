@@ -116,6 +116,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<Envelope<T>> {
 }
 
 export const api = {
+  gridForecast: (task: 'demand' | 'solar', day?: string) =>
+    call<GridForecast>(`/v1/grid/forecast?task=${task}${day ? `&day=${day}` : ''}`),
   shared: (token: string) => call<SharedResult>(`/v1/shared/${encodeURIComponent(token)}`),
   health: () => fetch('/v1/health').then((r) => r.json()),
   createScene: (profile: Partial<Profile>, day: string) =>
@@ -222,3 +224,24 @@ export type SharedSnapshot = {
   detail?: { cost_eur: number; baseline_cost_eur: number; savings_eur: number; intervals: { index: number; start_utc: string; load_kw: number; charge_kw: number; discharge_kw: number; soc_end_kwh: number }[] }
 }
 export type SharedResult = { shared: SharedSnapshot; expires_at: string; redacted: boolean }
+
+export type GridForecast = {
+  task: 'demand' | 'solar'
+  title: string
+  unit: string
+  delivery_day: string
+  origin_utc: string
+  inputs_as_of_utc: string
+  early: boolean
+  model: string
+  hours_utc: string[]
+  hours_local: string[]
+  p50: (number | null)[]
+  p10: (number | null)[]
+  p90: (number | null)[]
+  naive: (number | null)[]
+  fingrid_forecast: (number | null)[] | null
+  drivers: { temp_c: (number | null)[]; ghi_wm2: (number | null)[]; cloud_pct: (number | null)[] }
+  inputs_missing: string[]
+  test_record: null | { test_period: string[]; scope: string; reference: string; deployed: string | null; mae: Record<string, number>; coverage_80: Record<string, number | null> }
+}

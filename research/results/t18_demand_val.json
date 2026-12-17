@@ -1,0 +1,356 @@
+{
+ "task": "demand",
+ "n_train": 15606,
+ "n_val": 4343,
+ "grid": [
+  {
+   "variant": "lightgbm",
+   "num_leaves": 15,
+   "min_child_samples": 20,
+   "val_mae": 484.18949279254525,
+   "best_iter": {
+    "p50": 1087,
+    "q10": 760,
+    "q90": 354
+   },
+   "fit_s": 5.2
+  },
+  {
+   "variant": "lightgbm",
+   "num_leaves": 15,
+   "min_child_samples": 60,
+   "val_mae": 485.07097965001634,
+   "best_iter": {
+    "p50": 1803,
+    "q10": 572,
+    "q90": 253
+   },
+   "fit_s": 5.2
+  },
+  {
+   "variant": "lightgbm",
+   "num_leaves": 31,
+   "min_child_samples": 20,
+   "val_mae": 484.0868244116784,
+   "best_iter": {
+    "p50": 686,
+    "q10": 560,
+    "q90": 218
+   },
+   "fit_s": 3.7
+  },
+  {
+   "variant": "lightgbm",
+   "num_leaves": 31,
+   "min_child_samples": 60,
+   "val_mae": 474.181117542878,
+   "best_iter": {
+    "p50": 1069,
+    "q10": 511,
+    "q90": 100
+   },
+   "fit_s": 2.6
+  },
+  {
+   "variant": "lightgbm",
+   "num_leaves": 63,
+   "min_child_samples": 20,
+   "val_mae": 491.38338513197147,
+   "best_iter": {
+    "p50": 739,
+    "q10": 403,
+    "q90": 90
+   },
+   "fit_s": 3.2
+  },
+  {
+   "variant": "lightgbm",
+   "num_leaves": 63,
+   "min_child_samples": 60,
+   "val_mae": 494.07868749951274,
+   "best_iter": {
+    "p50": 714,
+    "q10": 326,
+    "q90": 95
+   },
+   "fit_s": 2.8
+  },
+  {
+   "variant": "lightgbm+tso",
+   "num_leaves": 15,
+   "min_child_samples": 20,
+   "val_mae": 485.95660071358714,
+   "best_iter": {
+    "p50": 326,
+    "q10": 313,
+    "q90": 154
+   },
+   "fit_s": 1.1
+  },
+  {
+   "variant": "lightgbm+tso",
+   "num_leaves": 15,
+   "min_child_samples": 60,
+   "val_mae": 484.55543666428014,
+   "best_iter": {
+    "p50": 347,
+    "q10": 255,
+    "q90": 158
+   },
+   "fit_s": 1.2
+  },
+  {
+   "variant": "lightgbm+tso",
+   "num_leaves": 31,
+   "min_child_samples": 20,
+   "val_mae": 481.2961090005356,
+   "best_iter": {
+    "p50": 427,
+    "q10": 264,
+    "q90": 113
+   },
+   "fit_s": 2.1
+  },
+  {
+   "variant": "lightgbm+tso",
+   "num_leaves": 31,
+   "min_child_samples": 60,
+   "val_mae": 474.739528148794,
+   "best_iter": {
+    "p50": 2196,
+    "q10": 231,
+    "q90": 236
+   },
+   "fit_s": 4.3
+  },
+  {
+   "variant": "lightgbm+tso",
+   "num_leaves": 63,
+   "min_child_samples": 20,
+   "val_mae": 475.72102343833467,
+   "best_iter": {
+    "p50": 746,
+    "q10": 250,
+    "q90": 96
+   },
+   "fit_s": 4.3
+  },
+  {
+   "variant": "lightgbm+tso",
+   "num_leaves": 63,
+   "min_child_samples": 60,
+   "val_mae": 487.46414663784776,
+   "best_iter": {
+    "p50": 1400,
+    "q10": 215,
+    "q90": 91
+   },
+   "fit_s": 10.1
+  },
+  {
+   "variant": "lightgbm_resid_tso",
+   "num_leaves": 15,
+   "min_child_samples": 20,
+   "val_mae": 335.1913583866269,
+   "best_iter": {
+    "p50": 2,
+    "q10": 14,
+    "q90": 3
+   },
+   "fit_s": 0.9
+  },
+  {
+   "variant": "lightgbm_resid_tso",
+   "num_leaves": 15,
+   "min_child_samples": 60,
+   "val_mae": 335.19095319814613,
+   "best_iter": {
+    "p50": 2,
+    "q10": 16,
+    "q90": 1
+   },
+   "fit_s": 0.9
+  },
+  {
+   "variant": "lightgbm_resid_tso",
+   "num_leaves": 31,
+   "min_child_samples": 20,
+   "val_mae": 335.3009346359797,
+   "best_iter": {
+    "p50": 1,
+    "q10": 1,
+    "q90": 1
+   },
+   "fit_s": 1.0
+  },
+  {
+   "variant": "lightgbm_resid_tso",
+   "num_leaves": 31,
+   "min_child_samples": 60,
+   "val_mae": 335.0670389777045,
+   "best_iter": {
+    "p50": 1,
+    "q10": 13,
+    "q90": 1
+   },
+   "fit_s": 1.1
+  },
+  {
+   "variant": "lightgbm_resid_tso",
+   "num_leaves": 63,
+   "min_child_samples": 20,
+   "val_mae": 335.08421265253685,
+   "best_iter": {
+    "p50": 2,
+    "q10": 1,
+    "q90": 1
+   },
+   "fit_s": 1.5
+  },
+  {
+   "variant": "lightgbm_resid_tso",
+   "num_leaves": 63,
+   "min_child_samples": 60,
+   "val_mae": 335.3704288048312,
+   "best_iter": {
+    "p50": 1,
+    "q10": 10,
+    "q90": 1
+   },
+   "fit_s": 1.5
+  },
+  {
+   "variant": "lightgbm_resid_level",
+   "num_leaves": 15,
+   "min_child_samples": 20,
+   "val_mae": 430.1165523198811,
+   "best_iter": {
+    "p50": 257,
+    "q10": 171,
+    "q90": 67
+   },
+   "fit_s": 1.8
+  },
+  {
+   "variant": "lightgbm_resid_level",
+   "num_leaves": 15,
+   "min_child_samples": 60,
+   "val_mae": 434.3338161170624,
+   "best_iter": {
+    "p50": 230,
+    "q10": 192,
+    "q90": 51
+   },
+   "fit_s": 1.7
+  },
+  {
+   "variant": "lightgbm_resid_level",
+   "num_leaves": 31,
+   "min_child_samples": 20,
+   "val_mae": 430.56258782333015,
+   "best_iter": {
+    "p50": 185,
+    "q10": 99,
+    "q90": 43
+   },
+   "fit_s": 2.0
+  },
+  {
+   "variant": "lightgbm_resid_level",
+   "num_leaves": 31,
+   "min_child_samples": 60,
+   "val_mae": 437.7793218396309,
+   "best_iter": {
+    "p50": 184,
+    "q10": 152,
+    "q90": 46
+   },
+   "fit_s": 2.1
+  },
+  {
+   "variant": "lightgbm_resid_level",
+   "num_leaves": 63,
+   "min_child_samples": 20,
+   "val_mae": 425.84947052510444,
+   "best_iter": {
+    "p50": 138,
+    "q10": 73,
+    "q90": 42
+   },
+   "fit_s": 2.5
+  },
+  {
+   "variant": "lightgbm_resid_level",
+   "num_leaves": 63,
+   "min_child_samples": 60,
+   "val_mae": 434.35243688841075,
+   "best_iter": {
+    "p50": 186,
+    "q10": 89,
+    "q90": 39
+   },
+   "fit_s": 2.6
+  }
+ ],
+ "chosen": {
+  "lightgbm": {
+   "variant": "lightgbm",
+   "num_leaves": 31,
+   "min_child_samples": 60,
+   "val_mae": 474.181117542878,
+   "best_iter": {
+    "p50": 1069,
+    "q10": 511,
+    "q90": 100
+   },
+   "fit_s": 2.6
+  },
+  "lightgbm+tso": {
+   "variant": "lightgbm+tso",
+   "num_leaves": 31,
+   "min_child_samples": 60,
+   "val_mae": 474.739528148794,
+   "best_iter": {
+    "p50": 2196,
+    "q10": 231,
+    "q90": 236
+   },
+   "fit_s": 4.3
+  },
+  "lightgbm_resid_tso": {
+   "variant": "lightgbm_resid_tso",
+   "num_leaves": 31,
+   "min_child_samples": 60,
+   "val_mae": 335.0670389777045,
+   "best_iter": {
+    "p50": 1,
+    "q10": 13,
+    "q90": 1
+   },
+   "fit_s": 1.1
+  },
+  "lightgbm_resid_level": {
+   "variant": "lightgbm_resid_level",
+   "num_leaves": 63,
+   "min_child_samples": 20,
+   "val_mae": 425.84947052510444,
+   "best_iter": {
+    "p50": 138,
+    "q10": 73,
+    "q90": 42
+   },
+   "fit_s": 2.5
+  }
+ },
+ "deploy": "lightgbm_resid_tso",
+ "val_mae_fingrid_tso": 333.7858507943818,
+ "val_mae_naive": 809.3004685701127,
+ "ridge_alpha": 0.1,
+ "ridge_val_mae": {
+  "0.1": 421.520442402468,
+  "1": 424.7039289297295,
+  "10": 469.6579646373661,
+  "100": 1375.1220632655334
+ },
+ "config_sha256": "1d034c97d223cd2119418cdb6a7370af2b742da2183f0ea06b4261bdcd78785c"
+}

@@ -84,3 +84,59 @@ def test_entsoe_a03_parser():
     </Publication_MarketDocument>"""
     rows = _parse_entsoe_a44(xml)
     assert [r[2] for r in rows] == [10.5, 10.5, -2.0, -2.0]
+
+
+def test_negative_zero_is_canonical_and_legacy_rows_verify(store):
+    """-0.0 must hash like the 0.0 SQLite stores; rows hashed with '-0.0' before the fix still verify (counted)."""
+    import hashlib
+    import json
+
+    from nordgrid.eval import engine
+
+    keys = (
+        "benchmark",
+        "track",
+        "model",
+        "model_version",
+        "origin_utc",
+        "issued_at",
+        "deadline_utc",
+        "target_start_utc",
+        "target_end_utc",
+        "horizon_h",
+        "value",
+        "unit",
+        "input_hash",
+    )
+    row = dict(
+        zip(
+            keys,
+            (
+                "B01_fi_da_price",
+                "backtest",
+                "m",
+                "1",
+                "2026-01-01T09:00:00Z",
+                "2026-01-01T09:00:00Z",
+                "2026-01-01T11:00:00Z",
+                "2026-01-02T00:00:00Z",
+                "2026-01-02T01:00:00Z",
+                15.0,
+                -0.0,
+                "EUR/MWh",
+                "x",
+            ),
+            strict=True,
+        )
+    )
+    legacy = hashlib.sha256(json.dumps(row, sort_keys=True).encode()).hexdigest()  # the old, buggy form
+    with store.connect() as c:
+        c.execute(
+            "INSERT INTO predictions (benchmark, track, model, model_version, origin_utc, issued_at, deadline_utc, "
+            "target_start_utc, target_end_utc, horizon_h, value, unit, input_hash, compute_ms, prev_hash, row_hash) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (*row.values(), 0.0, None, legacy),
+        )
+    v = engine.verify_chain(store)
+    assert v["ok"] and v["legacy_negative_zero"] == 1
+    assert round((-0.0), 6) + 0.0 == 0.0 and json.dumps(round((-0.0), 6) + 0.0) == "0.0"

@@ -113,3 +113,80 @@ def seed_fi_day(store: Store, day: date) -> None:
                     "FROM observations WHERE metric='da_price' AND zone='FI'",
                     (z, off),
                 )
+
+
+def seed_forecast_inputs(store: Store, start: date, end: date) -> None:
+    """SYNTHETIC T18 inputs on [start, end) stamped with the same publication rules as real ingestion:
+    consumption +1 h, Fingrid day-ahead forecasts 12:00 Helsinki D-1, small-scale surplus +12 d, weather
+    previous_day2 issued 48 h before validity."""
+    hel = ZoneInfo("Europe/Helsinki")
+    t = datetime.combine(start, time(0), UTC)
+    stop = datetime.combine(end, time(0), UTC)
+    rows, wx = [], []
+    k = 0
+    while t < stop:
+        e = t + timedelta(hours=1)
+        h = t.hour + 2
+        load = (
+            9000 + 1500 * math.sin(2 * math.pi * (h - 6) / 24) + 800 * math.cos(2 * math.pi * k / (24 * 365))
+        )
+        sun = max(0.0, math.sin(2 * math.pi * (h - 6) / 24))
+        da_pub = datetime.combine(t.astimezone(hel).date() - timedelta(days=1), time(12), hel).astimezone(UTC)
+        for metric, value, unit, pub, basis in (
+            ("consumption_mw", load, "MW", e + timedelta(hours=1), "delay_rule"),
+            ("consumption_forecast_da_mw", load * 1.01, "MW", da_pub, "publication_rule"),
+            ("solar_forecast_da_mw", 300 * sun, "MW", da_pub, "publication_rule"),
+            (
+                "smallscale_solar_surplus_kwh",
+                900 * sun,
+                "kWh",
+                e + timedelta(days=12),
+                "delay_rule_corrected",
+            ),
+            (
+                "smallscale_solar_sites",
+                1000 + k / 24,
+                "count",
+                e + timedelta(days=12),
+                "delay_rule_corrected",
+            ),
+        ):
+            rows.append(
+                {
+                    "source_id": "fingrid",
+                    "metric": metric,
+                    "zone": "FI",
+                    "interval_start_utc": iso(t),
+                    "interval_end_utc": iso(e),
+                    "value": value,
+                    "unit": unit,
+                    "published_at": iso(pub),
+                    "published_at_basis": basis,
+                    "ingested_at": iso(pub),
+                }
+            )
+        for point in ("helsinki", "turku", "tampere", "jyvaskyla", "kuopio", "vaasa", "oulu", "rovaniemi"):
+            for var, v, u in (
+                ("temperature_2m", 5 - 3 * sun, "degC"),
+                ("shortwave_radiation", 400 * sun, "W/m2"),
+                ("cloud_cover", 50.0, "%"),
+            ):
+                wx.append(
+                    (
+                        "open_meteo",
+                        "previous_day2",
+                        point,
+                        var,
+                        iso(t - timedelta(hours=48)),
+                        "previous_runs_day2_rule",
+                        iso(t),
+                        v,
+                        u,
+                        iso(t - timedelta(hours=48)),
+                        None,
+                    )
+                )  # noqa: E501
+        t, k = e, k + 1
+    store.upsert_observations(rows)
+    with store.connect() as c:
+        c.executemany("INSERT OR IGNORE INTO forecast_vintages VALUES (?,?,?,?,?,?,?,?,?,?,?)", wx)

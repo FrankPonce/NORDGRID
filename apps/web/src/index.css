@@ -394,3 +394,36 @@ meter { width: 100%; height: 8px; }
 .taped-note { position: absolute; right: -18px; top: 70px; width: 170px; padding: 12px 14px; background: #FFE9A8; color: var(--ink); font-size: 0.84rem; transform: rotate(3deg); box-shadow: 0 8px 14px rgba(0, 0, 0, 0.3); }
 .taped-note::before { content: ''; position: absolute; top: -9px; left: 50%; width: 56px; height: 18px; transform: translateX(-50%) rotate(-3deg); background: rgba(255, 255, 255, 0.55); }
 @media (max-width: 760px) { .taped-note { position: static; width: auto; transform: rotate(-1deg); margin: 10px 0; } .postcard { padding: 22px 20px; transform: none; } }
+
+/* ---------------------------------------------------------------- tomorrow (forecast skyline) */
+.tomorrow { position: absolute; inset: 0; background: #0B1724; }
+.tomorrow-stage { position: absolute; inset: 0; }
+.tomorrow-head { position: absolute; top: 62px; left: 28px; max-width: 520px; z-index: 4; pointer-events: none; color: var(--paper); }
+.tomorrow-head h2 { margin: 0; font-size: 1.6rem; letter-spacing: -0.02em; }
+.tomorrow-head p { margin: 6px 0 0; font-size: 0.88rem; color: rgba(244, 239, 226, 0.75); max-width: 56ch; }
+.tomorrow .showroom-tools { top: 62px; }
+.tomorrow-card { top: 110px; width: 290px; }
+.tomorrow-card h3 { margin: 0 0 6px; font-size: 1rem; }
+.tomorrow-card .small { font-size: 0.8rem; color: var(--ink-2); }
+.tomorrow-card .total b { white-space: nowrap; }
+.tomorrow-card .total small { font-size: 0.7rem; font-weight: 500; color: var(--ink-2); }
+.stamp { margin: 12px 0 0; padding: 8px 10px; border: 1.5px solid var(--teal, #0E8F84); border-radius: 4px; color: var(--teal, #0E8F84); font-size: 0.74rem; transform: rotate(-1deg); }
+.tomorrow-tray { width: 372px; }
+.tomorrow-tray .seg button { width: auto; padding: 0 8px; font-size: 0.76rem; }
+.tomorrow-tray .seg button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+.legend-note { grid-column: 1 / -1; margin: 0; font-size: 0.7rem; color: rgba(244, 239, 226, 0.7); }
+.hour-tick { font-size: 0.66rem; color: var(--ink); background: var(--paper); padding: 1px 4px; border-radius: 3px; }
+.tomorrow-flat { position: absolute; left: 28px; right: 340px; top: 150px; bottom: 150px; overflow: auto; z-index: 3; background: var(--paper); color: var(--ink); border-radius: 4px; padding: 16px 18px; }
+.fan { width: 100%; height: auto; display: block; margin-bottom: 12px; }
+.fan-axis { stroke: rgba(18, 32, 47, 0.3); }
+.fan-band { fill: rgba(34, 225, 207, 0.25); }
+.fan-p50 { fill: none; stroke: var(--ink); stroke-width: 2.2; }
+.fan-tso { fill: none; stroke: #0E8F84; stroke-width: 1.8; stroke-dasharray: 6 4; }
+.fan-naive { fill: none; stroke: rgba(18, 32, 47, 0.4); stroke-width: 1.4; stroke-dasharray: 2 4; }
+.fan-tick { font-size: 10px; fill: var(--ink-2); }
+@media (max-width: 760px) {
+  .tomorrow-head p { display: none; }
+  .tomorrow-card { top: auto; bottom: 210px; left: 12px; right: 12px; width: auto; transform: none; }
+  .tomorrow-flat { left: 12px; right: 12px; top: 120px; bottom: 210px; }
+  .tomorrow-tray { width: auto; right: 12px; left: 12px; }
+}
