@@ -10,6 +10,7 @@ response only; this limitation is reported with every result.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 from zoneinfo import ZoneInfo
@@ -39,7 +40,7 @@ FLOWS = {"SE1": "flow_fi_se1_mw", "SE3": "flow_fi_se3_mw", "EE": "flow_fi_ee_mw"
 LIMITATIONS = [
     "Neighbour prices are held at their published values (price-taking zones): scenarios show Finland's response only.",
     "Simplified marginal-cost model: no bid curves, unit commitment or flow-based coupling; not an equivalent of PLEXOS.",
-    "Map outlines are schematic and not to scale.",
+    "Map: terrain and coastlines from NOAA ETOPO 2022; land borders between zones are simplified.",
 ]
 
 
@@ -196,5 +197,61 @@ def simulate(
         sources=source_refs(get_store(), ["energy_charts", "fingrid"]),
         assumptions=LIMITATIONS,
         warnings=warnings,
+        data_status="simulated",
+    )
+
+
+def household_impact(profile: dict, day: str | None = None, **scenario) -> dict:
+    """What a market scenario does to one household's cost for that day.
+
+    The model's hourly price change (scenario minus model base) is added to the published prices, so the model's own
+    level error does not leak into the household's bill. The battery is re-optimised against the changed prices.
+    """
+    from . import home
+
+    sim = simulate(day, **scenario)
+    s = sim["payload"]
+    d = date.fromisoformat(s["day"])
+    p = home._validate(profile)
+    prob, src_ids = home.build_problem(p, *home._day_bounds(d, 24))
+    delta = {
+        h: b - a
+        for h, a, b in zip(
+            s["hours_utc"], s["base"]["fi_price"], s["scenario_result"]["fi_price"], strict=True
+        )
+    }
+    hours = [iso(t.replace(minute=0, second=0, microsecond=0)) for t in prob.starts_utc]
+    missing = sorted({h for h in hours if h not in delta})
+    if missing:
+        raise NordgridError(
+            "UNAVAILABLE", "The market model does not cover this whole day", {"missing": missing}
+        )
+    changed = replace(prob, spot_eur_mwh=prob.spot_eur_mwh + np.array([delta[h] for h in hours]))
+
+    def costs(q) -> dict:
+        r = home.run_all_policies(q, ("no_battery", "optimised"))
+        return {k: round(v.ledger.total_eur, 4) for k, v in r.items()}
+
+    base, alt = costs(prob), costs(changed)
+    return envelope(
+        {
+            "day": s["day"],
+            "scenario": s["scenario"],
+            "summary": s["summary"],
+            "household": {
+                "base_cost_eur": base,
+                "scenario_cost_eur": alt,
+                "change_eur": {k: round(alt[k] - base[k], 4) for k in base},
+            },
+            "costs_are": "simulated",
+        },
+        units={"cost": "EUR/day", "price": "EUR/MWh"},
+        sources=source_refs(get_store(), sorted({*src_ids, "energy_charts", "fingrid"})),
+        assumptions=[
+            *LIMITATIONS,
+            "Scenario household prices = published prices plus the model's hourly price change.",
+            "The household's consumption does not react to the price change; only its battery schedule does.",
+        ],
+        warnings=sim["warnings"],
         data_status="simulated",
     )

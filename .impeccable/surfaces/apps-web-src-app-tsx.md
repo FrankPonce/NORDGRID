@@ -2,21 +2,21 @@
 version: 1
 slug: "apps-web-src-app-tsx"
 primary_target: "apps/web/src/App.tsx"
-related_targets: ["apps/web/src/scene/HouseScene.tsx"]
+related_targets: ["apps/web/src/scene/HouseScene.tsx","apps/web/src/market/Market3D.tsx","apps/web/src/tomorrow/Horizon3D.tsx","apps/web/src/invest/Invest3D.tsx"]
 ---
 
-# Home scene (apps/web)
+# NORDGRID web app (all surfaces)
 
-Scope: the Home surface of the NORDGRID web app. Visitor mode: Experience (the visitor is inside the model), with Operate controls.
-Audience: installer + homeowner together, or homeowner alone (PRODUCT.md). Job: see what a battery would have done on a real day, then decide whether it is worth it.
-Constraints: every value on screen comes from the solver run; 2D view, keyboard scrubbing, reduced motion preserved; Polyfork CC BY credits visible.
+Scope: Home, Market, Tomorrow, the battery showroom sheet and the shared-link view of apps/web. Visitor mode: Operate (the visitor completes a decision) with an explorable 3D scene as evidence on every surface.
+Audience (repositioned 2026-12-22, see PRODUCT.md): researchers, analysts and students first; recruiters from the Overview; households second. Mid-size window first (~750-1400 px), phone usable.
+Job: get the decision first, then the evidence. Constraints: every value from the solver/forecast/model runs; honesty labels, licence notes and test records stay; 2D/table views, keyboard paths and reduced motion stay; the four 3D surfaces stay.
 
 ## Direction contract
 
-THESIS: The house is a tabletop architect's maquette you turn through a day, not a dashboard you read. Refuses the category default of a sidebar of sliders, KPI cards and a chart strip floating over a canvas.
-OWN-WORLD: Deep-navy night table, a round snow (winter) or moss (summer) island with a navy plinth edge, ivory-walled low-poly house with navy roof, forest spruce and birch, electric turquoise for stored energy, amber import, lilac export, warm window light. Ivory paper receipt with tabular figures. Schibsted Grotesk throughout.
-STORY: Visitor sees the house living through a real price day, drags the sun round the rim to watch charging in cheap hours and discharging in dear ones, reads the receipt (with vs without battery), changes the parts tray, then presses "Is it worth it for this house?" for the 12-month verdict.
-FIRST VIEWPORT: Island fills the centre-left ~70% at telephoto near-isometric angle; 96-bar price rim encircles it as a clock dial with a draggable sun marker; receipt pinned top-right; parts tray bottom-left; slim wordmark/nav line top-left; time readout + arrow keys bottom-centre. Primary action sits on the receipt.
-FORM: pinned world (master spec §09–10, confirmed with user 2026-12-16). seed: none (pinned) — "Nordic miniature dioramas: stylised low-poly Scandinavian architecture, soft ambient lighting, subtle shadows, clean geometry and restrained motion"; "Home opens to a full-screen Nordic miniature diorama, compact Market/Home/Community navigation, contextual inspector and bottom timeline".
-Signature interaction: dragging the sun around the price rim relights the model and moves every flow. Motion grammar: flows as particles along leader paths, density ∝ kW; one relight transition per scrub; nothing else moves on its own.
+THESIS: A control-room digital twin: each surface leads with the one decision it supports, stated plainly with the analyst detail beneath, and a precise 3D model below proves it. Refuses the toy diorama (paper, tilt-shift, pastel low-poly) and the KPI-card dashboard.
+OWN-WORLD: Blue-black instrument ground, matte graphite architectural models with real detail (bevels, frames, seams), data as emitted light in the one-meaning flow colours (turquoise charge, lime discharge, amber import, lilac export, sun yellow solar), smoked-glass panels with hairline borders, Schibsted Grotesk text with JetBrains Mono tabular figures.
+STORY: The visitor reads the insight line (what to do, what it is worth), sees the model light up where that happens, scrubs time to check it, and opens the verdict or the table when they want proof.
+FIRST VIEWPORT: Insight strip top-left (headline + analyst line), the 3D model filling the centre at a calm three-quarter angle, a slim instrument panel right with the exact figures, the time scrubber bottom; controls in one bottom-left rail.
+FORM: seed: none (pinned) — "Go control-room" (user, 2026-12-17), confirming "dark glass surfaces, thin glowing lines and particle flows that carry data, real terrain for the market map instead of paper cutouts, crisp monospace numbers, restrained motion and much less decoration"; "Each one should lead with the decision it supports, in one line, with the visual as evidence"; models authored in Blender ("maybe not even threejs but actual blender? up to you").
+Signature interaction: scrubbing time relights the twin (flows as moving light along the conductors) and the insight's hours are marked on the timeline. Motion grammar: data particles only; one eased camera move per selection; nothing else moves on its own.
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

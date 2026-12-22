@@ -1,5 +1,5 @@
-// Schematic bidding-zone outlines (own work, hand-simplified, NOT to scale or survey-accurate) as [lon, lat] rings.
-// Used only to place zones, prices and interconnectors recognisably; the UI labels the map as schematic.
+// Hand-simplified bidding-zone rings (own work) as [lon, lat]. The map draws terrain.json, which is built from these:
+// the rings give the land borders between zones, the elevation data gives the real coastlines.
 
 export type Ring = [number, number][]
 
@@ -58,6 +58,6 @@ export function project([lon, lat]: [number, number]): [number, number] {
   return [(lon - LON0) * KX * SCALE + 30, (LAT1 - lat) * SCALE + 30]
 }
 
-export function pathOf(ring: Ring): string {
-  return ring.map((p, i) => `${i ? 'L' : 'M'}${project(p).map((v) => v.toFixed(1)).join(',')}`).join(' ') + ' Z'
+export function pathOf(rings: Ring[]): string {
+  return rings.map((ring) => ring.map((p, i) => `${i ? 'L' : 'M'}${project(p).map((v) => v.toFixed(1)).join(',')}`).join(' ') + ' Z').join(' ')
 }

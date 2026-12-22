@@ -3,11 +3,12 @@
 // (same yearly cash flows the payback figure uses: capacity fade included, undiscounted); slabs above the ribbon are
 // profit and glow green. If the pile never reaches the ribbon, the battery does not pay back within its lifetime.
 // Camera: drei CameraControls glides to the selected option (Cinemachine-style framing).
-import { CameraControls, Html, RoundedBox, SoftShadows } from '@react-three/drei'
+import { CameraControls, Html, RoundedBox, SoftShadows, useGLTF } from '@react-three/drei'
 import { Canvas, useFrame } from '@react-three/fiber'
-import { EffectComposer, TiltShift2, Vignette } from '@react-three/postprocessing'
-import { useEffect, useMemo, useRef } from 'react'
+import { EffectComposer, Vignette } from '@react-three/postprocessing'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { eur } from '../format'
 import { C } from '../palette'
 import type { Opt } from './options'
 
@@ -18,6 +19,29 @@ export const EUR_PER_UNIT = 2600 // € -> world height
 const MODULE_KWH = 2.5
 const xOf = (i: number, n: number) => (i - (n - 1) / 2) * SPACING
 
+const MODULE_GLB = '/models/twin/battery_module.glb' // own work, Blender (tools/blender/build_models.py)
+useGLTF.preload(MODULE_GLB)
+
+/** One 2.5 kWh module from the Blender model; its status LED brightens when the option is selected. */
+function Module({ lit }: { lit: boolean }) {
+  const { scene } = useGLTF(MODULE_GLB)
+  const m = useMemo(() => {
+    const c = scene.clone(true)
+    c.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (mesh.isMesh) { mesh.castShadow = true; mesh.receiveShadow = true; mesh.material = (mesh.material as THREE.Material).clone() }
+    })
+    return c
+  }, [scene])
+  useEffect(() => {
+    m.traverse((o) => {
+      const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+      if (mat?.name === 'Emit_Data') { mat.emissive.set(C.turquoise); mat.emissiveIntensity = lit ? 3 : 1.2 }
+    })
+  }, [m, lit])
+  return <primitive object={m} rotation={[0, Math.PI, 0]} /> // the model's face points -z; turn it to the camera
+}
+
 function Cabinet({ opt, selected, onSelect, label }: { opt: Opt; selected: boolean; onSelect: () => void; label: string }) {
   const modules = Math.max(1, Math.round(opt.capacity / MODULE_KWH))
   const leds = Math.max(1, Math.min(8, Math.round(opt.power)))
@@ -26,17 +50,14 @@ function Cabinet({ opt, selected, onSelect, label }: { opt: Opt; selected: boole
     <group onClick={(e) => { e.stopPropagation(); onSelect() }}
       onPointerOver={() => { document.body.style.cursor = 'pointer' }} onPointerOut={() => { document.body.style.cursor = '' }}>
       {Array.from({ length: modules }, (_, k) => (
-        <group key={k} position={[0, 0.2 + h / 2 + k * (h + 0.03), 0]}>
-          <RoundedBox args={[0.9, h, 0.55]} radius={0.035} smoothness={3} castShadow receiveShadow>
-            <meshStandardMaterial color="#FBFAF6" roughness={0.45} emissive={selected ? C.turquoise : '#000'} emissiveIntensity={selected ? 0.05 : 0} />
-          </RoundedBox>
-          <mesh position={[0.3, 0, 0.28]}><boxGeometry args={[0.18, 0.025, 0.01]} /><meshBasicMaterial color={C.turquoise} toneMapped={false} /></mesh>
+        <group key={k} position={[0, 0.2 + k * (h + 0.03), 0]}>
+          <Suspense fallback={null}><Module lit={selected} /></Suspense>
         </group>
       ))}
       {/* base with power LEDs: one per kW */}
-      <RoundedBox args={[1, 0.2, 0.62]} radius={0.04} position={[0, 0.1, 0]} castShadow><meshStandardMaterial color="#2A3B4E" roughness={0.6} /></RoundedBox>
+      <RoundedBox args={[1, 0.2, 0.62]} radius={0.04} position={[0, 0.1, 0]} castShadow><meshStandardMaterial color="#141D26" roughness={0.6} /></RoundedBox>
       {Array.from({ length: leds }, (_, k) => (
-        <mesh key={k} position={[-0.36 + k * 0.08, 0.1, 0.315]}><circleGeometry args={[0.022, 12]} /><meshBasicMaterial color={C.sun} toneMapped={false} /></mesh>
+        <mesh key={k} position={[-0.36 + k * 0.08, 0.1, 0.315]}><circleGeometry args={[0.022, 12]} /><meshBasicMaterial color="#DCE6EF" toneMapped={false} /></mesh>
       ))}
       <Html position={[0, 0.2 + modules * (h + 0.03) + 0.25, 0]} center zIndexRange={[20, 0]}>
         <span className="flow-tag">{label}</span>
@@ -75,11 +96,11 @@ function SavingsTower({ tower, reducedMotion }: { tower: Tower; reducedMotion: b
           <group key={i} ref={(g) => { refs.current[i] = g }} position={[0, a / EUR_PER_UNIT, 0]}>
             {below > 0.001 && (
               <mesh position={[0, below / 2, 0]} castShadow><boxGeometry args={[0.52, Math.max(0.004, below - 0.012), 0.52]} />
-                <meshStandardMaterial color={i % 2 ? '#D9CFB6' : C.paper} roughness={0.8} /></mesh>
+                <meshStandardMaterial color={i % 2 ? '#2A3642' : '#34414E'} roughness={0.7} /></mesh>
             )}
             {above > 0.001 && (
               <mesh position={[0, below + above / 2, 0]} castShadow><boxGeometry args={[0.52, Math.max(0.004, above - 0.012), 0.52]} />
-                <meshStandardMaterial color={i % 2 ? '#4DB07D' : '#66CC96'} emissive="#2FA36B" emissiveIntensity={0.25} roughness={0.6} /></mesh>
+                <meshStandardMaterial color={i % 2 ? '#3FAE7E' : '#5FD6A2'} emissive="#5FD6A2" emissiveIntensity={0.45} roughness={0.5} /></mesh>
             )}
           </group>
         )
@@ -92,19 +113,17 @@ function SavingsTower({ tower, reducedMotion }: { tower: Tower; reducedMotion: b
   )
 }
 
+/** The installed price as a line of light at its height: the pile has to reach it to pay back. */
 function PriceRibbon({ capex, met }: { capex: number; met: boolean | null }) {
   const y = 0.2 + capex / EUR_PER_UNIT
   return (
     <group position={[0.4, y, 0]}>
-      {/* two thin rods hold the price line up from the plinth */}
-      {[-0.86, 0.86].map((x) => (
-        <mesh key={x} position={[x, -(y - 0.2) / 2 - 0.1, -0.33]}><cylinderGeometry args={[0.012, 0.012, y, 8]} /><meshStandardMaterial color="#E0603C" roughness={0.5} /></mesh>
-      ))}
-      <Html position={[0.98, 0, 0]} zIndexRange={[19, 0]}>
-        <span className="price-tag">{Math.round(capex).toLocaleString('fi-FI')} €</span>
+      <mesh><boxGeometry args={[1.8, 0.018, 0.018]} /><meshBasicMaterial color={met === false ? '#9AA9B7' : '#F2F6FA'} toneMapped={false} /></mesh>
+      {/* a faint plane so the line reads as a level, seen from any angle */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[1.8, 0.7]} /><meshBasicMaterial color="#F2F6FA" transparent opacity={0.05} depthWrite={false} side={THREE.DoubleSide} /></mesh>
+      <Html position={[0, 0.2, 0]} center zIndexRange={[19, 0]}>
+        <span className="price-tag is-centred">{eur(capex, 0)} installed</span>
       </Html>
-      <mesh><boxGeometry args={[1.75, 0.035, 0.7]} /><meshStandardMaterial color={met === false ? '#E0603C' : '#F08A6A'} transparent opacity={0.55} depthWrite={false} /></mesh>
-      <mesh><boxGeometry args={[1.78, 0.012, 0.72]} /><meshBasicMaterial color="#E0603C" toneMapped={false} /></mesh>
     </group>
   )
 }
@@ -114,10 +133,11 @@ function Camera({ focus, n, narrow }: { focus: number; n: number; narrow: boolea
   useEffect(() => {
     const c = ref.current
     if (!c) return
-    if (focus < 0) void c.setLookAt(1.4, 6.2, 13.5, 1.4, 1.9, 0, true) // target right of centre leaves room for the card
+    if (focus < 0) void c.setLookAt(1.7, 6.2, 14.2, 1.7, 1.9, 0, true) // target right of centre leaves room for the card
     else {
       const x = xOf(focus, n) + 0.5
-      if (narrow) void c.setLookAt(x, 4.6, 12.5, x, 1.6, 0, true) // portrait: pull back so one option fills the width
+      if (narrow && window.innerWidth > 960) void c.setLookAt(x + 0.8, 3.2, 10.2, x + 0.6, 0.55, 0, true) // clear of the button below
+      else if (narrow) void c.setLookAt(x + 0.4, 3.0, 7.0, x + 0.2, 1.1, 0, true) // portrait: pull back so one option fills the width
       else void c.setLookAt(x + 1.2, 3.8, 8.4, x, 1.3, 0, true)
     }
   }, [focus, n, narrow])
@@ -132,22 +152,23 @@ export default function Invest3D({ opts, towers, focus, onFocus, reducedMotion, 
   return (
     <Canvas shadows dpr={[1, 1.75]} camera={{ position: [1.4, 6.2, 13.5], fov: 34 }} onPointerMissed={() => onFocus(-1)}
       aria-label="Battery options as cabinets sized by kWh; after comparing, yearly savings stack up against a ribbon at the installed price. The table view has the same numbers.">
-      <color attach="background" args={['#0B1724']} />
-      <fog attach="fog" args={['#0B1724', 16, 34]} />
+      <color attach="background" args={['#070B10']} />
+      <fog attach="fog" args={['#070B10', 16, 34]} />
       <SoftShadows size={16} samples={10} focus={0.6} />
-      <ambientLight intensity={0.6} color="#FFF6E6" />
+      <ambientLight intensity={0.55} color="#DCE6EF" />
       <hemisphereLight args={['#CFE3F5', '#0D1B2A', 0.45]} />
-      <directionalLight position={[-5, 11, 7]} intensity={1.5} color="#FFE9C4" castShadow shadow-mapSize={[2048, 2048]}
+      <directionalLight position={[-5, 11, 7]} intensity={1.2} color="#E6EEF5" castShadow shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-9} shadow-camera-right={9} shadow-camera-top={9} shadow-camera-bottom={-9} />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[60, 60]} /><meshStandardMaterial color="#0B1724" roughness={1} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[60, 60]} /><meshStandardMaterial color="#080D12" roughness={1} /></mesh>
       {/* drei Html drops the first portal root it mounts; this empty one absorbs that (see HouseScene). */}
       <Html><span /></Html>
       {opts.map((o, i) => {
+        if (narrow && i !== focus) return null // narrow screens show one battery; the arrows step through them
         const tw = towers[i]
         return (
           <group key={i} position={[xOf(i, n), 0, 0]}>
             <RoundedBox args={[2.5, 0.2, 1.6]} radius={0.05} position={[0.4, 0.1 - 0.2, 0]} receiveShadow castShadow>
-              <meshStandardMaterial color={focus === i ? '#F7F1E1' : C.paper} roughness={0.9} />
+              <meshStandardMaterial color={focus === i ? '#1A2632' : '#121A22'} roughness={0.9} />
             </RoundedBox>
             <Cabinet opt={o} selected={focus === i} onSelect={() => onFocus(i)} label={`${o.capacity} kWh`} />
             {tw && <SavingsTower key={tw.years.join(',') + tw.capex} tower={tw} reducedMotion={reducedMotion} />}
@@ -160,7 +181,6 @@ export default function Invest3D({ opts, towers, focus, onFocus, reducedMotion, 
       })}
       <Camera focus={focus} n={n} narrow={narrow} />
       <EffectComposer multisampling={4}>
-        <TiltShift2 blur={0.16} taper={0.6} start={[0, 0.45]} end={[1, 0.45]} samples={10} />
         <Vignette offset={0.3} darkness={0.5} />
       </EffectComposer>
     </Canvas>

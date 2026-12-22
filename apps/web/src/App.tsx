@@ -7,7 +7,11 @@ import InvestSheet from './invest/InvestSheet'
 import TwoD from './components/TwoD'
 import MarketView from './market/MarketView'
 import TomorrowView from './tomorrow/TomorrowView'
+import { homeInsight, Insight } from './insight'
 import { helsinkiToday } from './format'
+import { DemoData } from './demo'
+import { startDay } from './start'
+import Overview from './overview/Overview'
 import type { AssetId } from './scene/HouseScene'
 
 // start downloading the 3D chunk (and its models) at boot, in parallel with the first solve
@@ -40,6 +44,15 @@ function yesterday(): string {
   return t.toISOString().slice(0, 10)
 }
 
+const MODES = {
+  replay: ['Replay', 'Historical replay: published prices and measured flows for a past day.'],
+  simulation: ['Simulation', 'A model result: what would have happened with this battery or in this scenario.'],
+  forecast: ['Forecast', 'A prediction for a day that has not happened yet, shown with the model’s track record.'],
+  replayed: ['Forecast replay', 'What the model predicts for a past day from what was known at noon the day before. Computed now, not stored then.'],
+} as const
+
+type Surface = 'overview' | 'home' | 'market' | 'tomorrow'
+
 export default function App() {
   const reducedMotion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
   const [gl] = useState(webglOk)
@@ -58,14 +71,27 @@ export default function App() {
   const [selected, setSelected] = useState<AssetId | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
-  const surfaceOf = () => (location.hash === '#market' ? 'market' : location.hash === '#tomorrow' ? 'tomorrow' : 'home')
-  const [surface, setSurface] = useState<'home' | 'market' | 'tomorrow'>(surfaceOf)
+  // no hash: the overview, unless the link asks for a specific day or sheet of the household
+  const surfaceOf = (): Surface => {
+    const h = location.hash.slice(1)
+    if (h === 'market' || h === 'tomorrow' || h === 'home' || h === 'overview') return h
+    const q = new URLSearchParams(location.search)
+    return q.has('day') || q.has('sheet') ? 'home' : 'overview'
+  }
+  const [surface, setSurface] = useState<Surface>(surfaceOf)
+  const [demo, setDemo] = useState(false)
+  const [pastForecast, setPastForecast] = useState(false)
+  const [scenario, setScenario] = useState(false) // the market is showing a model scenario, not the measured day
   useEffect(() => {
     const onHash = () => setSurface(surfaceOf())
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
-  const [sheet, setSheet] = useState<'invest' | 'lab' | 'brief' | null>(null)
+  // ?sheet=invest|lab|brief opens a sheet directly (shareable deep link)
+  const [sheet, setSheet] = useState<'invest' | 'lab' | 'brief' | null>(() => {
+    const q = new URLSearchParams(location.search).get('sheet')
+    return q === 'invest' || q === 'lab' || q === 'brief' ? q : null
+  })
   const [resetKey, setResetKey] = useState(0)
   const [range, setRange] = useState({ min: '2023-01-01', max: helsinkiToday() })
 
@@ -79,9 +105,9 @@ export default function App() {
     setIndex((i) => Math.min(i, r.payload.intervals.length - 1))
   }, [])
 
-  const simulate = useCallback(async () => {
+  const simulate = useCallback(async (at?: Draft) => {
     setBusy(true); setError(null); setPlaying(false)
-    const d = draft
+    const d = at ?? draft
     try {
       let m = scene
       if (!m) { accept(await api.createScene(toProfile(d), d.day), d); return }
@@ -103,11 +129,15 @@ export default function App() {
   useEffect(() => {
     if (booted.current) return // StrictMode mounts twice in development; solve once
     booted.current = true
+    const asked = new URLSearchParams(location.search).has('day')
     api.health().then((h) => {
+      setDemo(!!h.synthetic_prices)
       const f = h.price_freshness
-      if (f?.first_interval_start_utc) setRange({ min: f.first_interval_start_utc.slice(0, 10), max: (f.last_interval_end_utc as string).slice(0, 10) })
-    }).catch(() => {})
-    simulate()
+      if (!f?.first_interval_start_utc) return draft
+      setRange({ min: f.first_interval_start_utc.slice(0, 10), max: (f.last_interval_end_utc as string).slice(0, 10) })
+      // the archive can lag: open on the last complete day instead of on an error
+      return asked ? draft : startDay().then((day) => { const d = { ...draft, day }; setDraft(d); return d })
+    }).catch(() => draft).then((d) => simulate(d))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -134,9 +164,22 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [run, sheet, surface])
 
+  // a phone's navigation scrolls sideways: keep the current page's tab in view
+  useEffect(() => { document.querySelector('.masthead nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [surface])
+  const mode: keyof typeof MODES = surface === 'tomorrow' ? (pastForecast ? 'replayed' : 'forecast') : surface === 'home' || (surface === 'market' && scenario) ? 'simulation' : 'replay'
   const internalOnly = meta?.sources.some((s) => s.redistribution === 'internal_only')
 
+  // one status, not a switch: what kind of numbers these are. Phones show it on its own line under the navigation.
+  const status = (
+    <p className="modes">
+      {demo && <span className="demo" title="This server runs on made-up data. Nothing shown is a real price, flow or result.">Demo data</span>}
+      <span className="on" title={MODES[mode][1]}>{MODES[mode][0]}</span>
+      <span className="off" title="No live measurements are connected.">Not live</span>
+    </p>
+  )
+
   return (
+    <DemoData value={demo}>
     <div className={`app${twoD ? ' mode-2d' : ''}`}>
       {gl && run && (
         // kept mounted (hidden + paused) in 2D mode: unmounting WebGL + HTML labels mid-render throws
@@ -151,33 +194,32 @@ export default function App() {
       <header className="masthead">
         <span className="wordmark">NORDGRID</span>
         <nav aria-label="Surfaces">
+          <a href="#overview" aria-current={surface === 'overview' ? 'page' : undefined} onClick={() => setSurface('overview')}>Overview</a>
           <a href="#market" aria-current={surface === 'market' ? 'page' : undefined} onClick={() => setSurface('market')}>Market</a>
-          <a href="#tomorrow" aria-current={surface === 'tomorrow' ? 'page' : undefined} onClick={() => setSurface('tomorrow')}>Tomorrow</a>
-          <a href="#home" aria-current={surface === 'home' ? 'page' : undefined} onClick={() => setSurface('home')}>Home</a>
-          <a aria-disabled="true" title="Community scenes are planned">Community</a>
-          <button className="linklike" onClick={() => setSheet('brief')}>Market brief</button>
-          <button className="linklike" onClick={() => setSheet('lab')}>Forecast lab</button>
+          <a href="#home" aria-current={surface === 'home' ? 'page' : undefined} onClick={() => setSurface('home')}>Household</a>
+          <a href="#tomorrow" aria-current={surface === 'tomorrow' ? 'page' : undefined} onClick={() => setSurface('tomorrow')}>Forecast</a>
+          <button className="linklike" onClick={() => setSheet('invest')}>Investment</button>
+          <button className="linklike" onClick={() => setSheet('lab')}>Research lab</button>
         </nav>
-        <div className="modes" role="group" aria-label="What you are looking at">
-          <span aria-disabled="true" title="No household telemetry is connected, so nothing here is a live measurement.">Live</span>
-          <span aria-disabled="true" title="Price forecasts are being scored in the Forecast lab. Forecast-driven schedules unlock once they have a track record.">Forecast</span>
-          <span className="on" aria-current="true">Simulation</span>
-        </div>
+        {status}
       </header>
+      <div className="mode-strip">{status}</div>
 
-      {surface === 'home' && <div className="view-tools">
+      {surface === 'home' && <div className="view-tools home-tools">
         {!twoD && <button className="tok" onClick={() => setResetKey((k) => k + 1)} aria-label="Reset the camera" title="Reset the camera"><RotateCcw size={15} /></button>}
         <button className="tok wide" onClick={() => setTwoD(!twoD)} disabled={!gl && twoD} aria-pressed={twoD}>
           {twoD ? <><Box size={15} /> Model</> : <><Rows3 size={15} /> Table</>}
         </button>
       </div>}
 
-      {surface === 'market' && <MarketView reducedMotion={reducedMotion} />}
-      {surface === 'tomorrow' && <TomorrowView reducedMotion={reducedMotion} />}
+      {surface === 'overview' && <Overview gl={gl} run={run} demo={demo} reducedMotion={reducedMotion} onSheet={setSheet} />}
+      {surface === 'market' && <MarketView reducedMotion={reducedMotion} profile={toProfile(draft)} onScenario={setScenario} onBrief={() => setSheet('brief')} />}
+      {surface === 'tomorrow' && <TomorrowView reducedMotion={reducedMotion} onPast={setPastForecast} />}
 
+      {surface === 'home' && <Insight question="How can I cut my electricity bill?" insight={homeInsight(run)} />}
       {surface === 'home' && run && <Receipt run={run} index={index} stale={stale} onVerdict={() => setSheet('invest')} />}
 
-      {surface === 'home' && <PartsTray draft={draft} setDraft={setDraft} stale={stale} busy={busy} onRun={simulate} minDay={range.min} maxDay={range.max} />}
+      {surface === 'home' && <PartsTray draft={draft} setDraft={setDraft} stale={stale} busy={busy} onRun={() => void simulate()} minDay={range.min} maxDay={range.max} />}
 
       {surface === 'home' && run && <TimeControl run={run} index={index} onIndex={setIndex} playing={playing} onPlaying={setPlaying} />}
 
@@ -190,16 +232,17 @@ export default function App() {
         </div>
       )}
 
-      {surface === 'home' && !run && !error && <div className="boot">Solving the first schedule…</div>}
+      {(surface === 'home') && !run && !error && <div className="boot">Solving the first schedule…</div>}
 
-      <footer className="colophon">
-        Prices: published FI day-ahead{internalOnly ? ', private-use licence' : ''}{meta?.stale ? ', latest day not yet archived' : ''}.{' '}
-        Models: <a href="/models/CREDITS.md" target="_blank" rel="noreferrer">Polyfork, CC BY 4.0</a>.
-      </footer>
+      {surface !== 'overview' && <footer className="colophon">
+        {demo ? 'Synthetic demo data: no prices, flows or forecasts here are market data' : <>Prices: published FI day-ahead{internalOnly ? ', private-use licence' : ''}{meta?.stale ? ', latest day not yet archived' : ''}</>}.{' '}
+        3D models: <a href="/models/CREDITS.md" target="_blank" rel="noreferrer">NORDGRID, made in Blender</a>. Terrain: NOAA ETOPO 2022.
+      </footer>}
 
       {sheet === 'invest' && <InvestSheet profile={toProfile(draft)} onClose={() => setSheet(null)} reducedMotion={reducedMotion} />}
       {sheet === 'lab' && <Lab onClose={() => setSheet(null)} />}
       {sheet === 'brief' && <Brief onClose={() => setSheet(null)} />}
     </div>
+    </DemoData>
   )
 }

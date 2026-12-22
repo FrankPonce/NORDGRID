@@ -1,8 +1,8 @@
 # NORDGRID
 
-Agent-native household energy simulation for Finland. A 3D digital twin of a house shows exactly what a
-deterministic battery optimiser does with real published day-ahead prices, and answers one question honestly:
-**is a battery worth it for this house?** People, the REST API and MCP agents all call the same services and get
+**Understand energy. Simulate decisions.** An interactive laboratory for the Nordic power system. Explore a day on the
+Finnish market, change the wind, nuclear or demand, and follow the effect down to one house's bill; optimise a home
+battery, check whether it ever pays back, and see how well the forecasts have really done. People, the REST API and MCP agents all call the same services and get
 the same numbers.
 
 Status: R0 complete, R1 vertical slice working (see [CHANGELOG](CHANGELOG.md)). Advisory only; no device control.

@@ -118,7 +118,12 @@ class SceneAssetReq(BaseModel):
 
 @app.get("/v1/health")
 def health() -> dict:
-    return {"status": "ok", "version": __version__, "price_freshness": market.price_freshness()}
+    return {
+        "status": "ok",
+        "version": __version__,
+        "price_freshness": market.price_freshness(),
+        "synthetic_prices": market.prices_are_synthetic(),
+    }
 
 
 @app.get("/v1/market/prices")
@@ -155,6 +160,24 @@ def market_simulate(req: SimulateReq, request: Request) -> dict:
     _limit(request)
     return market_scene.simulate(
         req.day, req.wind_scale, req.demand_scale, req.nuclear_outage_mw, req.capacity_scale
+    )
+
+
+class HouseholdImpactReq(SimulateReq):
+    profile: dict = Field(default_factory=dict)
+
+
+@app.post("/v1/market/household-impact")
+def market_household_impact(req: HouseholdImpactReq, request: Request) -> dict:
+    """A market scenario carried through to one household's cost for that day."""
+    _limit(request)
+    return market_scene.household_impact(
+        req.profile,
+        req.day,
+        wind_scale=req.wind_scale,
+        demand_scale=req.demand_scale,
+        nuclear_outage_mw=req.nuclear_outage_mw,
+        capacity_scale=req.capacity_scale,
     )
 
 
@@ -361,8 +384,13 @@ if _DIST.exists():
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str) -> Any:
-        f = _DIST / path
-        return FileResponse(f if path and f.is_file() else _DIST / "index.html")
+        root = _DIST.resolve()
+        f = (root / path).resolve()
+        # an encoded "../" must never reach files outside the web build (.env sits two folders up)
+        if path and f.is_relative_to(root) and f.is_file() and f.name != "index.html":
+            return FileResponse(f)
+        # always revalidate the page: a cached copy keeps pointing at the previous build
+        return FileResponse(root / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 def _file_logging() -> dict:

@@ -68,3 +68,38 @@ def test_rest_and_mcp_agree(seeded):
     rest = TestClient(app).post("/v1/market/simulate", json=body).json()
     mcp = _mcp_json(asyncio.run(mcp_server.server.call_tool("market_simulate", body)))
     assert rest["payload"]["summary"] == mcp["payload"]["summary"]
+
+
+PROFILE = {
+    "consumption": {"annual_kwh": 6000},
+    "battery": {"capacity_kwh": 10, "max_charge_kw": 5, "max_discharge_kw": 5},
+}
+
+
+def test_household_impact_is_zero_for_the_identity_scenario(seeded):
+    h = ms.household_impact(PROFILE, DAY.isoformat())["payload"]["household"]
+    assert h["change_eur"] == {"no_battery": 0, "optimised": 0}
+    assert h["base_cost_eur"]["optimised"] <= h["base_cost_eur"]["no_battery"] + 1e-6
+
+
+def test_household_impact_follows_the_market_and_the_base_matches_the_household_service(seeded):
+    from nordgrid.services import home
+
+    r = ms.household_impact(PROFILE, DAY.isoformat(), nuclear_outage_mw=4000, demand_scale=1.2)["payload"]
+    assert r["summary"]["mean_price_change"] >= 0
+    assert r["household"]["change_eur"]["no_battery"] >= 0
+    own = home.optimise(PROFILE, DAY.isoformat())["payload"]
+    assert r["household"]["base_cost_eur"]["no_battery"] == pytest.approx(own["baseline_cost_eur"], abs=1e-3)
+    assert r["household"]["base_cost_eur"]["optimised"] == pytest.approx(own["cost_eur"], abs=1e-3)
+
+
+def test_household_impact_rest(seeded, monkeypatch):
+    c = TestClient(app)
+    body = {"day": DAY.isoformat(), "nuclear_outage_mw": 2000, "profile": PROFILE}
+    r = c.post("/v1/market/household-impact", json=body)
+    assert r.status_code == 200
+    direct = ms.household_impact(PROFILE, DAY.isoformat(), nuclear_outage_mw=2000)["payload"]
+    assert r.json()["payload"] == direct
+    assert c.get("/v1/health").json()["synthetic_prices"] is False
+    monkeypatch.setenv("NORDGRID_SYNTHETIC_DATA", "1")
+    assert c.get("/v1/health").json()["synthetic_prices"] is True

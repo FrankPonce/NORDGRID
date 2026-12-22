@@ -89,6 +89,31 @@ def market_simulate(
 
 
 @server.tool(
+    name="market_household_impact",
+    description="Carry a market scenario through to a household: re-runs the Finland model, applies its hourly price "
+    "change to the published prices and re-optimises the battery. Same scenario inputs as market_simulate plus a "
+    "household profile. Returns the day's cost with and without a battery, before and after.",
+)
+def market_household_impact(
+    profile: dict | None = None,
+    day: str | None = None,
+    wind_scale: float = 1.0,
+    demand_scale: float = 1.0,
+    nuclear_outage_mw: float = 0.0,
+    capacity_scale: dict | None = None,
+) -> dict:
+    return _call(
+        market_scene.household_impact,
+        profile or {},
+        day,
+        wind_scale=wind_scale,
+        demand_scale=demand_scale,
+        nuclear_outage_mw=nuclear_outage_mw,
+        capacity_scale=capacity_scale,
+    )
+
+
+@server.tool(
     name="eval_get_benchmarks",
     description="Continuous evaluation leaderboard (prospective and backtest "
     "tracks reported separately) and prediction hash-chain status.",

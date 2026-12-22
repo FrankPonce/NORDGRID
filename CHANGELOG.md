@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Overview page: one question per scale (market, household, investment, forecast, research), each with its current finding.
+- Market scenario presets, and what a scenario does to the household's bill: `POST /v1/market/household-impact`, MCP
+  `market_household_impact`. No bill is shown when the model runs out of supply, because prices then sit at its ceiling.
+- Market map on real terrain (NOAA ETOPO 2022, built by `tools/terrain/build_market_terrain.py`), heights x35.
+- Data mode shown on every surface (Replay, Simulation, Forecast, Forecast replay; "Not live"), and a "Demo data" flag from `/v1/health` `synthetic_prices`.
+- Research lab shows the demand benchmark (B03); the lead over Fingrid is stated as not statistically clear.
+
+### Changed
+- Control-room redesign of every surface with own Blender models; larger findings, secondary controls under "More settings".
+- Opening the site without a hash or day shows the Overview; `Tomorrow` is now `Forecast` (the `#tomorrow` link still works).
+
+### Security
+- The web app route could serve files outside the build through an encoded `../` (present since 0.1; the server binds to
+  127.0.0.1 by default). Paths are now confined to the build.
+
+### Fixed
+- Browsers recheck the page after a rebuild instead of showing the previous version.
+- Hours without grid data read "no data" instead of 0 MW, averages skip them, and scenarios are held back on such days.
+- Every screen opens on the latest day with complete grid data (prices can arrive days before flows).
+- Scenario labels compare model with model, and state how far the model is from the published average.
+- Sheets take keyboard focus, keep it, close on Escape and return it.
+- The receipt's saving uses the service's own figure, so it cannot differ by a cent from the headline.
+
 ## 0.9.0 — 2026-12-17 — Day-ahead demand and solar forecasts (T18), benchmark B03, Tomorrow view
 
 ### Added

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime, timedelta
 from datetime import time as dtime
 from zoneinfo import ZoneInfo
@@ -128,6 +129,12 @@ def get_forecast(target_day: str | None = None, model: str | None = None) -> dic
         data_status="predicted",
         assumptions=["Baseline statistical forecasts; no learned model registered yet."],
     )
+
+
+def prices_are_synthetic() -> bool:
+    """True on demo and test servers, so the UI can say that nothing on screen is market data. Declared by the server
+    (devtools/e2e_server.py): the fixtures imitate the real sources, so the rows themselves cannot tell."""
+    return os.environ.get("NORDGRID_SYNTHETIC_DATA") == "1"
 
 
 def get_benchmarks() -> dict:

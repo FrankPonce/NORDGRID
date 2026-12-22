@@ -23,6 +23,11 @@ Checked 2026-12-16. "Verified" means observed in this session; everything else i
   per the dataset descriptions; stored with `published_at_basis = publication_rule`.
 * Energy-Charts day-ahead prices for SE1, SE3, EE and NO4 (same internal-use licence as FI prices), 2025-01-01 onward.
 
+## Terrain
+* NOAA ETOPO 2022, 60 arc-second, 54-72N 10-33E, via NOAA OceanWatch ERDDAP (2026-12-22). Free to use and redistribute.
+  Raw file in git-ignored `data/external/etopo2022/`; the web app ships only the derived grid. Bidding-zone and national
+  land borders are simplified by hand and are not survey data.
+
 ## Publication timing rules
 * Day-ahead (SDAC): gate closure 12:00 CET on D-1; results treated as public from **13:00 Europe/Brussels on D-1**
   (`published_at_basis = auction_rule`), or first-seen time if earlier.

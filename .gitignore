@@ -13,3 +13,4 @@ apps/web/.claude/
 *.local
 .claude/settings.local.json
 .impeccable/hook.cache.json
+.impeccable/review/

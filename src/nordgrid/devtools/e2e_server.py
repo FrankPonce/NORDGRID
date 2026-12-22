@@ -19,6 +19,7 @@ def main() -> None:
     tmp = Path(tempfile.mkdtemp(prefix="nordgrid-e2e-"))
     os.environ["NORDGRID_DATA_DIR"] = str(tmp)
     os.environ["NORDGRID_LOG_DIR"] = str(tmp / "logs")
+    os.environ["NORDGRID_SYNTHETIC_DATA"] = "1"
     os.environ.setdefault("NORDGRID_COMPUTE_PER_MIN", "1000")
     from ..data.store import Store
     from ..services import common

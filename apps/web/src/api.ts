@@ -119,6 +119,9 @@ export const api = {
   gridForecast: (task: 'demand' | 'solar', day?: string) =>
     call<GridForecast>(`/v1/grid/forecast?task=${task}${day ? `&day=${day}` : ''}`),
   shared: (token: string) => call<SharedResult>(`/v1/shared/${encodeURIComponent(token)}`),
+  /** Last Helsinki day with a full set of published prices in the archive, or null if unknown. */
+  lastPriceDay: (): Promise<string | null> => fetch('/v1/health').then((r) => r.json())
+    .then((h) => (h.price_freshness?.last_interval_end_utc as string | undefined)?.slice(0, 10) ?? null).catch(() => null),
   health: () => fetch('/v1/health').then((r) => r.json()),
   createScene: (profile: Partial<Profile>, day: string) =>
     call<OptimiseResult>('/v1/scenes', { method: 'POST', body: JSON.stringify({ profile, day, run: true }) }),
@@ -138,6 +141,8 @@ export const api = {
   benchmarks: () => call<BenchResult>('/v1/benchmarks'),
   marketScene: (day?: string) => call<MarketScene>(`/v1/market/scene${day ? `?day=${day}` : ''}`),
   simulate: (body: SimulateBody) => call<SimResult>('/v1/market/simulate', { method: 'POST', body: JSON.stringify(body) }),
+  householdImpact: (body: SimulateBody & { profile: Partial<Profile> }) =>
+    call<HouseholdImpact>('/v1/market/household-impact', { method: 'POST', body: JSON.stringify(body) }),
   briefing: (day?: string) => call<Briefing>(`/v1/market/briefing${day ? `?day=${day}` : ''}`),
   startFullYear: (profile: Partial<Profile>, options: object[]) =>
     call<Job>('/v1/jobs/investments', { method: 'POST', body: JSON.stringify({ profile, options }) }),
@@ -182,9 +187,11 @@ export type BoardRow = {
   last_target: string
 }
 
+export type Board = { models: BoardRow[]; pending_predictions: number; missed_origins: number }
 export type BenchResult = {
   benchmarks: Record<string, { title: string; status: string }>
-  B01: Record<'prospective' | 'backtest', { models: BoardRow[]; pending_predictions: number; missed_origins: number }>
+  B01: Record<'prospective' | 'backtest', Board>
+  B03?: Record<'prospective' | 'backtest', Board>
   chain: { ok: boolean; checked: number }
 }
 
@@ -205,6 +212,9 @@ export type SimResult = {
   scenario_result: { fi_price: number[]; net_import_mw: number[]; unserved_mw: number[] }
   summary: Record<string, number>
 }
+
+type DayCost = { no_battery: number; optimised?: number }
+export type HouseholdImpact = { day: string; household: { base_cost_eur: DayCost; scenario_cost_eur: DayCost; change_eur: DayCost } }
 
 export type SharedSnapshot = {
   kind: string
@@ -243,5 +253,5 @@ export type GridForecast = {
   fingrid_forecast: (number | null)[] | null
   drivers: { temp_c: (number | null)[]; ghi_wm2: (number | null)[]; cloud_pct: (number | null)[] }
   inputs_missing: string[]
-  test_record: null | { test_period: string[]; scope: string; reference: string; deployed: string | null; mae: Record<string, number>; coverage_80: Record<string, number | null> }
+  test_record: null | { test_period: string[]; scope: string; reference: string; deployed: string | null; mae: Record<string, number>; mae_vs_reference_ci95?: [number, number] | null; coverage_80: Record<string, number | null> }
 }
