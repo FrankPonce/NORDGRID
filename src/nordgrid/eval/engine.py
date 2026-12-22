@@ -35,7 +35,7 @@ BENCHMARKS = {
         "origin_rule_backtest": "10:00 Europe/Brussels on D",
         "status": "active",
     },
-    "B02_imbalance_price": {"title": "Imbalance price", "status": "blocked: needs FINGRID_API_KEY"},
+    "B02_imbalance_price": {"title": "Imbalance price", "status": "baselines replayed offline (research/results/imbalance_baselines.json); no live record"},
     "B03_fi_demand": {
         "title": "FI electricity demand (hourly MW), delivery day D+1",
         "unit": "MW",
@@ -43,7 +43,7 @@ BENCHMARKS = {
         "origin_rule_backtest": "12:00 Europe/Helsinki on D-1",
         "status": "active",
     },
-    "B04_fi_wind": {"title": "FI wind generation", "status": "blocked: needs FINGRID_API_KEY"},
+    "B04_fi_wind": {"title": "FI wind generation", "status": "not started: Fingrid's own forecast is used"},
     "B05_fi_solar": {"title": "FI solar generation", "status": "planned"},
     "B06_battery_value": {"title": "Battery scheduling economic value", "status": "planned"},
 }

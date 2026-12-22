@@ -51,6 +51,16 @@ CREATE TABLE IF NOT EXISTS shares (
     share_id TEXT PRIMARY KEY, scene_id TEXT NOT NULL, owner TEXT NOT NULL, created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL, revoked_at TEXT, redacted INTEGER NOT NULL, snapshot_json TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS alerts (
+    alert_id TEXT PRIMARY KEY, tenant TEXT NOT NULL, rule_json TEXT NOT NULL, channel TEXT NOT NULL, target TEXT,
+    consent_text TEXT NOT NULL, consent_at TEXT NOT NULL, created_at TEXT NOT NULL, deleted_at TEXT
+);
+CREATE TABLE IF NOT EXISTS alert_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, alert_id TEXT NOT NULL, tenant TEXT NOT NULL, event_key TEXT NOT NULL,
+    title TEXT NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL, status TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TEXT, sent_at TEXT, last_error TEXT,
+    UNIQUE (alert_id, event_key)
+);
 """
 
 
@@ -75,7 +85,7 @@ LOCAL = Principal("local", ALL_SCOPES, True)
 def ensure_schema(store=None) -> None:
     with (store or get_store()).connect() as c:
         have = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        if not {"api_tokens", "profiles", "idempotency", "used_confirmations", "audit", "shares"} <= have:
+        if not {"api_tokens", "profiles", "idempotency", "used_confirmations", "audit", "shares", "alerts", "alert_messages"} <= have:
             c.executescript(AUTH_SCHEMA)
         for table in ("scenes", "runs"):
             cols = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}

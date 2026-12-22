@@ -1,0 +1,24 @@
+# NORDGRID
+
+> Simulator of the Finnish electricity system and the homes in it. People use the web app; agents get the same numbers from REST and MCP. Advisory only: it cannot control any device. All savings are simulated.
+
+Every response has `data_status` (published, forecast, simulated, synthetic), `warnings`, `assumptions`, `units` and `sources`. Pass them on; do not present a simulated number as measured.
+
+## Use it
+- [OpenAPI schema](/openapi.json): REST under /v1. Anonymous callers can read and simulate within a rate limit.
+- MCP server: `uv run nordgrid-mcp` (stdio). Tools mirror REST; prompts: compare_batteries, cheap_hours_alert, explain_price.
+- Python: `from nordgrid.sdk import Client`
+
+## Common tasks
+- Price of a day: GET /v1/market/prices
+- Why did the price move: GET /v1/market/drivers
+- What if there is less wind or a reactor stops: POST /v1/market/compare
+- Schedule a home battery, car or appliances: POST /v1/home/optimise, then GET /v1/runs/{run_id}/explain
+- Cheapest time for the washing machine: POST /v1/everyday/plan
+- Spot or fixed contract: POST /v1/everyday/contracts
+- Homes sharing solar and a battery: POST /v1/community/simulate
+- Price alerts: POST /v1/alerts/preview, show the consent text to the owner, then POST /v1/alerts. Needs a token with the write scope.
+
+## Rules
+- Errors have a `code` and a `next_step`. UNAVAILABLE means the data does not exist: do not fill it in.
+- Published prices may be licensed for private use only; look at `sources[].redistribution` before passing them on.

@@ -72,6 +72,22 @@ def _resume(store: Store, metric: str, zone: str, default: datetime, max_back: t
     return max(min(default, parse_iso(last)), utcnow() - max_back)
 
 
+def _prices_due(store: Store, zone: str, now: datetime | None = None) -> bool:
+    """Ask the price API only when a new day can be there, plus a check for corrections every 6 hours.
+
+    Prices change once a day; asking for all five zones every 15 minutes earned HTTP 429 replies.
+    """
+    now = now or utcnow()
+    local = now.astimezone(src.BRU)
+    last_day = local.date() + timedelta(days=1 if (local.hour, local.minute) >= (12, 45) else 0)
+    want = datetime.combine(last_day + timedelta(days=1), datetime.min.time(), src.BRU).astimezone(UTC)
+    have = store.coverage("da_price", zone)["last_interval_end_utc"]
+    if have is None or parse_iso(have) < want:
+        return True
+    last = _last_ok(store, "prices_energy_charts" if zone == "FI" else f"prices_{zone}")
+    return last is None or now - last >= timedelta(hours=6)
+
+
 def tick(store: Store) -> dict:
     today = datetime.now(src.BRU).date()
 
@@ -80,12 +96,15 @@ def tick(store: Store) -> dict:
         return _resume(store, "da_price", zone, usual, timedelta(days=30)).astimezone(src.BRU).date()
 
     out: dict = {}
-    out["prices_energy_charts"] = _job(
-        store,
-        "prices_energy_charts",
-        lambda: src.fetch_energy_charts_prices(store, price_from("FI", 2), today + timedelta(days=1)),
-    )
+    if _prices_due(store, "FI"):
+        out["prices_energy_charts"] = _job(
+            store,
+            "prices_energy_charts",
+            lambda: src.fetch_energy_charts_prices(store, price_from("FI", 2), today + timedelta(days=1)),
+        )
     for zone in src.NEIGHBOUR_ZONES:
+        if not _prices_due(store, zone):
+            continue
         out[f"prices_{zone}"] = _job(
             store,
             f"prices_{zone}",
@@ -124,6 +143,9 @@ def tick(store: Store) -> dict:
     out["forecast_b03"] = _job(store, "forecast_b03", lambda: {"committed": demand.run_prospective(store)})
     out["score"] = _job(store, "score", lambda: engine.score_outstanding(store))
     out["score_b03"] = _job(store, "score_b03", lambda: demand.score(store))
+    from ..services import alerts
+
+    out["alerts"] = _job(store, "alerts", alerts.run)
     # market briefings: tomorrow once its prices are published (~13:00 CET), and today
     if datetime.now(src.BRU).hour >= 14:
         for d in (today, today + timedelta(days=1)):
@@ -189,7 +211,11 @@ def backfill(store: Store, since: date, until: date | None = None) -> dict:
 
 
 def backfill_fingrid(
-    store: Store, since: date, until: date | None = None, only_skip: tuple = ("frequency_hz",)
+    store: Store,
+    since: date,
+    until: date | None = None,
+    only_skip: tuple = ("frequency_hz",),
+    only: tuple | None = None,
 ) -> dict:
     """Backfill settled Fingrid series only. Forecast datasets are NOT backfilled: the API returns the latest
     revision per target, which would leak information into backtests. Their vintages are collected live."""
@@ -197,6 +223,8 @@ def backfill_fingrid(
     http = src._Http(min_interval_s=2.5)
     out: dict = {}
     for metric, (_, _, kind) in src.FINGRID_DATASETS.items():
+        if only and metric not in only:
+            continue
         if (
             kind == "forecast" or metric in only_skip
         ):  # 'dayahead' forecasts are single daily vintages: safe to backfill
@@ -308,6 +336,7 @@ def main(argv: list[str] | None = None) -> None:
     bf.add_argument("--since", type=date.fromisoformat, default=date(2023, 1, 1))
     bfg = sub.add_parser("backfill-fingrid")
     bfg.add_argument("--since", type=date.fromisoformat, default=date(2025, 1, 1))
+    bfg.add_argument("--only", nargs="*", default=None, help="limit to these metrics")
     bnp = sub.add_parser("backfill-neighbours")
     bnp.add_argument("--since", type=date.fromisoformat, default=date(2025, 1, 1))
     bd = sub.add_parser("backtest-demand")
@@ -334,7 +363,7 @@ def main(argv: list[str] | None = None) -> None:
     elif a.cmd == "backfill":
         print(backfill(store, a.since))
     elif a.cmd == "backfill-fingrid":
-        print(backfill_fingrid(store, a.since))
+        print(backfill_fingrid(store, a.since, only=tuple(a.only) if a.only else None))
     elif a.cmd == "backfill-neighbours":
         print(backfill_neighbour_prices(store, a.since))
     elif a.cmd == "backtest-demand":

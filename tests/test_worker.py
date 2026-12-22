@@ -49,3 +49,21 @@ def test_forecast_datasets_are_never_fetched_into_the_past(monkeypatch):
     for m, (_, _, kind) in src.FINGRID_DATASETS.items():
         age = utcnow() - seen[m]
         assert (age < timedelta(hours=7)) == (kind == "forecast"), m
+
+
+@pytest.mark.parametrize(
+    ("covered_to", "now", "last_ok_h", "due"),
+    [
+        ("2026-12-22T23:00:00Z", "2026-12-22T08:00:00Z", 1, False),  # today complete, tomorrow not out yet
+        ("2026-12-22T23:00:00Z", "2026-12-22T12:00:00Z", 1, True),  # 13:00 CET: tomorrow can be out
+        ("2026-12-23T23:00:00Z", "2026-12-22T12:00:00Z", 1, False),
+        ("2026-12-23T23:00:00Z", "2026-12-22T20:00:00Z", 7, True),  # look for corrections
+        (None, "2026-12-22T08:00:00Z", 1, True),
+    ],
+)
+def test_prices_are_requested_only_when_something_can_be_new(monkeypatch, covered_to, now, last_ok_h, due):
+    from nordgrid.data.store import parse_iso
+
+    n = parse_iso(now)
+    monkeypatch.setattr(worker, "_last_ok", lambda st, j: n - timedelta(hours=last_ok_h))
+    assert worker._prices_due(_Store(covered_to and parse_iso(covered_to)), "FI", n) is due

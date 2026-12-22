@@ -61,6 +61,9 @@ class Consumption(BaseModel):
 
     annual_kwh: float = Field(6000.0, gt=0, le=200000)
     heating: Literal["none", "electric", "heat_pump"] = "none"
+    routine_shift_h: float = Field(
+        0.0, ge=-4, le=4, description="Synthetic load only: this home lives this many hours later (+) or earlier"
+    )
     source: Literal["synthetic", "csv"] = "synthetic"
     csv_series_id: str | None = None
 
@@ -104,6 +107,20 @@ class Location(BaseModel):
     timezone: Literal["Europe/Helsinki"] = "Europe/Helsinki"
 
 
+class FlexLoad(BaseModel):
+    """Something the household can move in time: an appliance run or a daily car charge."""
+
+    id: str = Field(pattern=r"^[a-z0-9_-]{1,40}$")
+    label: str = Field(max_length=60)
+    kind: Literal["appliance", "ev"] = "appliance"
+    energy_kwh: float = Field(gt=0, le=100, description="Energy per day this runs, kWh")
+    power_kw: float = Field(3.7, gt=0, le=22, description="EV only: maximum charging power, kW")
+    duration_h: float = Field(2.0, gt=0, le=12, description="Appliance only: length of one unbroken run, hours")
+    earliest_hour: float = Field(0, ge=0, lt=24, description="Local hour the window opens (car: arrival)")
+    latest_hour: float = Field(0, ge=0, lt=24, description="Local hour it must be done by; equal = any time")
+    usual_hour: float | None = Field(None, ge=0, lt=24, description="When it runs without planning")
+
+
 class HouseholdProfile(BaseModel):
     """A validated household configuration (PR-01)."""
 
@@ -116,3 +133,4 @@ class HouseholdProfile(BaseModel):
     battery: Battery | None = Battery()
     grid: GridConnection = GridConnection()
     tariff: Tariff = Tariff()
+    flexible_loads: list[FlexLoad] = Field(default_factory=list, max_length=6)

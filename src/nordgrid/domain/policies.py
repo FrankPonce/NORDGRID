@@ -16,6 +16,7 @@ optimised         deterministic MILP on published prices (see optimiser.py)
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -25,12 +26,15 @@ from .problem import Problem, Schedule
 
 HEL = ZoneInfo("Europe/Helsinki")
 POLICIES = ("no_battery", "self_consumption", "fixed_window", "cheapest_period", "optimised")
+# only when the household has movable loads: how much of the saving needs no battery at all
+SHIFT_ONLY = "shift_only"
 POLICY_LABELS = {
     "no_battery": "No battery",
     "self_consumption": "Solar self-consumption (rule)",
     "fixed_window": "Fixed night-charge schedule",
     "cheapest_period": "Cheapest-period heuristic",
     "optimised": "NORDGRID optimiser (MILP)",
+    "shift_only": "Moving loads only, no battery",
 }
 
 
@@ -117,17 +121,23 @@ def policy_setpoints(p: Problem, policy: str) -> np.ndarray:
 
 def problem_for(p: Problem, policy: str) -> Problem:
     """The no-battery reference is the same house with the battery removed."""
+    if policy == "optimised":
+        return p
+    if policy == SHIFT_ONLY:
+        return replace(p, battery=None, e0_kwh=None)
     if policy == "no_battery":
-        return Problem(p.starts_utc, p.dt_h, p.load_kw, p.pv_kw, p.spot_eur_mwh, None, p.grid, p.tariff)
-    return p
+        return replace(p, battery=None, e0_kwh=None).without_planning()
+    return p.without_planning()  # rule-based policies do not plan movable loads
 
 
 def run_policy(p: Problem, policy: str) -> Schedule:
-    if policy not in POLICIES:
+    if policy not in POLICIES and policy != SHIFT_ONLY:
         raise ValueError(f"unknown policy {policy!r}; expected one of {POLICIES}")
     q = problem_for(p, policy)
-    if policy == "optimised":
-        return optimise(q)
+    if policy in ("optimised", SHIFT_ONLY):
+        s = optimise(q)
+        s.policy = policy
+        return s
     if policy == "no_battery":
         return simulate(q, np.zeros(p.n), "no_battery")
     return simulate(q, policy_setpoints(q, policy), policy)

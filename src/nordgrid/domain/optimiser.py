@@ -67,7 +67,13 @@ def optimise(problem: Problem, time_limit_s: float = 20.0, mip_rel_gap: float = 
     I_IMP, I_EXP, I_CH, I_DIS, I_PV, I_U, I_V, I_E = (k * n for k in range(8))
     I_S = I_E + n + 1
     I_P = I_S + 1
+    # movable loads: power per interval (car) or a start switch per feasible start (appliance)
+    flex_cols = []
     nv = I_P + 1
+    for j in problem.flex:
+        width = len(j.starts) if j.run_steps else n
+        flex_cols.append((nv, width))
+        nv += width
     idx = np.arange(n)
 
     c = np.zeros(nv)
@@ -77,6 +83,18 @@ def optimise(problem: Problem, time_limit_s: float = 20.0, mip_rel_gap: float = 
     c[I_CH : I_CH + n] = dt * CYCLE_TIE_BREAK_EUR_PER_KWH
     c[I_S] = problem.terminal_value_eur_per_kwh
     c[I_P] = problem.tariff.demand_charge_eur_per_kw
+    if problem.objective != "min_cost":
+        if problem.co2_g_per_kwh is None:
+            raise ValueError("carbon objectives need co2_g_per_kwh")
+        kg = problem.co2_g_per_kwh / 1000.0
+        # exports earn no emission credit: average intensity says nothing about what they displace
+        if problem.objective == "min_carbon":
+            c *= 1e-4  # cost only breaks ties
+            c[I_IMP : I_IMP + n] += dt * kg
+            c[I_S] += float(np.mean(kg))
+        else:
+            c[I_IMP : I_IMP + n] += dt * kg * problem.carbon_eur_per_kg
+            c[I_S] += float(np.mean(kg)) * problem.carbon_eur_per_kg
 
     lb = np.zeros(nv)
     ub = np.full(nv, np.inf)
@@ -92,6 +110,12 @@ def optimise(problem: Problem, time_limit_s: float = 20.0, mip_rel_gap: float = 
     lb[I_E] = ub[I_E] = e0
     integrality = np.zeros(nv)
     integrality[I_U : I_U + 2 * n] = 1
+    for j, (col, width) in zip(problem.flex, flex_cols, strict=True):
+        if j.run_steps:
+            ub[col : col + width] = 1
+            integrality[col : col + width] = 1
+        else:
+            ub[col : col + width] = np.where(j.allowed, j.power_kw, 0.0)
 
     rows, cols, vals, rlo, rhi = [], [], [], [], []
     r = 0
@@ -110,6 +134,16 @@ def optimise(problem: Problem, time_limit_s: float = 20.0, mip_rel_gap: float = 
 
     # energy balance
     add([(I_IMP, 1), (I_PV, 1), (I_DIS, 1), (I_CH, -1), (I_EXP, -1)], problem.load_kw, problem.load_kw)
+    for j, (col, width) in zip(problem.flex, flex_cols, strict=True):  # movable loads join the balance (rows 0..n-1)
+        if j.run_steps:
+            for k in range(j.run_steps):
+                rows.append(j.starts + k)
+                cols.append(col + np.arange(width))
+                vals.append(np.full(width, -j.power_kw))
+        else:
+            rows.append(idx)
+            cols.append(col + idx)
+            vals.append(np.full(n, -1.0))
     # SOC dynamics: E[t+1] - E[t] - eta_c*dt*ch + dt/eta_d*dis = 0
     add([(I_E + 1, 1), (I_E, -1), (I_CH, -eta_c * dt), (I_DIS, dt / eta_d)], 0.0, 0.0)
     # mutual exclusion
@@ -125,13 +159,18 @@ def optimise(problem: Problem, time_limit_s: float = 20.0, mip_rel_gap: float = 
     add([(I_P, 1, True), (I_IMP, -1)], 0.0, np.inf)
 
     A = sparse.coo_matrix(
-        (np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(r + 1, nv)
+        (np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
+        shape=(r + 1 + len(problem.flex), nv),
     ).tolil()
     # terminal shortfall: s + E[n] >= e0
     A[r, I_S] = 1.0
     A[r, I_E + n] = 1.0
-    lo = np.concatenate(rlo + [np.array([e0])])
-    hi = np.concatenate(rhi + [np.array([np.inf])])
+    need = []  # each movable load is done exactly once a day
+    for k, (j, (col, width)) in enumerate(zip(problem.flex, flex_cols, strict=True)):
+        A[r + 1 + k, col : col + width] = 1.0 if j.run_steps else dt
+        need.append(1.0 if j.run_steps else j.energy_kwh)
+    lo = np.concatenate(rlo + [np.array([e0]), np.array(need)])
+    hi = np.concatenate(rhi + [np.array([np.inf]), np.array(need)])
 
     t0 = time.perf_counter()
     x, status, gap = _solve_highs(c, A.tocsc(), lo, hi, lb, ub, integrality, time_limit_s, mip_rel_gap)
@@ -148,6 +187,13 @@ def optimise(problem: Problem, time_limit_s: float = 20.0, mip_rel_gap: float = 
         mip_gap=gap,
         solve_seconds=elapsed,
     )
+    for j, (col, width) in zip(problem.flex, flex_cols, strict=True):
+        kw = _clean(x[col : col + width])
+        if j.run_steps:
+            s0 = int(j.starts[int(np.argmax(kw))])
+            kw = np.zeros(n)
+            kw[s0 : s0 + j.run_steps] = j.power_kw
+        sched.flex_kw.append(kw)
     sched.binding = binding_constraints(problem, sched)
     return sched
 

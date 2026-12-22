@@ -139,6 +139,8 @@ def _load_profile_kw(starts_utc: list[datetime], dt_h: float, c: Consumption) ->
     for i, s in enumerate(starts_utc):
         mid = (s + timedelta(hours=dt_h / 2)).astimezone(HEL)
         a, h = _raw_load_kw(mid, c.heating)
+        if c.routine_shift_h:  # only habits move; heating follows the weather
+            a, _ = _raw_load_kw(mid - timedelta(hours=c.routine_shift_h), "none")
         out[i] = a * a_scale + h * h_scale
     return out
 

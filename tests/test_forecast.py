@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import math
+import shutil
 from datetime import UTC, date, datetime, timedelta
 
 import numpy as np
 import pytest
 
-from nordgrid.devtools.fixtures import seed_forecast_inputs
+from nordgrid.data.store import Store
+from nordgrid.devtools.fixtures import seed_forecast_inputs, seed_prices
 from nordgrid.forecast import features as F
 from nordgrid.forecast import models as M
 
@@ -21,9 +23,19 @@ DAYS = [
 NOT_FEATURES = {"y", "sites", "day", "t_utc"}  # target and metadata, never model inputs
 
 
+@pytest.fixture(scope="module")
+def seeded_archive(tmp_path_factory):
+    """Seeding takes seconds; build the archive once and give every test its own copy."""
+    root = tmp_path_factory.mktemp("seed") / "data"
+    s = Store(root)
+    seed_prices(s, date(2026, 3, 1), date(2026, 4, 3))
+    seed_forecast_inputs(s, date(2026, 2, 1), date(2026, 4, 6))
+    return root
+
+
 @pytest.fixture()
-def fc_store(store):
-    seed_forecast_inputs(store, date(2026, 2, 1), date(2026, 4, 6))
+def fc_store(store, seeded_archive):
+    shutil.copytree(seeded_archive, store.data_dir, dirs_exist_ok=True)
     return store
 
 

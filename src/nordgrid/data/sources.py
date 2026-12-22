@@ -105,6 +105,9 @@ FINGRID_DATASETS = {
     "chp_district_heat_mw": (201, "MW", "realtime"),
     "chp_industry_mw": (202, "MW", "realtime"),
     "reserve_small_mw": (205, "MW", "realtime"),
+    # gCO2/kWh, Fingrid's own real-time estimates (descriptions and unit read from the API on 2026-12-22)
+    "co2_consumed_g_per_kwh": (265, "gCO2/kWh", "realtime"),
+    "co2_produced_g_per_kwh": (266, "gCO2/kWh", "realtime"),
     "frequency_hz": (177, "Hz", "realtime"),
 }
 # Conservative availability rules (TaseHinta conventions): 3-minute real-time series are usable 30 min after the
