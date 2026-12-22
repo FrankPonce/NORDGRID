@@ -4,7 +4,7 @@
 //   panel glow ∝ solar used, rim bar height ∝ all-in buy price, rim colour = battery action.
 // The sun marker on the rim is the light source; dragging it scrubs time without re-solving.
 import { Grid, Line, OrbitControls, useGLTF } from '@react-three/drei'
-import { Handover, type Shared } from './handover'
+import { drawnInSoftware, Handover, type Shared } from './handover'
 import { Html } from './Html'
 import { Warm } from './Warm'
 import { Alone } from './alone'
@@ -298,7 +298,9 @@ function PriceRim({ intervals, index, onIndex, setDragging }: { intervals: Inter
   )
 }
 
-function World(props: Props & { setDragging: (d: boolean) => void }) {
+function World(props: Props & { setDragging: (d: boolean) => void; plain: boolean }) {
+  const invalidate = useThree((st) => st.invalidate)
+  useEffect(() => invalidate()) // a canvas drawing on demand does not notice what effects change
   const { intervals, index, profile, selected, onSelect, reducedMotion } = props
   const iv = intervals[index]
   const n = intervals.length
@@ -359,7 +361,7 @@ function World(props: Props & { setDragging: (d: boolean) => void }) {
         <Suspense fallback={null}>
           <TwinHouse load={iv.load_kw} lit={lit} pvFrac={kwp > 0 ? pvFrac : 0}
             batteryState={iv.charge_kw > 0.005 ? 'charge' : iv.discharge_kw > 0.005 ? 'discharge' : 'idle'} />
-          <Plot day={day} /><Forest />
+          <Plot day={day} />{!props.plain && <Forest />}
           <Handover id="household" shared={SHARED} />
         </Suspense>
       </Selectable>
@@ -449,6 +451,7 @@ function FitToAspect() {
 
 export default function HouseScene(props: Props) {
   const alone = useContext(Alone)
+  const [software] = useState(drawnInSoftware) // then draw only when something changes, without shadows or forest: beads stand still, the page answers
   const [dragging, setDragging] = useState(false)
   const [ready, setReady] = useState(false)
   // on wide screens the model sits left of the receipt; on narrow screens it is centred
@@ -456,14 +459,14 @@ export default function HouseScene(props: Props) {
   const target: [number, number, number] = w < 961 ? [0, 0.8, 0.6] : alone ? [0.5, 0.6, 2.1] : w < 1180 ? [3.2, 0.6, 2.0] : [2.2, 0.6, 1.2]
   return (<>
     {!ready && <div className="stage-loading">Setting up the model…</div>}
-    <Canvas frameloop={props.paused || !ready ? 'never' : 'always'} shadows resize={{ offsetSize: true }} dpr={[1, 1.75]} gl={{ antialias: true }}
+    <Canvas frameloop={props.paused || !ready ? 'never' : software ? 'demand' : 'always'} shadows={!software} resize={{ offsetSize: true }} dpr={software ? 1 : [1, 1.75]} gl={{ antialias: true }}
       camera={{ position: [17, 34, 30], fov: 23, near: 1, far: 160 }}
       onPointerMissed={() => props.onSelect(null)}
       role="group" aria-label="3D digital twin of the house. Drag around the rim to move through the day; the 2D view offers the same data as a table.">
       <color attach="background" args={['#070B10']} />
       <fog attach="fog" args={['#070B10', 52, 95]} />
       <FitToAspect />
-      <World {...props} setDragging={setDragging} />
+      <World {...props} setDragging={setDragging} plain={software} />
       <Suspense fallback={null}><Warm files={[HOUSE_GLB, GARDEN_GLB, PINE_GLB]} inEffects={false} onReady={() => setReady(true)} /></Suspense>
       <OrbitControls key={props.resetKey} enabled={!dragging} target={target} enablePan={false} minDistance={26} maxDistance={64}
         maxPolarAngle={1.1} minPolarAngle={0.35} />
