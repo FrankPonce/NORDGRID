@@ -1,6 +1,7 @@
 # Consolidation plan: one energy system, three scales
 
-Status: proposed, 2026-12-22. Nothing in the app has changed yet.
+Status: built and merged, 2026-12-22, with the changes in section 9. Sections 1 to 8 are the plan as it was approved; "today" there means
+before the change. How it works now: ADR-0011.
 
 ## 1. What is wrong today
 

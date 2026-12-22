@@ -6,7 +6,7 @@
 
 [![Live demo](https://img.shields.io/badge/live%20demo-nord--grid.vercel.app-22e1cf?style=for-the-badge&labelColor=070b10)](https://nord-grid.vercel.app)
 [![CI](https://img.shields.io/github/actions/workflow/status/FrankPonce/NORDGRID/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=070b10&color=22e1cf)](https://github.com/FrankPonce/NORDGRID/actions/workflows/ci.yml)
-![Status](https://img.shields.io/badge/status-research%20prototype-f5a83b?style=for-the-badge&labelColor=070b10)
+![Status](https://img.shields.io/badge/status-live%20research%20project-f5a83b?style=for-the-badge&labelColor=070b10)
 <br>
 ![Python](https://img.shields.io/badge/python-3.12%20·%20FastAPI%20·%20HiGHS-e8eef3?style=for-the-badge&logo=python&logoColor=22e1cf&labelColor=070b10)
 ![React](https://img.shields.io/badge/react%2019-three.js-e8eef3?style=for-the-badge&logo=react&logoColor=22e1cf&labelColor=070b10)
@@ -14,7 +14,7 @@
 [![Licence](https://img.shields.io/badge/licence-MIT-e8eef3?style=for-the-badge&labelColor=070b10)](LICENSE)
 ![Languages](https://img.shields.io/badge/english-suomi-e8eef3?style=for-the-badge&labelColor=070b10)
 
-[**▶ Live demo**](https://nord-grid.vercel.app) · [**Overview**](#-overview) · [**What you can ask**](#-what-you-can-ask) · [**Results**](#-results) · [**How it works**](#%EF%B8%8F-how-it-works) · [**Quickstart**](#-quickstart) · [**For agents**](#-for-agents-and-scripts) · [**Repo map**](#%EF%B8%8F-repository-map) · [**Data**](#-data-and-credits)
+[**▶ Live demo**](https://nord-grid.vercel.app) · [**Overview**](#-overview) · [**In numbers**](#-in-numbers) · [**What you can ask**](#-what-you-can-ask) · [**Results**](#-results) · [**How it works**](#%EF%B8%8F-how-it-works) · [**Quickstart**](#-quickstart) · [**For agents**](#-for-agents-and-scripts) · [**Repo map**](#%EF%B8%8F-repository-map) · [**Data**](#-data-and-credits)
 
 </div>
 
@@ -22,12 +22,12 @@
 
 ## 🎯 Overview
 
-NORDGRID is an interactive laboratory for the Nordic power system. Take a day on the Finnish market, double the wind or
-switch off a reactor, and follow the effect down to one house's electricity bill. Then try the decisions a home can make:
-when to charge a battery, whether it ever pays back, and what neighbours gain by sharing.
+NORDGRID is an interactive laboratory for the Nordic power system. Switch off a nuclear reactor, and it models the new
+electricity price in Finland, what that does to a village sharing solar and batteries, and what it adds to one house's bill.
 
-It is one experiment seen at three scales. Change the market, zoom into a village to see how the neighbours respond, then into
-your own house to see what it costs you. The day, the time and the change come along.
+You see it as one continuous zoom: from a 3D map of the Nordics lit by its prices, into a village at night, into your own
+house. Behind the picture are a market model, a battery optimiser, forecasts tested against Finland's grid operator, and an
+API that gives people, programs and AI agents the same numbers.
 
 > *Understand energy. Simulate decisions.*
 
@@ -37,7 +37,7 @@ your own house to see what it costs you. The day, the time and the change come a
 | **Approach** | Model the market, the forecasts and the home in one place. Solve each decision exactly, check the plan with separate code, and show the assumptions beside the result. |
 | **The twist** | People, the REST API and AI agents call the same services, so all three get the same numbers. |
 | **Live** | [nord-grid.vercel.app](https://nord-grid.vercel.app), on made-up prices because the real ones may not be republished. Its Research page shows real results. |
-| **Status** | Working research prototype. Advisory only: it controls no devices, and the savings it shows are simulations. |
+| **Status** | Deployed and tested on every push. A research project, advisory only: it controls no devices, and the savings it shows are simulations. |
 | **Built by** | [Frank Ponce](https://github.com/FrankPonce) · [frankponce.dev](https://frankponce.dev) |
 | **Stack** | Python 3.12 · FastAPI · HiGHS (LP and MILP) · LightGBM · SQLite · MCP · React 19 · TypeScript · React Three Fiber · Blender · Playwright · uv · Vercel |
 
@@ -50,6 +50,21 @@ your own house to see what it costs you. The day, the time and the change come a
 | [![Investment page: three battery sizes compared, with none of them paying back](docs/images/showroom.jpg)](https://nord-grid.vercel.app/#simulate/household/investment) | [![Research page: experiments with their answers](docs/images/lab.jpg)](https://nord-grid.vercel.app/#research) |
 
 <sub>Screenshots use synthetic demo data, except Research, whose results are real. Terrain: NOAA ETOPO 2022.</sub>
+
+---
+
+## 🔢 In numbers
+
+| | |
+|---:|---|
+| **1.4 million** | measurements in the archive, each stamped with the time it became public: prices since 2023, the Finnish grid since 2024 |
+| **277,000** | forecast values scored against what really happened, over up to three years |
+| **5** | price areas on the map: Finland, northern and central Sweden, northern Norway and Estonia |
+| **8** | battery strategies replayed for two synthetic homes over 350 days of real prices, without one broken constraint |
+| **Under 50 ms** | to find the best battery plan for a day, at quarter-hour steps |
+| **47 and 39** | REST endpoints and MCP tools, on the same services as the web app |
+| **206** | automated tests: 146 in Python and 60 in a real browser, with accessibility scans |
+| **18** | 3D models, all generated by code in Blender, on measured terrain |
 
 ---
 
@@ -99,11 +114,20 @@ flowchart LR
   V --> A["MCP server"]
 ```
 
-- **Exact plans, checked twice.** Schedules come from a mathematical solver. Separate code then checks every constraint.
-- **No peeking.** The archive records when each value became public, so a forecast is tested only on what was known then.
-- **Forecasts that cannot be edited.** Predictions are stored before the market closes, chained by hash, and scored later.
-- **Labels on every number.** The interface always says whether you see measured data, a simulation or a forecast.
-- **Usable without 3D.** The 3D views have a table or flat view, and pages are scanned for WCAG 2.1 AA in CI.
+- **A market you can change.** A linear program meets Finland's demand from its power plants and the cables to four neighbouring
+  areas. The price comes out of the solution, so removing a reactor or doubling the wind changes it for a reason you can trace.
+  Neighbours' prices are inputs and stay as they were.
+- **The best plan, proven.** Batteries, cars, appliances and whole villages are scheduled by a mathematical solver, which finds
+  the optimum and not just a good guess. Separate code then checks every physical limit.
+- **One experiment, three scales.** A market scenario carries into the village and the house with the same day and settings, and
+  an id that reproduces it. The link runs one way, and a sensitivity test shows how much its approximation matters.
+- **Forecasts tested without peeking.** A model sees only what was public at the time. Live predictions are stored before the
+  market closes, chained by hash so they cannot be edited, and scored later.
+- **Built for agents too.** An AI agent can run the same scenarios through MCP, and each answer carries its sources, units,
+  assumptions and warnings.
+- **Fair sharing.** The gain from a shared battery can be split four ways, and every split adds up to the same total.
+- **For everyone.** English and Finnish, phone to desktop. The 3D views have a table or flat view, and pages are scanned for
+  WCAG 2.1 AA in CI.
 
 The reasoning behind the design is in the [decision records](docs/decisions), the equations in the [methodology](docs/methodology.md).
 

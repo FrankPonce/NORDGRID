@@ -26,8 +26,8 @@ screen is a projection of a service result, with negative and uncertain results 
 People and agents get identical numbers.
 
 ## Operating Context
-Finland first (Europe/Helsinki time, 15-minute day-ahead market, Finnish tariff structure). Used in a sales
-meeting, at home, or by an agent. Prices are published day-ahead auction results; household load is synthetic
+Finland first (Europe/Helsinki time, 15-minute day-ahead market, Finnish tariff structure). Used at a
+desk, on a phone, or by an agent. Prices are published day-ahead auction results; household load is synthetic
 unless the user uploads a CSV.
 
 ## Capabilities and Constraints

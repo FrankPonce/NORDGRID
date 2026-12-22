@@ -1,4 +1,4 @@
-# NORDGRID methodology (R1)
+# NORDGRID methodology
 
 ## What a result means
 Every household result is a **simulation**: real published Finnish day-ahead prices applied to a synthetic (or
