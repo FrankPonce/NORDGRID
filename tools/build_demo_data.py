@@ -14,7 +14,9 @@ OUT = Path(__file__).resolve().parents[1] / "deploy" / "demo_data.zip"
 
 def main() -> None:
     os.environ["NORDGRID_SYNTHETIC_DATA"] = "1"
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+    scratch = OUT.parents[1] / "data" / "tmp"
+    scratch.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=scratch, ignore_cleanup_errors=True) as d:
         tmp = Path(d)
         os.environ["NORDGRID_DATA_DIR"] = d
         from nordgrid.devtools.e2e_server import seed_demo

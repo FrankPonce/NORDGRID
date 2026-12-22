@@ -1,4 +1,13 @@
+import { mkdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from '@playwright/test'
+
+// Browser profiles go to the repo's drive: the Windows system drive may be full.
+if (process.platform === 'win32') {
+  const scratch = fileURLToPath(new URL('../../data/tmp', import.meta.url))
+  mkdirSync(scratch, { recursive: true })
+  process.env.TEMP = process.env.TMP = scratch
+}
 
 // Browser tests run against the production build served by a throwaway API with SYNTHETIC fixture prices.
 // PW_BASE_URL=https://... runs them against a deployed demo instead (its compute limit applies: use --workers=1).

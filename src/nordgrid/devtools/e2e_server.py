@@ -16,7 +16,9 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8020)
     a = ap.parse_args()
-    tmp = Path(tempfile.mkdtemp(prefix="nordgrid-e2e-"))
+    scratch = Path(__file__).resolve().parents[3] / "data" / "tmp"  # beside the repo, not on the system drive
+    scratch.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix="nordgrid-e2e-", dir=scratch))
     os.environ["NORDGRID_DATA_DIR"] = str(tmp)
     os.environ["NORDGRID_LOG_DIR"] = str(tmp / "logs")
     os.environ["NORDGRID_SYNTHETIC_DATA"] = "1"
