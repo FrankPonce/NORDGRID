@@ -7,7 +7,7 @@ import { api, type InvestResult, type Profile } from '../api'
 import { eur, fmtDate, num } from '../format'
 import { useDialog } from '../components/useDialog'
 import { DemoData } from '../demo'
-import { DEFAULT_OPTS, payloadOf, SOLAR_OPTS, TERMS, towerOf, verdictOf, type Kind, type Opt } from './options'
+import { bestOf, DEFAULT_OPTS, payloadOf, SOLAR_OPTS, TERMS, towerOf, verdictOf, type Kind, type Opt } from './options'
 import { Insight, investInsight } from '../insight'
 
 const Invest3D = lazy(() => import('./Invest3D'))
@@ -65,7 +65,7 @@ export default function InvestSheet({ profile, scenario, onClose, reducedMotion 
     const r = live?.options[i]
     return r ? towerOf(verdictOf(r), r.capex_eur, live!.finance) : null
   })
-  const best = live ? live.options.reduce((b, o, i) => (verdictOf(o).npv_eur > verdictOf(live.options[b]).npv_eur ? i : b), 0) : -1
+  const best = live ? bestOf(live.options) : -1
   const sel = focus >= 0 ? focus : best
   const selRow = live && sel >= 0 ? live.options[sel] : null
 

@@ -1,7 +1,7 @@
 // Insight strips: every surface opens with the decision it supports (plain language), the analyst detail beneath.
 // Each line is derived from data already on screen — the solver run, the market scene, the forecast, the
 // investment comparison — never invented. Pure functions so tests can check the wording against the numbers.
-import { verdictOf, type Kind } from './invest/options'
+import { bestOf, verdictOf, type Kind } from './invest/options'
 import { eur, fmtDate, num as n0 } from './format'
 import type { GridForecast, InvestResult, MarketScene, OptimiseResult } from './api'
 
@@ -191,11 +191,11 @@ export function investInsight(res: InvestResult | null, stale: boolean, kind: Ki
   }
   const rows = res.options.map((o) => ({ o, f: verdictOf(o) }))
   const payers = rows.filter((r) => r.f.simple_payback_years != null).sort((a, b) => (a.f.simple_payback_years ?? 99) - (b.f.simple_payback_years ?? 99))
-  const best = rows.reduce((b, r) => (r.f.npv_eur > b.f.npv_eur ? r : b), rows[0])
+  const best = rows[bestOf(res.options)]
   const detail = [
     `${(res.finance.discount_rate * 100).toFixed(0)}% discount, ${((res.finance.annual_savings_degradation ?? 0) * 100).toLocaleString('en-GB')}%/yr fade, ${res.finance.lifetime_years} years`,
     `${res.method.days} days replayed${solar ? '' : ' without hindsight'}`,
-    `best value ${best.o.label}: ${best.f.npv_eur >= 0 ? '+' : ''}${eur(best.f.npv_eur, 0)}`,
+    `value of ${best.o.label}: ${best.f.npv_eur >= 0 ? '+' : ''}${eur(best.f.npv_eur, 0)}`,
   ]
   if (payers.length) {
     const p = payers[0]

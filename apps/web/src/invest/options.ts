@@ -24,6 +24,15 @@ export const payloadOf = (opts: Opt[]) => opts.map((o) => o.solar
 /** The result to judge an option by: a real battery without hindsight, or simply the panels. */
 export const verdictOf = (o: InvestResult['options'][number]): FinanceRow => o.by_policy.optimised ?? o.by_policy.no_battery
 
+/** Which option to show first: the one that pays back soonest, or the smallest loss when none does. */
+export function bestOf(options: InvestResult['options']): number {
+  const years = (o: InvestResult['options'][number]) => verdictOf(o).simple_payback_years ?? Infinity
+  return options.reduce((b, o, i) => {
+    const c = options[b]
+    return years(o) < years(c) || (years(o) === years(c) && verdictOf(o).npv_eur > verdictOf(c).npv_eur) ? i : b
+  }, 0)
+}
+
 /** Yearly cash flows exactly as services/home.py::_finance builds them (fade and escalation, undiscounted). */
 export function towerOf(row: FinanceRow, capex: number, fin: InvestResult['finance']): Tower {
   const deg = fin.annual_savings_degradation ?? 0
