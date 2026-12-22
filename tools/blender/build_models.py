@@ -278,9 +278,9 @@ def nuclear():
     reset()
     P = palette()
     root = empty("nuclear")
-    box("pad", (6.4, 4.2, 0.12), (0, 0, 0.06), P["concrete"], root, bevel=0.03)
+    # no base plate: the walls run 0.6 into the ground, so the plant stands on sloping terrain
     # containment: cylinder with stiffening rings and a bevelled dome collar
-    cylinder("containment", 0.95, 0.95, 1.6, (-1.6, 0.2, 0.12), P["concrete"], root, segs=64)
+    cylinder("containment", 0.95, 0.95, 2.32, (-1.6, 0.2, -0.6), P["concrete"], root, segs=64)
     for k, z in enumerate((0.55, 1.0, 1.45)):
         cylinder(f"ring_{k}", 0.965, 0.965, 0.04, (-1.6, 0.2, 0.12 + z), P["frame"], root, segs=64)
     cylinder("collar", 0.99, 0.99, 0.1, (-1.6, 0.2, 1.67), P["metal"], root, segs=64)
@@ -292,30 +292,27 @@ def nuclear():
     for v in bm.verts:
         v.co += Vector((-1.6, 0.2, 1.72))
     obj_from_bm("dome", bm, P["concrete"], root, smooth=True)
-    box("airlock", (0.5, 0.4, 0.55), (-1.6, -0.85, 0.4), P["graphite"], root, bevel=0.03)
+    box("airlock", (0.5, 0.4, 1.2), (-1.6, -0.85, 0.075), P["graphite"], root, bevel=0.03)
     # turbine hall: ribbed cladding, lit window band on the south (-y) face, roof plant
-    box("turbine_hall", (2.6, 1.3, 1.1), (0.5, 0.6, 0.67), P["graphite"], root, bevel=0.04)
+    box("turbine_hall", (2.6, 1.3, 1.82), (0.5, 0.6, 0.31), P["graphite"], root, bevel=0.04)
     for i in range(14):
         box(f"hall_rib_{i}", (0.03, 0.03, 1.0), (-0.72 + i * 0.188, -0.06, 0.67), P["graphite_dark"], root)
     box("hall_band", (2.4, 0.02, 0.16), (0.5, -0.055, 0.95), P["emit_data"], root)
     box("hall_roof", (2.64, 1.34, 0.08), (0.5, 0.6, 1.26), P["graphite_dark"], root, bevel=0.02)
     for k in range(3):
         box(f"roof_unit_{k}", (0.32, 0.28, 0.16), (-0.3 + k * 0.6, 0.7, 1.38), P["metal"], root, bevel=0.02)
-    box("switchyard", (1.2, 0.8, 0.04), (0.6, -1.4, 0.14), P["graphite_dark"], root)
-    for k in range(4):
-        cylinder(f"insulator_{k}", 0.03, 0.03, 0.4, (0.2 + k * 0.26, -1.4, 0.16), P["metal"], root, segs=10)
     # stack with aviation bands
-    cylinder("stack", 0.11, 0.08, 2.9, (1.9, -1.1, 0.12), P["concrete"], root, segs=28)
+    cylinder("stack", 0.11, 0.08, 3.62, (1.35, -0.75, -0.6), P["concrete"], root, segs=28)
     for k, z in enumerate((2.3, 2.7)):
-        cylinder(f"stack_band_{k}", 0.1, 0.095, 0.1, (1.9, -1.1, 0.12 + z), P["frame"], root, segs=28)
+        cylinder(f"stack_band_{k}", 0.1, 0.095, 0.1, (1.35, -0.75, 0.12 + z), P["frame"], root, segs=28)
     # cooling tower: hyperboloid shell, ribs, lip
-    prof = [(0.82, 0), (0.74, 0.35), (0.62, 0.9), (0.54, 1.5), (0.52, 1.8), (0.55, 2.3), (0.6, 2.6)]
+    prof = [(0.9, -0.7), (0.82, 0), (0.74, 0.35), (0.62, 0.9), (0.54, 1.5), (0.52, 1.8), (0.55, 2.3), (0.6, 2.6)]
     lathe("cooling_tower", prof, (2.2, 0.9, 0.12), P["concrete"], root, segs=72)
     for k in range(24):
         a = 2 * math.pi * k / 24
         r = box(f"tower_leg_{k}", (0.04, 0.04, 0.4), (2.2 + 0.8 * math.cos(a), 0.9 + 0.8 * math.sin(a), 0.32), P["frame"], root)
     cylinder("tower_lip", 0.62, 0.62, 0.06, (2.2, 0.9, 2.69), P["frame"], root, segs=72, cap=False)
-    empty("anchor_plume", (2.2, 0.9, 2.8), root)
+    merge(root, lambda n: "body")
     export(os.path.join(OUT, "nuclear.glb"))
 
 
@@ -323,65 +320,85 @@ def chp():
     reset()
     P = palette()
     root = empty("chp")
-    box("pad", (3.6, 2.6, 0.1), (0, 0, 0.05), P["concrete"], root, bevel=0.02)
-    box("boiler_house", (1.4, 1.2, 1.6), (-0.7, 0, 0.9), P["graphite"], root, bevel=0.04)
-    box("plant_hall", (1.6, 1.4, 0.9), (0.7, 0.2, 0.55), P["graphite"], root, bevel=0.04)
+    box("boiler_house", (1.4, 1.2, 2.3), (-0.7, 0, 0.55), P["graphite"], root, bevel=0.04)
+    box("plant_hall", (1.6, 1.4, 1.6), (0.7, 0.2, 0.2), P["graphite"], root, bevel=0.04)
     for i in range(6):
-        box(f"hall_window_{i}", (0.16, 0.02, 0.32), (0.1 + i * 0.24, 0.91, 0.6), P["emit_warm"], root)
-    cylinder("chimney", 0.16, 0.11, 3.4, (-1.2, -0.7, 0.1), P["concrete"], root, segs=28)
+        box(f"hall_window_{i}", (0.16, 0.02, 0.32), (0.1 + i * 0.24, -0.51, 0.62), P["emit_warm"], root)
+    cylinder("chimney", 0.16, 0.11, 4.1, (-1.2, -0.85, -0.6), P["concrete"], root, segs=28)
     for k, z in enumerate((2.4, 2.9, 3.35)):
-        cylinder(f"band_{k}", 0.135, 0.13, 0.12, (-1.2, -0.7, z), P["emit_data"], root, segs=28)
-    empty("anchor_plume", (-1.2, -0.7, 3.6), root)
+        cylinder(f"band_{k}", 0.135, 0.13, 0.12, (-1.2, -0.85, z), P["emit_data"], root, segs=28)
+    merge(root, lambda n: "body")
     export(os.path.join(OUT, "chp.glb"))
 
 
 def dam():
+    """An arch dam in a valley: hills round a lake, open towards the viewer (-y), where the wall holds the water back."""
     reset()
     P = palette()
+    rng = random.Random(5)
     root = empty("dam")
-    R, r, a0, a1 = 3.0, 2.7, math.radians(55), math.radians(125)
+    ay, r_in, r_out, top = -2.0, 2.35, 2.62, 1.5  # the wall is an arc round (0, ay), convex towards the lake
+    a0, a1, n = math.radians(48), math.radians(132), 36
     bm = bmesh.new()
-    n = 32
-    rings = []
-    for k in range(n + 1):
-        a = a0 + (a1 - a0) * k / n
-        rings.append([bm.verts.new((rad * math.cos(a), rad * math.sin(a) - 2.4, z)) for rad, z in
-                      ((R, 0), (r, 0), (r + 0.05, 1.5), (R - 0.02, 1.5))])
+    rings = [[bm.verts.new((rad * math.cos(a), rad * math.sin(a) + ay, z)) for rad, z in
+              ((r_out + 0.1, -0.6), (r_in - 0.1, -0.6), (r_in, top), (r_out, top))] for a in (a0 + (a1 - a0) * k / n for k in range(n + 1))]
     for k in range(n):
-        a, b = rings[k], rings[k + 1]
         for i in range(4):
-            bm.faces.new((a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]))
-    bm.faces.new(rings[0]); bm.faces.new(list(reversed(rings[-1])))
+            bm.faces.new((rings[k][i], rings[k][(i + 1) % 4], rings[k + 1][(i + 1) % 4], rings[k + 1][i]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    obj_from_bm("arch", bm, P["concrete"], root, smooth=False)
+    obj_from_bm("arch", bm, P["concrete"], root)
     for k in range(5):
         a = math.radians(78 + k * 6)
-        box(f"gate_{k}", (0.22, 0.12, 0.3), (2.86 * math.cos(a), 2.86 * math.sin(a) - 2.4, 1.6), P["metal"], root)
+        box(f"gate_{k}", (0.2, 0.14, 0.26), (2.48 * math.cos(a), 2.48 * math.sin(a) + ay, top + 0.08), P["metal"], root)
+    # hills: a ring-shaped ridge round the lake, cut open in front of the wall
+    lake = Vector((0, 2.05))
+    waves = [(rng.uniform(1.5, 4), rng.uniform(1.5, 4), rng.uniform(0, 6.3)) for _ in range(5)]
+    def ground(x, y):
+        q, a = math.hypot((x - lake.x) / 1.95, (y - lake.y) / 1.85), math.atan2(y - lake.y, x - lake.x)
+        peak = 1.9 + 0.55 * max(0.0, math.sin(2 * a + 0.9)) + 0.45 * max(0.0, math.sin(5 * a + 2.0))  # some shoulders, some low saddles
+        spread = 0.42 + 0.16 * math.sin(3 * a + 1.0)
+        if q > 1.25:
+            ridge = peak * math.exp(-(((q - 1.25) / spread) ** 2))
+            ridge += 0.09 * sum(math.sin(fx * x + fy * y + ph) for fx, fy, ph in waves) * min(1, ridge)
+        else:
+            ridge = 0.7 + (peak - 0.7) * math.exp(-(((q - 1.25) / 0.2) ** 2))
+        gap = max(0.0, 1 - max(0.0, abs(x) - 1.0) / 0.75) * min(1.0, max(0.0, (0.75 - y) / 0.35))  # the valley below the wall
+        return (ridge - 0.45) * (1 - gap) - 0.5 * gap
     bm = bmesh.new()
-    pts = [bm.verts.new((rad * math.cos(a0 + (a1 - a0) * k / n), rad * math.sin(a0 + (a1 - a0) * k / n) - 2.4, 1.3))
-           for k in range(n + 1) for rad in (r,)]
-    far = [bm.verts.new((0.0, -2.4, 1.3))]  # upstream: fan from the arch's centre to its inner face
-    for k in range(n):
-        bm.faces.new((pts[k], pts[k + 1], far[0]))
+    rows, cols = 18, 40
+    grid = []
+    for i in range(rows):
+        q = 0.75 + 1.75 * i / (rows - 1)
+        grid.append([])
+        for k in range(cols):
+            a = 2 * math.pi * k / cols
+            x, y = lake.x + 1.95 * q * math.cos(a), lake.y + 1.85 * q * math.sin(a)
+            grid[-1].append(bm.verts.new((x, y, ground(x, y))))
+    for i in range(rows - 1):
+        for k in range(cols):
+            bm.faces.new((grid[i][k], grid[i + 1][k], grid[i + 1][(k + 1) % cols], grid[i][(k + 1) % cols]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if sum(f.normal.z for f in bm.faces) < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    obj_from_bm("hills", bm, mat("Twin_Hill", (0.05, 0.075, 0.1), 0.95), root)
+    # the lake: out to the hills, and stopped by the wall
     water = mat("Twin_Water", (0.04, 0.12, 0.2), 0.12, 0.1)
-    obj_from_bm("reservoir", bm, water, root)
-    box("reservoir_basin", (3.4, 3.4, 0.02), (0, -1.9, 1.29), water, root)  # the lake behind the arch
-    # valley: a ground pad and two hillside abutments the arch keys into, so the water reads as held back
-    box("valley_floor", (7.5, 6.5, 0.1), (0, -0.6, -0.05), P["graphite_dark"], root)
-    for side in (-1, 1):
-        bm = bmesh.new()
-        x0 = side * 1.55
-        pts = [(x0, -3.6, 0), (x0 + side * 1.3, -3.6, 0), (x0 + side * 1.3, 2.6, 0), (x0, 2.6, 0),
-               (x0 + side * 0.35, -3.2, 1.7), (x0 + side * 1.0, -3.0, 1.85), (x0 + side * 0.95, 1.8, 1.55),
-               (x0 + side * 0.4, 1.4, 1.5)]
-        v = [bm.verts.new(p) for p in pts]
-        for f_ in ((0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)):
-            bm.faces.new([v[i] for i in f_])
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        obj_from_bm(f"hillside_{'e' if side > 0 else 'w'}", bm, P["graphite"], root)
-    box("powerhouse", (1.0, 0.7, 0.6), (0, 1.0, 0.3), P["graphite"], root, bevel=0.03)
-    box("spill_light", (0.6, 0.02, 0.3), (0, 1.36, 0.3), P["emit_data"], root)
+    bm = bmesh.new()
+    mid = bm.verts.new((lake.x, lake.y, 1.28))
+    edge = []
+    for k in range(64):
+        a = 2 * math.pi * k / 64
+        v = Vector((lake.x + 1.95 * 1.12 * math.cos(a), lake.y + 1.85 * 1.12 * math.sin(a)))
+        d = v - Vector((0, ay))
+        if d.length < r_in + 0.12:
+            v = Vector((0, ay)) + d.normalized() * (r_in + 0.12)
+        edge.append(bm.verts.new((v.x, v.y, 1.28)))
+    for k in range(64):
+        bm.faces.new((mid, edge[k], edge[(k + 1) % 64]))
+    obj_from_bm("lake", bm, water, root)
+    box("powerhouse", (1.1, 0.5, 1.0), (0, -0.15, -0.05), P["graphite"], root, bevel=0.03)
+    box("spill_light", (0.8, 0.02, 0.16), (0, -0.41, 0.24), P["emit_data"], root)
+    merge(root, lambda n: "body")
     export(os.path.join(OUT, "dam.glb"))
 
 

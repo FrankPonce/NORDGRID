@@ -10,7 +10,7 @@
   with reproducible ids and an unchanged baseline. A sensitivity test covers the step from hourly model to quarter-hourly prices.
 - Moving between scales is one continuous zoom: into the village on the map, then into your own house in the village.
 - Finland's towns and roads light up on the market map, as seen from space, and floodlights wash every power station. An illustration,
-  labelled as one.
+  labelled as one. The stations stand on the terrain itself, without base plates; the dam is a new model.
 - A neighbourhood round the village: painted houses with gardens, birches, street lamps, a sauna by the water and a town behind it.
   Your house has a fixed place in it and is the model of the household view.
 - MIT licence.
@@ -41,6 +41,7 @@
 - Research lab shows the demand benchmark (B03); the lead over Fingrid is stated as not statistically clear.
 
 ### Fixed
+- Clicking a zone's label on the 3D map selects that zone. The click also reached the ground behind the label and undid it.
 - A forecast hour without inputs is shown as missing. It used to get an invented flat value.
 - 3D scenes prepare their shaders in the background, so the page no longer freezes when the village opens.
 - 3D labels no longer lose their first instance or throw when a 3D view is closed.

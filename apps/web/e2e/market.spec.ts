@@ -161,3 +161,11 @@ test('hours without measured data say so instead of showing zero, and scenarios 
   await expect(page.locator('.insight .detail')).toContainText('generation data incomplete')
   await expect(page.getByRole('button', { name: 'Calm day' })).toBeDisabled()
 })
+
+test('a click on a zone label selects that zone, and not the ground behind the label', async ({ page }) => {
+  await open(page)
+  const note = page.locator('.zone-note', { hasText: 'Estonia' })
+  await expect(note).toBeVisible({ timeout: 15_000 })
+  await note.click()
+  await expect(note).toHaveClass(/is-selected/)
+})
