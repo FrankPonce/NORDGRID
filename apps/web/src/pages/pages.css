@@ -138,10 +138,6 @@
 .alert-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 480px; border-bottom: 1px solid var(--hair); padding: 6px 0; margin: 0; }
 
 /* community */
-.builder ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.builder li { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 4px 8px 4px 14px; background: var(--panel-solid); border: 1px solid var(--hair-2); border-radius: var(--r); }
-.builder .steps { display: flex; flex-wrap: wrap; gap: 8px 32px; }
-.builder .steps .mini-step { grid-template-columns: auto auto 26px 26px; gap: 10px; font-size: 0.92rem; }
 
 /* language */
 .lang { display: inline-flex; gap: 2px; margin-left: 4px; }
@@ -170,4 +166,52 @@
   .meta dd { margin-bottom: 8px; }
   .compare thead th:first-child { width: 130px; }
   .only-en { position: static; transform: none; order: -4; border: 0; padding: 6px 16px 0; background: none; }
+}
+
+/* community: the village fills the first screen, the tables follow */
+.community { padding: 0 0 64px; }
+.community .inner { padding: 0 max(24px, calc((100% - 1120px) / 2)); }
+.village { position: relative; height: calc(100vh - 46px); min-height: 640px; border-bottom: 1px solid var(--hair); }
+.village .insight { top: 22px; max-width: 460px; }
+.village .insight::before { content: ''; position: absolute; inset: -30px -90px -40px -20px; z-index: -1; background: radial-gradient(closest-side at 35% 50%, rgba(7, 11, 16, 0.82) 45%, transparent); pointer-events: none; }
+.village .insight h1 { max-width: none; font-size: clamp(1.35rem, 2.1vw, 1.95rem); line-height: 1.18; }
+.village .view-tools { top: 16px; }
+.village .seg { display: inline-flex; margin-top: 14px; border: 1px solid var(--hair-2); border-radius: 4px; overflow: hidden; pointer-events: auto; background: var(--panel-solid); }
+.village .seg button { min-height: 34px; padding: 4px 14px; border: 0; background: none; color: var(--text-2); font-size: 0.9rem; }
+.village .seg button[aria-pressed='true'] { background: var(--text); color: var(--bg); font-weight: 500; }
+.village .builder { top: 62px; max-height: calc(100% - 82px); overflow: auto; }
+.builder ul { list-style: none; margin: 0; padding: 0; }
+.builder li { display: grid; grid-template-columns: 1fr auto; align-items: center; border-bottom: 1px solid var(--hair); }
+.builder li.is-on { background: rgba(34, 225, 207, 0.07); }
+.builder .pick { min-height: 34px; padding: 4px 2px; border: 0; background: none; color: var(--text); text-align: left; font-size: 0.9rem; }
+.builder .pick:hover { color: var(--charge); }
+.builder .home-edit { grid-column: 1 / -1; padding: 2px 6px 10px; }
+.builder .home-edit .small { margin: 8px 0 0; font-size: 0.82rem; }
+.builder .check { display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 0; font-size: 0.86rem; color: var(--text-2); }
+.builder .add summary { display: flex; align-items: center; gap: 6px; min-height: 38px; cursor: pointer; color: var(--charge); font-size: 0.9rem; list-style: none; }
+.builder .add summary::-webkit-details-marker { display: none; }
+.builder .adders { margin: 2px 0 10px; gap: 6px; }
+.builder .adders .chip { min-height: 30px; padding: 3px 10px; font-size: 0.82rem; }
+.builder .check input { margin: 0; }
+.builder h2 { margin: 12px 0 4px; font-size: 0.95rem; }
+.village-table { position: absolute; inset: 322px 340px 130px 20px; overflow: auto; }
+.village-table table { width: 100%; max-width: 860px; }
+.village-tag { display: grid; gap: 1px; color: var(--text); text-align: left; font: inherit; }
+.village-tag.is-on { border-color: var(--charge); }
+.village-tag b { font-size: 12px; }
+.note.village-tag span { min-width: 0; white-space: nowrap; }
+.track .w-local { background: #F6EBD2; opacity: 0.8; }
+.k-local { background: #F6EBD2; } .k-import { background: var(--import); } .k-export { background: var(--export); }
+@media (min-width: 961px) and (max-width: 1420px) { .village .insight .detail { max-width: 270px; } }
+@media (max-width: 960px) {
+  .village { height: auto; min-height: 0; display: flex; flex-direction: column; }
+  .village .insight { position: static; max-width: none; padding: 16px 16px 10px; order: 0; pointer-events: auto; }
+  .village .insight::before { display: none; }
+  .village .insight .detail { display: block; }
+  .village .view-tools { position: static !important; align-self: flex-end; margin: 0 16px 8px; padding: 0; order: 1; }
+  .village .stage { position: relative; inset: auto; width: 100%; height: 46vh; min-height: 300px; order: 2; }
+  .village-table { position: static; margin: 0 16px; order: 2; }
+  .village .clock { position: static; transform: none; width: auto; margin: 10px 16px; order: 3; }
+  .village .builder { position: static; width: auto; max-height: none; margin: 0 16px 16px; order: 4; }
+  .community .inner { padding: 0 16px; }
 }

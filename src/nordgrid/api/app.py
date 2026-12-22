@@ -263,6 +263,8 @@ class CommunityReq(BaseModel):
     members: list[dict] = Field(..., description="[{preset?, label?, profile?}], 2 to 6 homes")
     shared_battery: dict | None = None
     shared_solar_kwp: float = 0.0
+    shared_chargers: int = Field(0, description="Cars charged at common chargers every night, 0 to 6")
+    series: bool = Field(False, description="Add each home's power per interval, alone and together")
 
 
 @app.get("/v1/community/presets")
@@ -274,7 +276,7 @@ def community_presets() -> dict:
 def community_simulate(req: CommunityReq, request: Request) -> dict:
     """The same homes alone and together, and four ways to split the gain."""
     _limit(request, 5)
-    return community.simulate(req.day, req.members, req.shared_battery, req.shared_solar_kwp)
+    return community.simulate(req.day, req.members, req.shared_battery, req.shared_solar_kwp, req.shared_chargers, req.series)
 
 
 class AlertReq(BaseModel):

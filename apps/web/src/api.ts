@@ -159,8 +159,8 @@ export const api = {
   everydayPlan: (day: string, loads: FlexLoad[]) => call<DayPlan>('/v1/everyday/plan', { method: 'POST', body: JSON.stringify({ day, loads }) }),
   contracts: (body: { annual_kwh: number; heating: string; loads: FlexLoad[]; fixed_c_per_kwh: number | null }) =>
     call<ContractResult>('/v1/everyday/contracts', { method: 'POST', body: JSON.stringify(body) }),
-  communityPresets: () => call<{ homes: { id: string; label: string }[]; members: [number, number] }>('/v1/community/presets'),
-  community: (body: { day: string; members: { preset: string; label?: string }[]; shared_battery: object | null; shared_solar_kwp: number }) =>
+  communityPresets: () => call<{ homes: { id: string; label: string; profile: Partial<Profile> }[]; members: [number, number]; car: object }>('/v1/community/presets'),
+  community: (body: { day: string; members: { preset: string; label?: string; profile?: object }[]; shared_battery: object | null; shared_solar_kwp: number; shared_chargers?: number; series?: boolean }) =>
     call<CommunityResult>('/v1/community/simulate', { method: 'POST', body: JSON.stringify(body) }),
   costCarbon: (profile: Partial<Profile>, day: string) =>
     call<Frontier>('/v1/home/cost-carbon', { method: 'POST', body: JSON.stringify({ profile, day }) }),
@@ -327,7 +327,12 @@ export type CommunityResult = {
   cost_alone_eur: number; cost_together_eur: number; saving_eur: number; peak_import_kw: { alone: number; together: number }
   methods: Record<string, { label: string; saving_eur: number[]; worst_off: { home: number; saving_eur: number }; groups_better_apart: number[][] }>
   intervals: { start_utc: string; import_kw: number; export_kw: number; solar_kw: number; battery_kw: number; load_kw: number }[]
+  shared: { battery_kwh: number; solar_kwp: number; chargers: number }
+  series?: { alone: CommunityCase; together: CommunityCase }
 }
+/** Power per quarter-hour. net_kw > 0 takes, < 0 gives; battery_kw > 0 is discharging. */
+export type UnitSeries = { load_kw: number[]; car_kw: number[]; solar_kw: number[]; battery_kw: number[]; soc_kwh: number[]; net_kw: number[] }
+export type CommunityCase = { homes: (UnitSeries & { import_kw?: number[]; export_kw?: number[] })[]; common: UnitSeries; import_kw: number[]; export_kw: number[]; passed_on_kw: number[] }
 export type Frontier = {
   day: string; unplanned: { cost_eur: number; co2_kg: number }
   points: { carbon_weight_eur_per_kg: number; label: string; cost_eur: number; co2_kg: number }[]; mean_intensity_g_per_kwh: number

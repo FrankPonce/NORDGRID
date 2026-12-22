@@ -9,13 +9,16 @@ from pydantic import ValidationError
 
 from ..data.store import iso
 from ..domain import community as C
-from ..domain.models import Battery, Solar
+from ..domain import flex
+from ..domain.models import Battery, FlexLoad, Solar
 from ..domain.optimiser import InfeasibleError
 from ..domain.synthetic import solar_profile_kw
 from . import home
 from .common import NordgridError, envelope, get_store, source_refs
 
 MIN_MEMBERS, MAX_MEMBERS = 2, 6
+MAX_CHARGERS = 6
+CAR = {"id": "car", "label": "Electric car", "kind": "ev", "energy_kwh": 9, "power_kw": 3.7, "earliest_hour": 17, "latest_hour": 7}
 METHOD_LABELS = {
     "equal": "Equal shares",
     "consumption": "By electricity used",
@@ -51,10 +54,17 @@ PRESETS = {
             "consumption": {"annual_kwh": 6000},
             "solar": {"capacity_kwp": 0},
             "battery": None,
-            "flexible_loads": [
-                {"id": "car", "label": "Electric car", "kind": "ev", "energy_kwh": 9, "power_kw": 3.7,
-                 "earliest_hour": 17, "latest_hour": 7}
-            ],
+            "flexible_loads": [CAR],
+        },
+    ),
+    "block": (
+        "Apartment building, 12 flats",
+        {
+            # 12 flats of 1,900 kWh plus 5,200 kWh for lifts, lights and laundry; district heating
+            "consumption": {"annual_kwh": 28000},
+            "solar": {"capacity_kwp": 0},
+            "battery": None,
+            "grid": {"import_limit_kw": 63, "export_limit_kw": 63},
         },
     ),
 }  # fmt: skip
@@ -66,8 +76,13 @@ def presets() -> dict:
             "homes": [{"id": k, "label": v[0], "profile": v[1]} for k, v in PRESETS.items()],
             "methods": METHOD_LABELS,
             "members": [MIN_MEMBERS, MAX_MEMBERS],
+            "chargers": [0, MAX_CHARGERS],
+            "car": CAR,
         },
-        assumptions=["Example homes made up for this project, not real households."],
+        assumptions=[
+            "Example homes made up for this project, not real households.",
+            "The apartment building takes part as one member and uses one household's daily pattern, scaled up.",
+        ],
         data_status="synthetic",
     )
 
@@ -77,8 +92,13 @@ def simulate(
     members: list[dict],
     shared_battery: dict | None = None,
     shared_solar_kwp: float = 0.0,
+    shared_chargers: int = 0,
+    series: bool = False,
 ) -> dict:
-    """members: [{label?, preset?, profile?}]. Independent and joint schedules with identical total equipment."""
+    """members: [{label?, preset?, profile?}]. Independent and joint schedules with identical total equipment.
+
+    shared_chargers: cars charged at common chargers every night. series: add each home's power through the day, alone
+    and together, which is what the village scene draws."""
     try:
         d = date.fromisoformat(day)
         shared = Battery.model_validate(shared_battery) if shared_battery else None
@@ -89,6 +109,8 @@ def simulate(
         raise NordgridError("INVALID_INPUT", "day must be YYYY-MM-DD (local Europe/Helsinki date)") from e
     if not isinstance(members, list) or not MIN_MEMBERS <= len(members) <= MAX_MEMBERS:
         raise NordgridError("INVALID_INPUT", f"Give {MIN_MEMBERS} to {MAX_MEMBERS} homes")
+    if isinstance(shared_chargers, bool) or not isinstance(shared_chargers, int) or not 0 <= shared_chargers <= MAX_CHARGERS:
+        raise NordgridError("INVALID_INPUT", f"shared_chargers must be a whole number from 0 to {MAX_CHARGERS}")
     labels, problems, src, tariffs = [], [], set(), set()
     for k, m in enumerate(members):
         if m.get("preset") is not None and m["preset"] not in PRESETS:
@@ -105,9 +127,12 @@ def simulate(
     p0 = problems[0]
     pv_shared = solar_profile_kw(p0.starts_utc, p0.dt_h, roof, home._validate({}).location)
     n = len(problems)
+    parked = [FlexLoad.model_validate({**CAR, "id": f"shared-{k}"}) for k in range(shared_chargers)]
+    cars = flex.jobs(parked, p0.starts_utc, p0.dt_h)
     try:
-        costs = C.coalition_costs(problems, shared, pv_shared)
-        joint = C.solve_group(problems, shared, pv_shared)
+        costs = C.coalition_costs(problems, shared, pv_shared, cars)
+        joint = C.solve_group(problems, shared, pv_shared, cars)
+        solo = [C.solve_group([p], C.slice_battery(shared, 1 / n), pv_shared / n, C.slice_cars(cars, 1 / n)) for p in problems]
     except InfeasibleError as e:
         raise NordgridError("INFEASIBLE", str(e), e.details, "Reduce the load or the number of homes.") from e
     alone = np.array([costs[(i,)] for i in range(n)])
@@ -135,7 +160,8 @@ def simulate(
             "gini": None if (g := C.gini(a)) is None else round(g, 3),
             "groups_better_apart": [list(s) for s in apart],
         }
-    peak_alone = max(float(np.max(sum(_solo_import(p, shared, pv_shared, n) for p in problems))), 0.0)
+    peak_alone = max(float(np.max(sum(g.import_kw for g in solo))), 0.0)
+    load_all = sum(C.base_load(p) for p in problems) + joint.car_kw.sum(0)
     return envelope(
         {
             "day": d.isoformat(),
@@ -150,7 +176,7 @@ def simulate(
                 }
                 for i in range(n)
             ],
-            "shared": {"battery_kwh": shared.capacity_kwh if shared else 0, "solar_kwp": shared_solar_kwp},
+            "shared": {"battery_kwh": shared.capacity_kwh if shared else 0, "solar_kwp": shared_solar_kwp, "chargers": shared_chargers},
             "cost_alone_eur": round(float(alone.sum()), 4),
             "cost_together_eur": round(joint.cost_eur, 4),
             "saving_eur": round(total_saving, 4),
@@ -163,10 +189,11 @@ def simulate(
                     "export_kw": round(float(joint.export_kw[i]), 4),
                     "solar_kw": round(float(joint.pv_used_kw[i]), 4),
                     "battery_kw": round(float(joint.discharge_kw[:, i].sum() - joint.charge_kw[:, i].sum()), 4),
-                    "load_kw": round(float(sum(p.without_planning().load_kw[i] for p in problems)), 4),
+                    "load_kw": round(float(load_all[i]), 4),
                 }
                 for i, t in enumerate(p0.starts_utc)
             ],
+            **({"series": _series(problems, joint, solo, shared, pv_shared, cars)} if series else {}),
             "savings_are": "simulated",
         },
         units={"cost": "EUR/day", "power": "kW (+ battery = discharging)", "energy": "kWh"},
@@ -176,12 +203,55 @@ def simulate(
             "the same total equipment and the difference is cooperation only.",
             "Energy passed between homes behind the shared connection carries no transfer fee or tax. Whether that is "
             "allowed depends on the building, the grid company and the contract. This is not a settlement.",
-            "Movable loads run at their usual times in both cases. Homes are synthetic and share weather and noise.",
+            "Cars charge at the cheapest times inside their window, alone and together alike. Appliances run at their usual "
+            "times. Homes are synthetic and share weather and noise.",
             *home.BASE_ASSUMPTIONS[1:4],
         ],
         data_status="synthetic_load+published_prices",
     )
 
 
-def _solo_import(p, shared, pv_shared, n) -> np.ndarray:
-    return C.solve_group([p], C.slice_battery(shared, 1 / n), pv_shared / n).import_kw
+def _series(problems, joint, solo, shared, pv_shared, cars) -> dict:
+    """Power per home and interval. net_kw > 0 takes from its connection, < 0 gives. battery_kw > 0 is discharging."""
+
+    def r(x) -> list[float]:
+        return [round(float(v), 3) + 0.0 for v in np.broadcast_to(x, (problems[0].n,))]
+
+    def unit(load, car, solar, battery, soc) -> dict:
+        return {
+            "load_kw": r(load + car), "car_kw": r(car), "solar_kw": r(solar), "battery_kw": r(battery),
+            "soc_kwh": r(soc), "net_kw": r(load + car - solar - battery),
+        }  # fmt: skip
+
+    def rows(g, ps, pv_common) -> tuple[list[dict], dict]:
+        """Split one solved group back into its homes and its common equipment. Unused solar is shared pro rata."""
+        available = sum(p.pv_kw for p in ps) + pv_common
+        used = np.divide(g.pv_used_kw, available, out=np.zeros_like(available), where=available > 1e-9)
+        homes, b, c = [], 0, 0
+        for p in ps:
+            k = sum(1 for j in p.flex if j.run_steps == 0)
+            bat = (g.discharge_kw[b] - g.charge_kw[b], g.soc_kwh[b, 1:]) if p.has_battery else (0.0, 0.0)
+            homes.append(unit(C.base_load(p), g.car_kw[c : c + k].sum(0), p.pv_kw * used, *bat))
+            b, c = b + p.has_battery, c + k
+        bat = (g.discharge_kw[b] - g.charge_kw[b], g.soc_kwh[b, 1:]) if shared is not None and shared.capacity_kwh > 0 else (0.0, 0.0)
+        return homes, unit(0.0, g.car_kw[c:].sum(0), pv_common * used, *bat)
+
+    homes, common = rows(joint, problems, pv_shared)
+    nets = np.array([h["net_kw"] for h in (*homes, common)])
+    given = -np.minimum(nets, 0).sum(0)
+    split = [rows(g, [p], pv_shared / len(problems)) for g, p in zip(solo, problems, strict=True)]
+    return {
+        "together": {
+            "homes": homes, "common": common, "import_kw": r(joint.import_kw), "export_kw": r(joint.export_kw),
+            "passed_on_kw": r(np.maximum(given - joint.export_kw, 0)),
+        },
+        "alone": {
+            "homes": [
+                {**h[0][0], "import_kw": r(g.import_kw), "export_kw": r(g.export_kw)} for h, g in zip(split, solo, strict=True)
+            ],
+            # everyone's slices of the common equipment, added up
+            "common": {k: r(sum(np.array(c[k]) for _, c in split)) for k in split[0][1]},
+            "import_kw": r(sum(g.import_kw for g in solo)), "export_kw": r(sum(g.export_kw for g in solo)),
+            "passed_on_kw": r(0.0),
+        },
+    }  # fmt: skip

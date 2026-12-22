@@ -3,7 +3,8 @@
 //   particle density ∝ interval-average kW, battery fill = stored / usable capacity,
 //   panel glow ∝ solar used, rim bar height ∝ all-in buy price, rim colour = battery action.
 // The sun marker on the rim is the light source; dragging it scrubs time without re-solving.
-import { Grid, Html, Line, OrbitControls, useGLTF } from '@react-three/drei'
+import { Grid, Line, OrbitControls, useGLTF } from '@react-three/drei'
+import { Html } from './Html'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { useEffect } from 'react'
 import { Suspense, useMemo, useRef, useState } from 'react'
@@ -11,6 +12,7 @@ import * as THREE from 'three'
 import type { Interval, Profile } from '../api'
 import { C } from '../palette'
 import { fmtTime } from '../format'
+import { sunElevation } from './sun'
 
 export type AssetId = 'house' | 'solar' | 'battery' | 'grid'
 
@@ -52,19 +54,6 @@ const PATHS = {
 /** Angle on the dial: interval 0 at the back (north), clockwise seen from above. */
 const angleOf = (i: number, n: number) => -Math.PI / 2 + ((i + 0.5) / n) * Math.PI * 2
 const onRim = (a: number, r = RIM) => V(Math.cos(a) * r, 0, Math.sin(a) * r)
-
-
-/** Approximate solar elevation for Helsinki (lighting only; solar *output* comes from the model). */
-function sunElevation(iso: string): number {
-  const d = new Date(iso)
-  const start = Date.UTC(d.getUTCFullYear(), 0, 0)
-  const doy = (d.getTime() - start) / 86400000
-  const decl = 23.44 * Math.sin(((2 * Math.PI) / 365) * (doy - 81)) * (Math.PI / 180)
-  const hourUtc = d.getUTCHours() + d.getUTCMinutes() / 60
-  const ha = ((hourUtc + 24.94 / 15 - 12) * 15 * Math.PI) / 180
-  const lat = (60.17 * Math.PI) / 180
-  return Math.asin(Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha))
-}
 
 function Flow({ path, kw, color, reverse, reducedMotion }: { path: THREE.Vector3[]; kw: number; color: string; reverse: boolean; reducedMotion: boolean }) {
   const curve = useMemo(() => new THREE.QuadraticBezierCurve3(path[0], path[1], path[2]), [path])
@@ -273,9 +262,6 @@ function World(props: Props & { setDragging: (d: boolean) => void }) {
 
   return (
     <>
-      {/* drei <Html> under React 19 sometimes drops the first Html root created in a tree (its root is unmounted
-          mid-render). An empty first instance absorbs that, so every real label survives. */}
-      <Html position={[0, -50, 0]}><span aria-hidden="true" /></Html>
       <ambientLight intensity={0.55 + day * 0.15} color="#DCE6EF" />
       <hemisphereLight args={['#C9D8E6', '#0A0F14', 0.55]} />
       {/* studio key + rim: the twin is always legible; time of day is the sun marker and the data, not darkness */}

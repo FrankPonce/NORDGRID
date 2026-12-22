@@ -10,6 +10,11 @@
   what drove the price against a week earlier. `POST /v1/market/compare`, `GET /v1/market/drivers`.
 - Research lab as a full page built from the result files: eight questions with method, limits and command. `GET /v1/lab`.
 - Everyday page for homes without solar or a battery: when to run appliances, spot against fixed price, price alerts.
+- Community village in 3D: each home on its own plot, cables whose beads show power from neighbours, from the grid and sold,
+  a shared square with battery, solar roof and car chargers, a clock for the day and a switch between alone and together.
+  Homes can be set up one by one. A table shows the same numbers. Tilt-shift blur, dropped by itself on slow devices.
+- Communities can share car chargers and include an apartment building. `POST /v1/community/simulate` takes `shared_chargers`
+  and `series` (every home's power per quarter-hour, together and alone).
 - Community page: homes alone and together, four ways to split the gain, and who would do better by leaving.
 - CO2: Fingrid's intensity series, lowest-CO2 planning, cost against CO2 for a day.
 - Alerts with preview, consent, confirmation and retried delivery (app, ntfy, email).
@@ -23,6 +28,10 @@
 - Market map on real terrain (NOAA ETOPO 2022, built by `tools/terrain/build_market_terrain.py`), heights x35.
 - Data mode shown on every surface (Replay, Simulation, Forecast, Forecast replay; "Not live"), and a "Demo data" flag from `/v1/health` `synthetic_prices`.
 - Research lab shows the demand benchmark (B03); the lead over Fingrid is stated as not statistically clear.
+
+### Fixed
+- 3D labels no longer lose their first instance or throw when a 3D view is closed.
+- The Simulation label appears in the same frame as the simulated numbers.
 
 ### Changed
 - Demand ranges are calibrated: they held 65 % of the time at a nominal 80 %, now 81 %.

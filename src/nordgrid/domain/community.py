@@ -9,17 +9,20 @@ metering arrangement, not a statement of what a contract, a grid company or the 
 
 Without binaries this LP is exact while buying costs more than nothing and at least as much as selling pays; when
 any interval breaks that, charge/discharge and import/export binaries are added.
+
+Cars are charged where it is cheapest inside their windows, alone and together alike. Appliances keep their usual times.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from itertools import combinations
 from math import factorial
 
 import numpy as np
 from scipy import sparse
 
+from .flex import Job
 from .models import Battery
 from .optimiser import CYCLE_TIE_BREAK_EUR_PER_KWH, InfeasibleError, _clean, _solve_highs
 from .problem import Problem
@@ -36,32 +39,49 @@ class GroupSchedule:
     charge_kw: np.ndarray  # (batteries, intervals)
     discharge_kw: np.ndarray
     soc_kwh: np.ndarray  # (batteries, intervals + 1)
+    car_kw: np.ndarray = field(default_factory=lambda: np.zeros((0, 0)))  # (cars, intervals), order of cars()
+
+
+def cars(problems: list[Problem], shared_cars: list[Job] | None = None) -> list[Job]:
+    """Car charging jobs: each home's own, in home order, then those at shared chargers."""
+    return [j for p in problems for j in p.flex if j.run_steps == 0] + list(shared_cars or [])
+
+
+def base_load(p: Problem) -> np.ndarray:
+    """What a home uses apart from car charging, with its appliances at their usual times."""
+    return p.load_kw + sum((j.default_kw for j in p.flex if j.run_steps), np.zeros(p.n))
 
 
 def pool(problems: list[Problem], shared: Battery | None = None, shared_pv: np.ndarray | None = None):
-    """Total load (movable loads at their usual times), total solar and the list of batteries."""
-    fixed = [p.without_planning() for p in problems]
-    load = sum(p.load_kw for p in fixed)
-    pv = sum(p.pv_kw for p in fixed) + (shared_pv if shared_pv is not None else 0.0)
+    """Total load without car charging, total solar and the list of batteries."""
+    load = sum(base_load(p) for p in problems)
+    pv = sum(p.pv_kw for p in problems) + (shared_pv if shared_pv is not None else 0.0)
     bats = [p.battery for p in problems if p.has_battery]
     if shared is not None and shared.capacity_kwh > 0:
         bats.append(shared)
     return load, pv, bats
 
 
-def solve_group(problems: list[Problem], shared: Battery | None = None, shared_pv: np.ndarray | None = None) -> GroupSchedule:
+def solve_group(
+    problems: list[Problem],
+    shared: Battery | None = None,
+    shared_pv: np.ndarray | None = None,
+    shared_cars: list[Job] | None = None,
+) -> GroupSchedule:
     p0 = problems[0]
     n, dt = p0.n, p0.dt_h
     load, pv, bats = pool(problems, shared, shared_pv)
+    ev = cars(problems, shared_cars)
     buy, sell = p0.buy, p0.sell
     gi = sum(p.grid.import_limit_kw for p in problems)
     ge = sum(p.grid.export_limit_kw for p in problems)
     K = len(bats)
     exact_lp = bool(np.all(buy > 0) and np.all(buy >= sell))
-    # columns: imp, exp, pv, then per battery ch, dis, E(n+1), shortfall; binaries last when needed
+    # columns: imp, exp, pv, then per battery ch, dis, E(n+1), shortfall; cars; binaries last when needed
     I_IMP, I_EXP, I_PV = 0, n, 2 * n
     at = [3 * n + k * (3 * n + 2) for k in range(K)]
-    nv = 3 * n + K * (3 * n + 2)
+    I_EV = 3 * n + K * (3 * n + 2)
+    nv = I_EV + len(ev) * n
     I_BIN = nv
     if not exact_lp:
         nv += n * (K + 1)
@@ -86,6 +106,12 @@ def solve_group(problems: list[Problem], shared: Battery | None = None, shared_p
     balance = [(I_IMP, 1), (I_PV, 1), (I_EXP, -1)]
     for a in at:
         balance += [(a, -1), (a + n, 1)]
+    for k, j in enumerate(ev):
+        col = I_EV + k * n
+        balance.append((col, -1))
+        ub[col : col + n] = np.where(j.allowed, j.power_kw, 0.0)
+        # later is worse by a hair, so equal prices give one answer
+        c[col : col + n] = 1e-7 * idx
     add(balance, load, load)
     add([(I_EXP, 1), (I_PV, -1)], -np.inf, 0.0)  # only solar is exported, as for a single home
     tail_rows = []
@@ -116,14 +142,22 @@ def solve_group(problems: list[Problem], shared: Battery | None = None, shared_p
         lo.append(np.array([e0]))
         hi.append(np.array([np.inf]))
         r += 1
+    for k, j in enumerate(ev):
+        rows.append(np.full(n, r))
+        cols.append(I_EV + k * n + idx)
+        vals.append(np.full(n, dt))
+        lo.append(np.array([j.energy_kwh]))
+        hi.append(np.array([j.energy_kwh]))
+        r += 1
     A = sparse.coo_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(r, nv)).tocsc()
     x, _, _ = _solve_highs(c, A, np.concatenate(lo), np.concatenate(hi), lb, ub, integrality, 20.0, 1e-6)
     imp, exp, used = _clean(x[I_IMP : I_IMP + n]), _clean(x[I_EXP : I_EXP + n]), _clean(x[I_PV : I_PV + n])
     ch = np.array([_clean(x[a : a + n]) for a in at]).reshape(K, n)
     dis = np.array([_clean(x[a + n : a + 2 * n]) for a in at]).reshape(K, n)
     soc = np.array([x[a + 2 * n : a + 3 * n + 1] for a in at]).reshape(K, n + 1)
-    g = GroupSchedule(0.0, imp, exp, used, ch, dis, soc)
-    bad = check_group(problems, g, shared, shared_pv)
+    car = np.array([_clean(x[I_EV + k * n : I_EV + (k + 1) * n]) for k in range(len(ev))]).reshape(len(ev), n)
+    g = GroupSchedule(0.0, imp, exp, used, ch, dis, soc, car)
+    bad = check_group(problems, g, shared, shared_pv, shared_cars=shared_cars)
     if bad:
         raise InfeasibleError("Joint schedule violates physical limits", {"violations": bad[:10]})
     wear = sum(float(np.sum(dis[k])) * dt * b.wear_eur_per_kwh for k, b in enumerate(bats))
@@ -132,17 +166,25 @@ def solve_group(problems: list[Problem], shared: Battery | None = None, shared_p
     return g
 
 
-def check_group(problems: list[Problem], g: GroupSchedule, shared=None, shared_pv=None, tol: float = 1e-4) -> list[str]:
+def check_group(
+    problems: list[Problem], g: GroupSchedule, shared=None, shared_pv=None, tol: float = 1e-4, shared_cars=None
+) -> list[str]:
     """Conservation and limits, re-derived from the inputs and the schedule alone."""
     load, pv, bats = pool(problems, shared, shared_pv)
     dt, bad = problems[0].dt_h, []
-    res = g.import_kw + g.pv_used_kw + g.discharge_kw.sum(0) - load - g.charge_kw.sum(0) - g.export_kw
+    res = g.import_kw + g.pv_used_kw + g.discharge_kw.sum(0) - load - g.car_kw.sum(0) - g.charge_kw.sum(0) - g.export_kw
     if np.max(np.abs(res)) > tol:
         bad.append("energy_balance")
     if np.any(g.pv_used_kw > pv + tol):
         bad.append("solar_available")
     if np.any((g.import_kw > tol) & (g.export_kw > tol)):
         bad.append("simultaneous_import_export")
+    for k, j in enumerate(cars(problems, shared_cars)):
+        kw = g.car_kw[k]
+        if np.any(kw < -tol) or np.any(kw > np.where(j.allowed, j.power_kw, 0.0) + tol):
+            bad.append(f"car_{k}_window")
+        if abs(float(kw.sum()) * dt - j.energy_kwh) > 1e-3:
+            bad.append(f"car_{k}_energy")
     for k, b in enumerate(bats):
         c, d, e = g.charge_kw[k], g.discharge_kw[k], g.soc_kwh[k]
         if np.any(c > b.max_charge_kw + tol) or np.any(d > b.max_discharge_kw + tol):
@@ -171,7 +213,14 @@ def slice_battery(b: Battery | None, share: float) -> Battery | None:
     )
 
 
-def coalition_costs(problems: list[Problem], shared: Battery | None, shared_pv: np.ndarray) -> dict[tuple, float]:
+def slice_cars(js: list[Job] | None, share: float) -> list[Job]:
+    """A virtual share of the charging done at shared chargers."""
+    return [replace(j, power_kw=j.power_kw * share, energy_kwh=j.energy_kwh * share, default_kw=j.default_kw * share) for j in js or []]
+
+
+def coalition_costs(
+    problems: list[Problem], shared: Battery | None, shared_pv: np.ndarray, shared_cars: list[Job] | None = None
+) -> dict[tuple, float]:
     """Joint cost of every group of members, each group bringing its equal share of the shared equipment.
 
     A group of one is a home acting alone with its share, so savings compare identical total resources.
@@ -181,7 +230,8 @@ def coalition_costs(problems: list[Problem], shared: Battery | None, shared_pv: 
     for size in range(1, n + 1):
         frac = size / n
         for s in combinations(range(n), size):
-            out[s] = solve_group([problems[i] for i in s], slice_battery(shared, frac), shared_pv * frac).cost_eur
+            group = [problems[i] for i in s]
+            out[s] = solve_group(group, slice_battery(shared, frac), shared_pv * frac, slice_cars(shared_cars, frac)).cost_eur
     return out
 
 

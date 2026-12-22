@@ -175,12 +175,18 @@ def everyday_compare_contracts(
     name="community_simulate",
     description="2-6 homes alone and behind one shared connection with identical equipment: costs, joint schedule and four "
     "ways to split the gain (equal, consumption, contribution, marginal/Shapley), with the worst-off home. members: "
-    "[{preset: flat|student|family|solar|battery|car, label?, profile?}]. Not a legal settlement.",
+    "[{preset: flat|student|family|solar|battery|car|block, label?, profile?}]. shared_chargers: cars charged at common "
+    "chargers. series: add per-home power per interval (large). Not a legal settlement.",
 )
 def community_simulate(
-    day: str, members: list[dict], shared_battery: dict | None = None, shared_solar_kwp: float = 0.0
+    day: str,
+    members: list[dict],
+    shared_battery: dict | None = None,
+    shared_solar_kwp: float = 0.0,
+    shared_chargers: int = 0,
+    series: bool = False,
 ) -> dict:
-    return _call(community.simulate, day, members, shared_battery, shared_solar_kwp)
+    return _call(community.simulate, day, members, shared_battery, shared_solar_kwp, shared_chargers, series)
 
 
 @server.tool(

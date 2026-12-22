@@ -69,3 +69,36 @@ def test_inputs_are_bounded(store):
             community.simulate(DAY, bad)
     with pytest.raises(NordgridError):
         community.simulate(DAY, MEMBERS, {"capacity_kwh": -1})
+
+
+def test_cars_charge_inside_their_window_and_series_add_up(store):
+    members = [{"preset": k} for k in ("block", "battery", "car")]
+    r = community.simulate(DAY, members, SHARED, 10, shared_chargers=2, series=True)["payload"]
+    dt = 24 / len(r["intervals"])
+    for case, together in (("alone", False), ("together", True)):
+        s = r["series"][case]
+        homes, common = s["homes"], s["common"]
+        assert sum(homes[2]["car_kw"]) * dt == pytest.approx(9, abs=0.01)
+        assert sum(common["car_kw"]) * dt == pytest.approx(18, abs=0.02)
+        for i, iv in enumerate(r["intervals"]):
+            nets = [h["net_kw"][i] for h in homes] + [common["net_kw"][i]]
+            assert sum(nets) == pytest.approx(s["import_kw"][i] - s["export_kw"][i], abs=0.01)
+            hour = (int(iv["start_utc"][11:13]) + 2) % 24  # Helsinki winter time
+            if 7 <= hour < 17:
+                assert homes[2]["car_kw"][i] == common["car_kw"][i] == 0
+            if together:
+                assert s["import_kw"][i] == pytest.approx(iv["import_kw"], abs=1e-3)
+    assert max(r["series"]["together"]["passed_on_kw"]) > 0.1
+    assert r["saving_eur"] >= -1e-6
+
+
+def test_smart_charging_beats_plugging_in_on_arrival(store):
+    p = _p({"battery": None, "solar": {"capacity_kwp": 0}, "flexible_loads": [community.CAR]})
+    unplanned = float(np.sum(p.without_planning().load_kw * p.buy) * p.dt_h)
+    assert C.solve_group([p]).cost_eur < unplanned - 0.05
+
+
+def test_shared_chargers_are_bounded(store):
+    for bad in (-1, 7, 1.5, True):
+        with pytest.raises(NordgridError):
+            community.simulate(DAY, MEMBERS, shared_chargers=bad)

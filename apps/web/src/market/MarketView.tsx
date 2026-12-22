@@ -2,7 +2,7 @@
 // Zone tint = published day-ahead price, arrows = measured interconnector flows (width ∝ MW, + = import into FI).
 // Scenario tokens re-run the Finland dispatch model; results are always labelled "model".
 import { Box, ChevronLeft, ChevronRight, Map as MapIcon, Minus, Pause, Play, Plus, RotateCcw } from 'lucide-react'
-import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { api, ApiError, type HouseholdImpact, type MarketScene, type Profile, type SimResult } from '../api'
 import { DemoData } from '../demo'
 import { eur, fmtDate, num } from '../format'
@@ -107,7 +107,8 @@ export default function MarketView({ reducedMotion, profile, onScenario, onBrief
     return () => window.clearInterval(t)
   }, [playing, scene, reducedMotion])
 
-  useEffect(() => { onScenario(sim != null); return () => onScenario(false) }, [sim, onScenario])
+  // layout effect: the header must never say "Replay" in a frame that already shows simulated numbers
+  useLayoutEffect(() => { onScenario(sim != null); return () => onScenario(false) }, [sim, onScenario])
   const profileKey = JSON.stringify(profile)
   const run = useCallback(async (v: Scenario) => {
     setBusy(true); setErr(null); setSc(v)

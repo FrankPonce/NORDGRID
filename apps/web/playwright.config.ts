@@ -22,6 +22,8 @@ export default defineConfig({
   use: {
     baseURL: process.env.PW_BASE_URL ?? 'http://127.0.0.1:8020',
     channel: process.env.PW_CHANNEL ?? 'msedge',
+    // PW_SOFTWARE=1 draws WebGL without a graphics card, as the CI machines do
+    launchOptions: { args: process.env.PW_SOFTWARE ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [] },
     viewport: { width: 1440, height: 900 },
   },
   webServer: process.env.PW_BASE_URL ? undefined : {
