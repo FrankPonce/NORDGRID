@@ -38,10 +38,6 @@ def main() -> None:
 
 
 def _train_tiny_forecaster(store, tmp: Path) -> None:
-    try:
-        import lightgbm  # noqa: F401
-    except ImportError:
-        return  # the Tomorrow view then shows "no trained model"
     from datetime import UTC, datetime, timedelta
 
     import numpy as np
@@ -50,7 +46,12 @@ def _train_tiny_forecaster(store, tmp: Path) -> None:
     from ..forecast import models as M
     from .fixtures import seed_forecast_inputs
 
+    # seeded with or without lightgbm: these series also feed the market scenarios, whose results must not depend on it
     seed_forecast_inputs(store, date(2026, 2, 1), date(2026, 4, 8))
+    try:
+        import lightgbm  # noqa: F401
+    except ImportError:
+        return  # the Tomorrow view then shows "no trained model"
     s = F.load_series(store, datetime(2026, 2, 1, tzinfo=UTC), datetime(2026, 4, 8, tzinfo=UTC))
     for task, extra, name in (
         ("demand", ["tso"], "t18_demand"),

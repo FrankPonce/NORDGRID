@@ -347,9 +347,11 @@ def verify_chain(store: Store) -> dict:
                 "input_hash",
             )
         }
+        if row["value"] == 0:
+            row["value"] = 0.0  # newer SQLite builds hand -0.0 back as stored; the canonical form is 0.0
         h = hashlib.sha256(((prev or "") + json.dumps(row, sort_keys=True)).encode()).hexdigest()
         if r["prev_hash"] == prev and r["row_hash"] != h and row["value"] == 0:
-            # Rows committed before 2026-12-17 hashed a negative zero as "-0.0"; SQLite stores it as 0.0.
+            # Rows committed before 2026-12-17 hashed a negative zero as "-0.0"; most SQLite builds store it as 0.0.
             # Accept exactly that legacy form (and count it) instead of rewriting immutable rows.
             legacy = hashlib.sha256(
                 ((prev or "") + json.dumps({**row, "value": -0.0}, sort_keys=True)).encode()
