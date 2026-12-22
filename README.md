@@ -11,6 +11,7 @@
 ![Python](https://img.shields.io/badge/python-3.12%20·%20FastAPI%20·%20HiGHS-e8eef3?style=for-the-badge&logo=python&logoColor=22e1cf&labelColor=070b10)
 ![React](https://img.shields.io/badge/react%2019-three.js-e8eef3?style=for-the-badge&logo=react&logoColor=22e1cf&labelColor=070b10)
 ![MCP](https://img.shields.io/badge/MCP-39%20tools-e8eef3?style=for-the-badge&labelColor=070b10)
+[![Licence](https://img.shields.io/badge/licence-MIT-e8eef3?style=for-the-badge&labelColor=070b10)](LICENSE)
 ![Languages](https://img.shields.io/badge/english-suomi-e8eef3?style=for-the-badge&labelColor=070b10)
 
 [**▶ Live demo**](https://nordgrid-chi.vercel.app) · [**Overview**](#-overview) · [**What you can ask**](#-what-you-can-ask) · [**Results**](#-results) · [**How it works**](#%EF%B8%8F-how-it-works) · [**Quickstart**](#-quickstart) · [**For agents**](#-for-agents-and-scripts) · [**Repo map**](#%EF%B8%8F-repository-map) · [**Data**](#-data-and-credits)
@@ -165,4 +166,4 @@ print(client.compare_scenarios([{"label": "Calm", "wind_scale": 0.25}], day="202
   synthetic prices.
 - **Terrain:** NOAA ETOPO 2022. **3D models:** made for this project in Blender.
 - Some Fingrid and Open-Meteo conventions come from the MIT-licensed TaseHinta project (Team EDISS #1, Since AI 2026).
-- **Licence:** none chosen yet, so the code is public to read but not licensed for reuse.
+- **Licence:** [MIT](LICENSE) for the code, documentation and 3D models. Data keeps its providers' terms.

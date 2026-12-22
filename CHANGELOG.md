@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- MIT licence.
 - Public demo on Vercel (`api/index.py`, `vercel.json`) that runs only on made-up data (`deploy/demo_data.zip`, rebuilt with
   `tools/build_demo_data.py`). Demo servers now credit "synthetic demo data", never a real provider, in every response.
 - Saved forecast models run without LightGBM installed: a numpy tree reader with identical output.

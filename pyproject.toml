@@ -6,6 +6,8 @@ authors = [
     { name = "FrankPonce", email = "108038901+FrankPonce@users.noreply.github.com" }
 ]
 requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
     "numpy>=2.0",
     "scipy>=1.13",

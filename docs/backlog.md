@@ -10,7 +10,6 @@ Open items found while building R0–R2, ordered by value. "Needs you" items can
 | Open-Meteo commercial tier, if sold | Free tier is non-commercial | |
 | Investment sheet default: full-year replay vs sampled estimate | Sampled estimate overstated savings by ~40% for the default house | Full year takes ~75 s per option |
 | Interviews and usability tests (T21, T22) | The spec's largest open risk: nobody outside the project has tried this | 5 to 8 people, renters and house owners |
-| Choose a licence | The repository is public without one, so nobody may legally reuse the code | |
 | MBA business-transformation case study | Requested for later | |
 
 ## Forecasting and market modelling
