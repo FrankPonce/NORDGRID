@@ -2,7 +2,7 @@
 
 * Anonymous callers: public read + rate-limited synthetic compute. Their objects are owned by `anon:<client>`.
 * Token holders: `Authorization: Bearer <token>`. Tokens are stored only as SHA-256 hashes with a tenant and
-  scopes (`nordgrid-admin token create`). Scopes: public:read, compute, private:read, write.
+  scopes (`nordgrid-admin token-create`). Scopes: public:read, compute, private:read, write.
 * Local MCP over stdio runs as the trusted local principal (the user's own machine).
 * Every object lookup checks the owner; a foreign object is reported as NOT_FOUND so existence does not leak.
 * Persistent writes: preview -> confirmation token bound to tenant + exact payload hash + expiry; commit needs that

@@ -408,7 +408,7 @@ export default function HouseScene(props: Props) {
     <Canvas frameloop={props.paused ? 'never' : 'always'} shadows dpr={[1, 1.75]} gl={{ antialias: true }}
       camera={{ position: [17, 34, 30], fov: 23, near: 1, far: 160 }}
       onPointerMissed={() => props.onSelect(null)}
-      aria-label="3D digital twin of the house. Drag around the rim to move through the day; the 2D view offers the same data as a table.">
+      role="group" aria-label="3D digital twin of the house. Drag around the rim to move through the day; the 2D view offers the same data as a table.">
       <color attach="background" args={['#070B10']} />
       <fog attach="fog" args={['#070B10', 52, 95]} />
       <FitToAspect />

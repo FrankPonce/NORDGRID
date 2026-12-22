@@ -130,7 +130,7 @@ test('the overview is the way in: one question per scale, answered from the same
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1, name: 'Understand energy. Simulate decisions.' })).toBeVisible()
-  await expect(page.locator('.scales li')).toHaveCount(6)
+  await expect(page.locator('.scales li')).toHaveCount(7)
   await expect(page.locator('.masthead').getByText('Demo data', { exact: true })).toBeVisible() // this server's data is synthetic, and says so
   await page.getByRole('link', { name: /How can I cut my electricity bill/ }).click()
   await expect(page.getByRole('region', { name: 'Cost of this day' })).toBeVisible({ timeout: 20_000 })
@@ -139,7 +139,7 @@ test('the overview is the way in: one question per scale, answered from the same
 
 test('a sheet takes the keyboard, keeps it, and gives it back', async ({ page }) => {
   await open(page)
-  const opener = page.getByRole('button', { name: 'Research lab' })
+  const opener = page.getByRole('button', { name: 'Investment' })
   await opener.press('Enter')
   const sheet = page.getByRole('dialog')
   await expect(sheet).toBeFocused()

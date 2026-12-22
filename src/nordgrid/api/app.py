@@ -73,7 +73,7 @@ async def _err(_: Request, e: NordgridError):
 # --- bounded anonymous compute (PR-07): token bucket per client ------------------
 _BUCKETS: dict[str, tuple[float, float]] = {}
 _LOCK = threading.Lock()
-RATE = float(os.environ.get("NORDGRID_COMPUTE_PER_MIN", "30"))
+RATE = float(os.environ.get("NORDGRID_COMPUTE_PER_MIN", "90"))
 
 
 def _limit(req: Request, cost: float = 1.0) -> None:

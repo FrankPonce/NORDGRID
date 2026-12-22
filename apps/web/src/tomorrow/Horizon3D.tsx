@@ -117,7 +117,7 @@ export default function Horizon3D({ f, hour, onHour, reducedMotion }: { f: GridF
   const w = typeof window !== 'undefined' ? window.innerWidth : 1280
   return (
     <Canvas shadows dpr={[1, 1.75]} camera={{ position: [-8, 7, 32], fov: 32 }}
-      aria-label="Tomorrow's forecast as a lit ridge: the solid line is the most likely value each hour, the haze around it the 80 percent range, the dashed line Fingrid's forecast. The flat view has the same numbers.">
+      role="group" aria-label="Tomorrow's forecast as a lit ridge: the solid line is the most likely value each hour, the haze around it the 80 percent range, the dashed line Fingrid's forecast. The flat view has the same numbers.">
       <color attach="background" args={['#070B10']} />
       <ambientLight intensity={0.5} color="#DCE6EF" />
       <hemisphereLight args={['#C9D8E6', '#070B10', 0.45]} />

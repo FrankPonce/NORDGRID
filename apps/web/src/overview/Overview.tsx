@@ -5,7 +5,8 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { api, type GridForecast, type MarketScene, type OptimiseResult } from '../api'
 import { fmtDate } from '../format'
 import { forecastDay, startDay } from '../start'
-import { homeInsight, marketInsight, tomorrowInsight } from '../insight'
+import { useT } from '../i18n'
+import { homeInsight, marketInsight, mean, tomorrowInsight } from '../insight'
 
 const Market3D = lazy(() => import('../market/Market3D'))
 
@@ -16,7 +17,8 @@ function Row({ scale, question, answer, href, onClick }: { scale: string; questi
   return <li>{href ? <a href={href}>{body}</a> : onClick ? <button onClick={onClick}>{body}</button> : <div>{body}</div>}</li>
 }
 
-export default function Overview({ gl, run, demo, reducedMotion, onSheet }: { gl: boolean; run: OptimiseResult | null; demo: boolean; reducedMotion: boolean; onSheet: (s: 'invest' | 'lab' | 'brief') => void }) {
+export default function Overview({ gl, run, demo, reducedMotion, onSheet }: { gl: boolean; run: OptimiseResult | null; demo: boolean; reducedMotion: boolean; onSheet: (s: 'invest' | 'brief') => void }) {
+  const { t, lang, num, eur, date, time } = useT()
   const [scene, setScene] = useState<MarketScene | null>(null)
   const [f, setF] = useState<GridForecast | null>(null)
   useEffect(() => { // the same days the Market and Forecast screens open on, so each row's promise is kept behind it
@@ -28,36 +30,44 @@ export default function Overview({ gl, run, demo, reducedMotion, onSheet }: { gl
   const rec = f?.test_record
   const err = rec?.deployed ? rec.mae[rec.deployed] : null
   const ci = rec?.mae_vs_reference_ci95
+  // the English findings are composed sentences; Finnish gets its own short ones from the same numbers
+  const fin = lang === 'fi'
+  const wait = t('Loading…')
+  const fiAvg = scene ? mean(scene.zones.FI.price) : null, seAvg = scene?.zones.SE1 ? mean(scene.zones.SE1.price) : null
+  const peak = f ? f.p50.reduce<number>((b, v, i) => ((v ?? -1) > (f.p50[b] ?? -1) ? i : b), 0) : 0
   return (
     <main className="overview">
       {gl && scene && (
         <div className="stage" aria-hidden="true">
           <Suspense fallback={null}><Market3D scene={scene} hour={HOUR} focus={null} onFocus={() => {}} reducedMotion={reducedMotion} bare /></Suspense>
-          <p className="stage-note">Brighter = dearer electricity, at {scene.hours_local[HOUR]} on {fmtDate(scene.day)}</p>
+          <p className="stage-note">{t('Brighter = dearer electricity, at {t} on {d}', { t: scene.hours_local[HOUR], d: fin ? date(scene.day) : fmtDate(scene.day) })}</p>
         </div>
       )}
       <div className="overview-text">
-        <h1>Understand energy. Simulate decisions.</h1>
-        <p className="lede">An interactive laboratory for the Nordic power system: change the market, a house or a battery, and see what the models say it would do.</p>
+        <h1>{t('Understand energy. Simulate decisions.')}</h1>
+        <p className="lede">{t('An interactive laboratory for the Nordic power system: change the market, a house or a battery, and see what the models say it would do.')}</p>
         <ul className="scales">
-          <Row scale="Market" question="Why is electricity expensive, and what would change that?" href="#market"
-            answer={marketInsight(scene, HOUR)?.headline ?? 'Explore prices, flows and scenarios on the Nordic map.'} />
-          <Row scale="Household" question="How can I cut my electricity bill?" href="#home"
-            answer={homeInsight(run)?.headline ?? 'Solving the example house…'} />
-          <Row scale="Investment" question="Is a battery worth buying?" onClick={() => onSheet('invest')}
-            answer="Compare three batteries against a year of prices, including the cases that never pay back." />
-          <Row scale="Forecast" question="What will the grid need, hour by hour?" href="#tomorrow"
-            answer={tomorrowInsight(f)?.headline ?? 'Day-ahead demand and solar forecasts, with their track record.'} />
-          <Row scale="Research" question="How well can we predict the energy system?" onClick={() => onSheet('lab')}
-            answer={err != null && rec?.mae.fingrid_tso != null
+          <Row scale={t('Market')} question={t('Why is electricity expensive, and what would change that?')} href="#market"
+            answer={fin ? (fiAvg != null && seAvg != null ? t('Finland averaged {x} €/MWh, northern Sweden {y}.', { x: num(fiAvg), y: num(seAvg) }) : wait) : marketInsight(scene, HOUR)?.headline ?? 'Explore prices, flows and scenarios on the Nordic map.'} />
+          <Row scale={t('Household')} question={t('How can I cut my electricity bill?')} href="#home"
+            answer={fin ? (run ? t('On {d} a planned battery would have saved the example house {x}.', { d: date(run.day_local), x: eur(run.savings_eur) }) : wait) : homeInsight(run)?.headline ?? 'Solving the example house…'} />
+          <Row scale={t('Everyday')} question={t('When should I run the washing machine?')} href="#everyday"
+            answer={t('For homes without solar or a battery: cheap hours, spot or fixed price, and alerts.')} />
+          <Row scale={t('Community')} question={t('What if homes shared their solar and batteries?')} href="#community"
+            answer={t('Build a small community and see what sharing is worth, and who gets the gain.')} />
+          <Row scale={t('Investment')} question={t('Is a battery worth buying?')} onClick={() => onSheet('invest')}
+            answer={t('Compare three batteries against a year of prices, including the cases that never pay back.')} />
+          <Row scale={t('Forecast')} question={t('What will the grid need, hour by hour?')} href="#tomorrow"
+            answer={fin ? (f && f.p50[peak] != null ? t('Demand is highest at {t}, about {x} MW.', { t: time(f.hours_utc[peak]), x: num(f.p50[peak]!) }) : wait) : tomorrowInsight(f)?.headline ?? 'Day-ahead demand and solar forecasts, with their track record.'} />
+          <Row scale={t('Research')} question={t('How well can we predict the energy system?')} href="#lab"
+            answer={fin ? (err != null && rec?.mae.fingrid_tso != null ? t('The demand model misses by {x} MW on average, Fingrid by {y} MW.', { x: num(err), y: num(rec.mae.fingrid_tso) }) : wait) : err != null && rec?.mae.fingrid_tso != null
               ? <>On locked test data, the demand model misses by <em>{Math.round(err)} MW</em> on average; Fingrid's own forecast by {Math.round(rec.mae.fingrid_tso)} MW{ci && ci[0] < 0 && ci[1] > 0 ? ', too close to call a winner' : ''}.</>
               : 'Live forecasts are stored before the outcome is known, then scored.'} />
-          <Row scale="Community" question="What if households shared their batteries?" answer="Planned. There is no model behind this yet." />
         </ul>
         <p className="overview-foot">
-          {scene && <>{demo ? 'Synthetic demo data' : 'Historical replay'} for {fmtDate(scene.day)}. </>}
-          <button className="linklike" onClick={() => onSheet('brief')}>Read the market brief</button>.{' '}
-          Software and AI agents get the same numbers through the <a href="/docs">REST API</a> and an MCP server.{' '}
+          {scene && <>{t(demo ? 'Synthetic demo data' : 'Historical replay')}{fin ? ', ' : ' for '}{fin ? date(scene.day) : fmtDate(scene.day)}. </>}
+          <button className="linklike" onClick={() => onSheet('brief')}>{t('Read the market brief')}</button>.{' '}
+          {fin ? <a href="/docs">{t('Software and AI agents get the same numbers through the REST API and an MCP server.')}</a> : <>Software and AI agents get the same numbers through the <a href="/docs">REST API</a> and an MCP server.</>}{' '}
           Terrain: NOAA ETOPO 2022.
         </p>
       </div>

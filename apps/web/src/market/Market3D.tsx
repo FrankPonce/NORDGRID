@@ -368,7 +368,7 @@ type Props = { scene: MarketScene; hour: number; ghostFi?: number; /** the model
 export default function Market3D({ resetKey = 0, ...props }: Props & { resetKey?: number }) {
   return (
     <Canvas shadows dpr={[1, 1.75]} camera={{ position: [1.5, 30, 24], fov: 32 }} onPointerMissed={() => props.onFocus(null)}
-      aria-label="3D market map on real terrain: zones lit by price, interconnector flows as particle streams. The flat map offers the same data.">
+      role="group" aria-label="3D market map on real terrain: zones lit by price, interconnector flows as particle streams. The flat map offers the same data.">
       <color attach="background" args={['#070B10']} />
       {/* studio light from local Lightformers: soft reflections without downloading an HDR */}
       <Environment resolution={128} frames={1}>

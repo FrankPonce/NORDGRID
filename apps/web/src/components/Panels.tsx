@@ -1,50 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { useDialog } from './useDialog'
-import { fmtDate } from '../format'
-import { api, type BenchResult, type Briefing } from '../api'
-
-// ---------------------------------------------------------------- lab (continuous evaluation)
-export function Lab({ onClose }: { onClose: () => void }) {
-  const box = useDialog<HTMLDivElement>(onClose)
-  const [b, setB] = useState<BenchResult | null>(null)
-  const [err, setErr] = useState<string | null>(null)
-  useEffect(() => { api.benchmarks().then((r) => setB(r.payload)).catch((e) => setErr(e.message)) }, [])
-  return (
-    <div className="sheet" ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="lab-h">
-      <div className="sheet-body">
-        <header className="sheet-head">
-          <h2 id="lab-h">How well can we predict the energy system?</h2>
-          <button className="tok" onClick={onClose} aria-label="Close"><X size={16} /></button>
-        </header>
-        <p className="small">Live forecasts are stored permanently before the outcome is known, then scored when it is published. Replays of past data use only what was known at the time and are scored separately.</p>
-        {err && <p className="warn" role="alert">{err}</p>}
-        {!b && !err && <p className="small" role="status">Checking every stored forecast against its tamper seal. This takes a few seconds…</p>}
-        {b && ([['B01', 'Day-ahead electricity price', '€/MWh', 2], ['B03', 'Finnish electricity demand', 'MW', 0]] as const).map(([id, title, unit, dp]) => {
-          const board = b[id]
-          return board && (
-            <section key={id}>
-              <h3>{title}</h3>
-              {(['prospective', 'backtest'] as const).map((t) => (board[t].models.length === 0 ? (
-                <p key={t} className="small">{t === 'prospective' ? `Live forecasts: none scored yet, ${board[t].pending_predictions} waiting for the outcome.` : 'Replay of past data: none stored.'}</p>
-              ) : (
-                <table key={t} className="board">
-                  <caption>{t === 'prospective' ? 'Live forecasts' : 'Replay of past data'}</caption>
-                  <thead><tr><th scope="col">Model</th><th scope="col">Average error {unit}</th><th scope="col">RMSE</th><th scope="col">Bias</th><th scope="col">Days</th><th scope="col">Period</th></tr></thead>
-                  <tbody>{board[t].models.map((m) => (
-                    <tr key={m.model}><th scope="row">{m.model}</th><td>{m.mae.toFixed(dp)}</td><td>{m.rmse.toFixed(dp)}</td><td>{m.bias.toFixed(dp)}</td><td>{m.origins}</td>
-                      <td>{fmtDate(m.first_target.slice(0, 10))} to {fmtDate(m.last_target.slice(0, 10))}</td></tr>
-                  ))}</tbody>
-                </table>
-              )))}
-            </section>
-          )
-        })}
-        {b && <p className="fine">Hash chain over {b.chain.checked.toLocaleString('en-GB')} stored forecasts: {b.chain.ok ? 'intact' : 'BROKEN'}.</p>}
-      </div>
-    </div>
-  )
-}
+import { api, type Briefing } from '../api'
 
 // ---------------------------------------------------------------- market brief (fact-checked)
 function Markdown({ text }: { text: string }) {

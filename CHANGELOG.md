@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### Added
+- Scenario comparison page: the measured day beside up to four scenarios (price, generation, trade, CO2, household cost), and
+  what drove the price against a week earlier. `POST /v1/market/compare`, `GET /v1/market/drivers`.
+- Research lab as a full page built from the result files: eight questions with method, limits and command. `GET /v1/lab`.
+- Everyday page for homes without solar or a battery: when to run appliances, spot against fixed price, price alerts.
+- Community page: homes alone and together, four ways to split the gain, and who would do better by leaving.
+- CO2: Fingrid's intensity series, lowest-CO2 planning, cost against CO2 for a day.
+- Alerts with preview, consent, confirmation and retried delivery (app, ntfy, email).
+- T19: GRU and closed-form continuous-time networks tested against boosted trees (no clear difference, not used).
+- E1: battery value under uncertainty, including hourly replanning.
+- Finnish for the overview, everyday and community pages. Automated WCAG 2.1 AA scans of every page.
+- Python client (`nordgrid.sdk`), `llms.txt`, model cards, `docs/results.md`.
 - Overview page: one question per scale (market, household, investment, forecast, research), each with its current finding.
 - Market scenario presets, and what a scenario does to the household's bill: `POST /v1/market/household-impact`, MCP
   `market_household_impact`. No bill is shown when the model runs out of supply, because prices then sit at its ceiling.
@@ -11,6 +22,9 @@
 - Research lab shows the demand benchmark (B03); the lead over Fingrid is stated as not statistically clear.
 
 ### Changed
+- Demand ranges are calibrated: they held 65 % of the time at a nominal 80 %, now 81 %.
+- Household savings say that they assume perfect knowledge, and how much of them a real battery kept in our test.
+- Anonymous compute limit is 90 units a minute (was 30). Secondary text is brighter, and larger on phones.
 - Control-room redesign of every surface with own Blender models; larger findings, secondary controls under "More settings".
 - Opening the site without a hash or day shows the Overview; `Tomorrow` is now `Forecast` (the `#tomorrow` link still works).
 
@@ -19,6 +33,8 @@
   127.0.0.1 by default). Paths are now confined to the build.
 
 ### Fixed
+- A day whose mean price is negative no longer makes the optimiser unbounded.
+- Price source is asked only when a new day can exist, which stops its HTTP 429 refusals.
 - Browsers recheck the page after a rebuild instead of showing the previous version.
 - Hours without grid data read "no data" instead of 0 MW, averages skip them, and scenarios are held back on such days.
 - Every screen opens on the latest day with complete grid data (prices can arrive days before flows).

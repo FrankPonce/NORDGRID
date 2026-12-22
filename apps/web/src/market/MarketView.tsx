@@ -146,6 +146,7 @@ export default function MarketView({ reducedMotion, profile, onScenario, onBrief
         detail: short ? [`${num(sim.summary.unserved_mwh_scenario)} MWh unserved`, 'prices sit at the model ceiling, so they are not a forecast'] : [`net import ${sim.summary.mean_net_import_change_mw >= 0 ? '+' : ''}${num(sim.summary.mean_net_import_change_mw)} MW`, `hours split from SE1: ${sim.summary.hours_decoupled_from_SE1_base} to ${sim.summary.hours_decoupled_from_SE1_scenario}`, ...(published != null ? [`published average that day ${published.toFixed(0)} €/MWh`] : [])],
       } : marketInsight(scene, h)} />
       <div className="view-tools">
+        <a className="tok wide" href="#compare">Compare scenarios</a>
         <button className="tok wide" onClick={onBrief}>Market brief</button>
         {!flat && <button className="tok" onClick={() => { setFocus(null); setResetKey((k) => k + 1) }} aria-label="Reset the camera" title="Reset the camera"><RotateCcw size={15} /></button>}
         <button className="tok wide" onClick={() => setFlat(!flat)} aria-pressed={flat}>{flat ? <><Box size={15} /> Model</> : <><MapIcon size={15} /> Flat map</>}</button>

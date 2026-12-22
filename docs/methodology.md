@@ -24,5 +24,5 @@ solves slightly understate the value of carrying charge overnight.
 
 ## Forecast benchmark (B01)
 Forecasts of the next delivery day's 15-minute prices are stored immutably before gate closure (12:00 CET) and
-scored against the published price. Backtest and live tracks are reported separately. Current models are naive
-baselines; no learned model is claimed to beat them until it has been run through the same protocol.
+scored against the published price. Backtest and live tracks are reported separately. See `docs/results.md`
+for the results and `docs/model_cards/` for each model.

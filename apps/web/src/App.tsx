@@ -2,7 +2,7 @@ import { Box, RotateCcw, Rows3 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError, type OptimiseResult, type Profile, type SceneManifest } from './api'
 import { PartsTray, Receipt, TimeControl, type Draft } from './components/Chrome'
-import { Brief, Lab } from './components/Panels'
+import { Brief } from './components/Panels'
 import InvestSheet from './invest/InvestSheet'
 import TwoD from './components/TwoD'
 import MarketView from './market/MarketView'
@@ -12,11 +12,17 @@ import { helsinkiToday } from './format'
 import { DemoData } from './demo'
 import { startDay } from './start'
 import Overview from './overview/Overview'
+import { initialLang, Language, translator, type Lang } from './i18n'
+import './pages/pages.css'
 import type { AssetId } from './scene/HouseScene'
 
 // start downloading the 3D chunk (and its models) at boot, in parallel with the first solve
 const sceneChunk = import('./scene/HouseScene')
 const HouseScene = lazy(() => sceneChunk)
+const LabPage = lazy(() => import('./pages/LabPage'))
+const ComparePage = lazy(() => import('./pages/ComparePage'))
+const EverydayPage = lazy(() => import('./pages/EverydayPage'))
+const CommunityPage = lazy(() => import('./pages/CommunityPage'))
 
 const DEFAULT: Draft = { day: '', capacity: 10, power: 5, solar: 6, annual: 6000, heating: 'none', reserve: 1 }
 
@@ -49,9 +55,14 @@ const MODES = {
   simulation: ['Simulation', 'A model result: what would have happened with this battery or in this scenario.'],
   forecast: ['Forecast', 'A prediction for a day that has not happened yet, shown with the model’s track record.'],
   replayed: ['Forecast replay', 'What the model predicts for a past day from what was known at noon the day before. Computed now, not stored then.'],
+  results: ['Results', 'Scores of past forecasts and experiments, on data the models had not seen.'],
 } as const
 
-type Surface = 'overview' | 'home' | 'market' | 'tomorrow'
+const SURFACES = ['overview', 'market', 'compare', 'home', 'everyday', 'community', 'tomorrow', 'lab'] as const
+type Surface = (typeof SURFACES)[number]
+/** Pages that exist in Finnish as well. The others say that they do not. */
+const BILINGUAL: Surface[] = ['overview', 'everyday', 'community']
+const NAV: [Surface, string][] = [['overview', 'Overview'], ['market', 'Market'], ['home', 'Household'], ['everyday', 'Everyday'], ['community', 'Community'], ['tomorrow', 'Forecast']]
 
 export default function App() {
   const reducedMotion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
@@ -74,8 +85,9 @@ export default function App() {
   // no hash: the overview, unless the link asks for a specific day or sheet of the household
   const surfaceOf = (): Surface => {
     const h = location.hash.slice(1)
-    if (h === 'market' || h === 'tomorrow' || h === 'home' || h === 'overview') return h
+    if ((SURFACES as readonly string[]).includes(h)) return h as Surface
     const q = new URLSearchParams(location.search)
+    if (q.get('sheet') === 'lab') return 'lab' // the lab used to be a sheet: old links still work
     return q.has('day') || q.has('sheet') ? 'home' : 'overview'
   }
   const [surface, setSurface] = useState<Surface>(surfaceOf)
@@ -87,10 +99,16 @@ export default function App() {
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
-  // ?sheet=invest|lab|brief opens a sheet directly (shareable deep link)
-  const [sheet, setSheet] = useState<'invest' | 'lab' | 'brief' | null>(() => {
+  const [lang, setLang] = useState<Lang>(initialLang)
+  const { t } = translator(lang)
+  useEffect(() => {
+    document.documentElement.lang = BILINGUAL.includes(surface) ? lang : 'en'
+    try { localStorage.setItem('lang', lang) } catch { /* storage blocked */ }
+  }, [lang, surface])
+  // ?sheet=invest|brief opens a sheet directly (shareable deep link)
+  const [sheet, setSheet] = useState<'invest' | 'brief' | null>(() => {
     const q = new URLSearchParams(location.search).get('sheet')
-    return q === 'invest' || q === 'lab' || q === 'brief' ? q : null
+    return q === 'invest' || q === 'brief' ? q : null
   })
   const [resetKey, setResetKey] = useState(0)
   const [range, setRange] = useState({ min: '2023-01-01', max: helsinkiToday() })
@@ -166,20 +184,21 @@ export default function App() {
 
   // a phone's navigation scrolls sideways: keep the current page's tab in view
   useEffect(() => { document.querySelector('.masthead nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [surface])
-  const mode: keyof typeof MODES = surface === 'tomorrow' ? (pastForecast ? 'replayed' : 'forecast') : surface === 'home' || (surface === 'market' && scenario) ? 'simulation' : 'replay'
+  const mode: keyof typeof MODES = surface === 'tomorrow' ? (pastForecast ? 'replayed' : 'forecast') : surface === 'lab' ? 'results' : ['home', 'compare', 'everyday', 'community'].includes(surface) || (surface === 'market' && scenario) ? 'simulation' : 'replay'
   const internalOnly = meta?.sources.some((s) => s.redistribution === 'internal_only')
 
   // one status, not a switch: what kind of numbers these are. Phones show it on its own line under the navigation.
   const status = (
     <p className="modes">
-      {demo && <span className="demo" title="This server runs on made-up data. Nothing shown is a real price, flow or result.">Demo data</span>}
-      <span className="on" title={MODES[mode][1]}>{MODES[mode][0]}</span>
-      <span className="off" title="No live measurements are connected.">Not live</span>
+      {demo && <span className="demo" title="This server runs on made-up data. Nothing shown is a real price, flow or result.">{t('Demo data')}</span>}
+      <span className="on" title={MODES[mode][1]}>{t(MODES[mode][0])}</span>
+      <span className="off" title="No live measurements are connected.">{t('Not live')}</span>
     </p>
   )
 
   return (
     <DemoData value={demo}>
+    <Language value={lang}>
     <div className={`app${twoD ? ' mode-2d' : ''}`}>
       {gl && run && (
         // kept mounted (hidden + paused) in 2D mode: unmounting WebGL + HTML labels mid-render throws
@@ -194,16 +213,17 @@ export default function App() {
       <header className="masthead">
         <span className="wordmark">NORDGRID</span>
         <nav aria-label="Surfaces">
-          <a href="#overview" aria-current={surface === 'overview' ? 'page' : undefined} onClick={() => setSurface('overview')}>Overview</a>
-          <a href="#market" aria-current={surface === 'market' ? 'page' : undefined} onClick={() => setSurface('market')}>Market</a>
-          <a href="#home" aria-current={surface === 'home' ? 'page' : undefined} onClick={() => setSurface('home')}>Household</a>
-          <a href="#tomorrow" aria-current={surface === 'tomorrow' ? 'page' : undefined} onClick={() => setSurface('tomorrow')}>Forecast</a>
-          <button className="linklike" onClick={() => setSheet('invest')}>Investment</button>
-          <button className="linklike" onClick={() => setSheet('lab')}>Research lab</button>
+          {NAV.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={surface === id || (id === 'market' && surface === 'compare') ? 'page' : undefined} onClick={() => setSurface(id)}>{t(label)}</a>)}
+          <button className="linklike" onClick={() => setSheet('invest')}>{t('Investment')}</button>
+          <a href="#lab" aria-current={surface === 'lab' ? 'page' : undefined} onClick={() => setSurface('lab')}>{t('Research lab')}</a>
         </nav>
+        <span className="lang" role="group" aria-label={t('Language')}>
+          {(['en', 'fi'] as const).map((l) => <button key={l} lang={l} aria-pressed={lang === l} aria-label={l === 'en' ? 'EN, English' : 'FI, suomi'} onClick={() => setLang(l)}>{l.toUpperCase()}</button>)}
+        </span>
         {status}
       </header>
       <div className="mode-strip">{status}</div>
+      {lang === 'fi' && !BILINGUAL.includes(surface) && <p className="only-en" lang="fi">{t('This page is only in English for now.')}</p>}
 
       {surface === 'home' && <div className="view-tools home-tools">
         {!twoD && <button className="tok" onClick={() => setResetKey((k) => k + 1)} aria-label="Reset the camera" title="Reset the camera"><RotateCcw size={15} /></button>}
@@ -214,6 +234,12 @@ export default function App() {
 
       {surface === 'overview' && <Overview gl={gl} run={run} demo={demo} reducedMotion={reducedMotion} onSheet={setSheet} />}
       {surface === 'market' && <MarketView reducedMotion={reducedMotion} profile={toProfile(draft)} onScenario={setScenario} onBrief={() => setSheet('brief')} />}
+      <Suspense fallback={<div className="boot">…</div>}>
+        {surface === 'compare' && <ComparePage profile={toProfile(draft)} />}
+        {surface === 'everyday' && <EverydayPage />}
+        {surface === 'community' && <CommunityPage />}
+        {surface === 'lab' && <LabPage />}
+      </Suspense>
       {surface === 'tomorrow' && <TomorrowView reducedMotion={reducedMotion} onPast={setPastForecast} />}
 
       {surface === 'home' && <Insight question="How can I cut my electricity bill?" insight={homeInsight(run)} />}
@@ -234,15 +260,15 @@ export default function App() {
 
       {(surface === 'home') && !run && !error && <div className="boot">Solving the first schedule…</div>}
 
-      {surface !== 'overview' && <footer className="colophon">
+      {['home', 'market', 'tomorrow'].includes(surface) && <footer className="colophon">
         {demo ? 'Synthetic demo data: no prices, flows or forecasts here are market data' : <>Prices: published FI day-ahead{internalOnly ? ', private-use licence' : ''}{meta?.stale ? ', latest day not yet archived' : ''}</>}.{' '}
         3D models: <a href="/models/CREDITS.md" target="_blank" rel="noreferrer">NORDGRID, made in Blender</a>. Terrain: NOAA ETOPO 2022.
       </footer>}
 
       {sheet === 'invest' && <InvestSheet profile={toProfile(draft)} onClose={() => setSheet(null)} reducedMotion={reducedMotion} />}
-      {sheet === 'lab' && <Lab onClose={() => setSheet(null)} />}
       {sheet === 'brief' && <Brief onClose={() => setSheet(null)} />}
     </div>
+    </Language>
     </DemoData>
   )
 }

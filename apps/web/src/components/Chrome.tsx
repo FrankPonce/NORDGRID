@@ -1,9 +1,9 @@
 // The objects on the maquette's table: the receipt, the part tokens and the clock.
 import { BatteryCharging, CalendarDays, ChevronLeft, ChevronRight, Flame, Gauge, House, Minus, Pause, Play, Plus, ShieldCheck, SolarPanel, type LucideIcon } from 'lucide-react'
-import { useContext, useRef } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { DemoData } from '../demo'
 import { insightWindows } from '../insight'
-import type { OptimiseResult, Profile } from '../api'
+import { api, type Frontier, type OptimiseResult, type Profile } from '../api'
 import { eur, fmtDay, fmtTime } from '../format'
 
 // ---------------------------------------------------------------- receipt
@@ -14,6 +14,31 @@ const SHORT: Record<string, string> = {
   fixed_window: 'Fixed night charging',
   cheapest_period: 'Cheapest hours rule',
   optimised: 'NORDGRID schedule',
+}
+
+/** Cheapest against cleanest schedule for the same day. Loaded only when opened. */
+function CostCarbon({ run }: { run: OptimiseResult }) {
+  const [f, setF] = useState<Frontier | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const open = (e: { currentTarget: HTMLDetailsElement }) => {
+    if (e.currentTarget.open && !f && !err) api.costCarbon(run.profile, run.day_local).then((r) => setF(r.payload)).catch((x) => setErr(x.message))
+  }
+  const a = f?.points[0], b = f?.points[f.points.length - 1]
+  return (
+    <details className="others" onToggle={open}>
+      <summary><ChevronRight size={14} className="chev" aria-hidden="true" />Cheapest or lowest CO₂?</summary>
+      {err && <p className="fine">{err}</p>}
+      {!f && !err && <p className="fine" role="status">Planning the day again…</p>}
+      {f && a && b && <>
+        <dl className="lines small">
+          <dt>No battery</dt><dd className="fig">{eur(f.unplanned.cost_eur)}, {f.unplanned.co2_kg.toFixed(2)} kg</dd>
+          <dt>Lowest cost</dt><dd className="fig">{eur(a.cost_eur)}, {a.co2_kg.toFixed(2)} kg</dd>
+          <dt>Lowest CO₂</dt><dd className="fig">{eur(b.cost_eur)}, {b.co2_kg.toFixed(2)} kg</dd>
+        </dl>
+        <p className="fine">CO₂ is Fingrid’s average for the power used in Finland, {f.mean_intensity_g_per_kwh.toFixed(0)} g/kWh that day. It is an average, so the plant that really reacts may be cleaner or dirtier.</p>
+      </>}
+    </details>
+  )
 }
 
 export function Receipt({ run, index, stale, onVerdict }: { run: OptimiseResult; index: number; stale: boolean; onVerdict: () => void }) {
@@ -52,7 +77,8 @@ export function Receipt({ run, index, stale, onVerdict }: { run: OptimiseResult;
         <b>{fmtTime(iv.start_utc)}</b> {(iv.buy_eur_kwh * 100).toFixed(1)} c/kWh all-in. {p.optimised ? <>The battery {action}.</> : null}
       </p>
       <button className="verdict-btn" onClick={onVerdict}>Is it worth it for this house?</button>
-      <p className="fine">Simulated. Synthetic household, {demo ? 'synthetic prices' : 'real published prices'}. Includes VAT, network fee, tax, battery losses and wear.</p>
+      {p.optimised && <CostCarbon key={run.run_id} run={run} />}
+      <p className="fine">Simulated. Synthetic household, {demo ? 'synthetic prices' : 'real published prices'}. Includes VAT, network fee, tax, battery losses and wear.{p.optimised && <> The schedule knows the day’s use and sunshine in advance. A real battery has to guess, and in <a href="#lab">our test</a> it kept about three quarters of the saving or a little more.</>}</p>
     </section>
   )
 }
@@ -91,7 +117,7 @@ export function PartsTray({ draft, setDraft, stale, busy, onRun, minDay, maxDay 
     <section className="tray" aria-label="Parts on the table">
       <div className="token day wide" role="group" aria-label="Day">
         <span className="token-label"><CalendarDays size={14} strokeWidth={1.8} aria-hidden="true" />Day</span>
-        <button className="token-value as-button" onClick={() => dateRef.current?.showPicker?.()} aria-label={`Day ${draft.day}, open the calendar`}>
+        <button className="token-value as-button" onClick={() => dateRef.current?.showPicker?.()} aria-label={`${shortDay(draft.day)}${draft.day.slice(0, 4)}, open the calendar`}>
           {shortDay(draft.day)}<small>{draft.day.slice(0, 4)}</small>
         </button>
         <input ref={dateRef} className="sr-only" type="date" tabIndex={-1} value={draft.day} min={minDay} max={maxDay}

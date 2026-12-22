@@ -151,7 +151,7 @@ export default function Invest3D({ opts, towers, focus, onFocus, reducedMotion, 
   const n = opts.length
   return (
     <Canvas shadows dpr={[1, 1.75]} camera={{ position: [1.4, 6.2, 13.5], fov: 34 }} onPointerMissed={() => onFocus(-1)}
-      aria-label="Battery options as cabinets sized by kWh; after comparing, yearly savings stack up against a ribbon at the installed price. The table view has the same numbers.">
+      role="group" aria-label="Battery options as cabinets sized by kWh; after comparing, yearly savings stack up against a ribbon at the installed price. The table view has the same numbers.">
       <color attach="background" args={['#070B10']} />
       <fog attach="fog" args={['#070B10', 16, 34]} />
       <SoftShadows size={16} samples={10} focus={0.6} />
