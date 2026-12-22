@@ -53,13 +53,13 @@ when to charge a battery, whether it ever pays back, and what neighbours gain by
 
 | Page | Question | What you get |
 |---|---|---|
-| 🗺️ **Market** | Why is electricity expensive, and what would change that? | Prices and flows by zone; change wind, nuclear, demand or borders and see the modelled price, CO₂ and household bill. Compare up to four scenarios side by side |
-| 🏠 **Household** | How can I cut my electricity bill? | An optimal schedule for solar, battery and flexible loads, for cost or CO₂, with every quarter-hour in a table |
-| 🧺 **Everyday** | When should I run the washing machine? | The cheapest hours for each appliance, spot against fixed price, and price alerts. No solar or battery needed |
-| 🏘️ **Community** | What if homes shared their solar and batteries? | A 3D village you build yourself, run alone or together, with four ways to split the gain |
-| 🔋 **Investment** | Is a battery worth buying? | Three battery sizes against a year of prices, including when none of them pays back |
-| 📈 **Forecast** | What will the grid need, hour by hour? | Day-ahead demand and solar with ranges, beside Fingrid's own forecast and the track record |
-| 🧪 **Research lab** | How well can we predict the energy system? | Every experiment with its answer, method, limits and the command that reproduces it |
+| 🗺️&nbsp;**Market** | Why is electricity expensive, and what would change that? | Prices and flows by zone; change wind, nuclear, demand or borders and see the modelled price, CO₂ and household bill. Compare up to four scenarios side by side |
+| 🏠&nbsp;**Household** | How can I cut my electricity bill? | An optimal schedule for solar, battery and flexible loads, for cost or CO₂, with every quarter-hour in a table |
+| 🧺&nbsp;**Everyday** | When should I run the washing machine? | The cheapest hours for each appliance, spot against fixed price, and price alerts. No solar or battery needed |
+| 🏘️&nbsp;**Community** | What if homes shared their solar and batteries? | A 3D village you build yourself, run alone or together, with four ways to split the gain |
+| 🔋&nbsp;**Investment** | Is a battery worth buying? | Three battery sizes against a year of prices, including when none of them pays back |
+| 📈&nbsp;**Forecast** | What will the grid need, hour by hour? | Day-ahead demand and solar with ranges, beside Fingrid's own forecast and the track record |
+| 🧪&nbsp;**Research&nbsp;lab** | How well can we predict the energy system? | Every experiment with its answer, method, limits and the command that reproduces it |
 
 ---
 
