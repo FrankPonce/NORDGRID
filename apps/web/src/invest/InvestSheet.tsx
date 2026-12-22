@@ -7,7 +7,7 @@ import { api, type InvestResult, type Profile } from '../api'
 import { eur, fmtDate, num } from '../format'
 import { useDialog } from '../components/useDialog'
 import { DemoData } from '../demo'
-import { DEFAULT_OPTS, towerOf, type Opt } from './options'
+import { DEFAULT_OPTS, payloadOf, towerOf, type Opt } from './options'
 import { Insight, investInsight } from '../insight'
 
 const Invest3D = lazy(() => import('./Invest3D'))
@@ -44,10 +44,6 @@ export default function InvestSheet({ profile, scenario, onClose, reducedMotion 
 
   const key = JSON.stringify(opts)
   const stale = res != null && resFor !== key // results describe other options than the ones on the table
-  const payloadOpts = () => opts.map((o) => ({
-    label: o.label, capex_eur: o.capex,
-    battery: { capacity_kwh: o.capacity, max_charge_kw: o.power, max_discharge_kw: o.power, reserve_kwh: Math.min(1, o.capacity) },
-  }))
   const edit = (i: number, patch: Partial<Opt>) => setOpts(opts.map((o, j) => {
     if (j !== i) return o
     const n = { ...o, ...patch }
@@ -56,7 +52,7 @@ export default function InvestSheet({ profile, scenario, onClose, reducedMotion 
   const run = async () => {
     setBusy(true); setErr(null)
     try {
-      const r = await api.investments({ ...profile, battery: null }, payloadOpts())
+      const r = await api.investments({ ...profile, battery: null }, payloadOf(opts))
       setRes(r.payload); setResFor(key)
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
@@ -110,7 +106,7 @@ export default function InvestSheet({ profile, scenario, onClose, reducedMotion 
       <aside className="receipt invest-card" aria-label="Result for the selected battery">
         {!live && <>
           <h3>{stale ? 'Options changed' : 'Not compared yet'}</h3>
-          <p className="small">{stale ? 'The piles describe the previous options. Compare again to update them.' : `NORDGRID replays ${demo ? 'synthetic demo' : 'real Finnish'} prices of the last 365 days for this house, with and without each battery. The battery never knows the future.`}</p>
+          <p className="small">{stale ? 'The piles describe the previous options. Compare again to update them.' : `NORDGRID replays ${demo ? 'synthetic demo' : 'real Finnish'} prices of up to 365 days for this house, with and without each battery. The battery never knows the future.`}</p>
         </>}
         {selRow && (() => {
           const f = selRow.by_policy.optimised
@@ -142,8 +138,8 @@ export default function InvestSheet({ profile, scenario, onClose, reducedMotion 
             <button className="tok" aria-label="Next battery" disabled={focus >= opts.length - 1} onClick={() => setFocus(focus + 1)}><ChevronRight size={16} /></button>
           </div>
         )}
-        <button className="verdict-btn" onClick={run} disabled={busy}>{busy ? 'Replaying the last 365 days…' : stale ? 'Compare again' : 'Compare options'}</button>
-        <p className="small">Installed prices are assumptions; change them to the quotes you were given.{scenario && ' Your market scenario does not count here: one changed day cannot stand for a year of prices.'}</p>
+        <button className="verdict-btn" onClick={run} disabled={busy}>{busy ? 'Replaying the prices day by day…' : stale ? 'Compare again' : 'Compare options'}</button>
+        <p className="small">Installed prices are assumptions; use your own quotes. Income from balancing the grid is not counted.{scenario && ' Your market scenario does not count here: one changed day cannot stand for a year of prices.'}</p>
         {err && <p className="warn" role="alert">{err}</p>}
       </div>
 
@@ -185,7 +181,7 @@ export default function InvestSheet({ profile, scenario, onClose, reducedMotion 
         </section>
       )}
       {live && (
-        <p className="showroom-fine"><b>Every day of the last year.</b> {live.disclaimer} Period {live.method.sample_period.map(fmtDate).join(' to ')}.
+        <p className="showroom-fine"><b>{live.method.days >= 350 ? 'Every day of the last year.' : `Only ${live.method.days} days of prices, scaled up to a year.`}</b> {live.disclaimer} Period {live.method.sample_period.map(fmtDate).join(' to ')}.
           {live.method.skipped_days_missing_prices.length > 0 && ` ${live.method.skipped_days_missing_prices.length} days skipped for missing prices.`}</p>
       )}
     </div>

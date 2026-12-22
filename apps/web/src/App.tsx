@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { Maximize2, Minimize2 } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { api, type DataInfo } from './api'
 import type { Draft } from './components/Chrome'
 import DataNote from './components/DataNote'
@@ -13,6 +14,8 @@ import MarketView from './market/MarketView'
 import { areaOf, go, usePlace, type Place } from './route'
 import Household, { toProfile } from './simulate/Household'
 import ScaleBar, { ExploreBar } from './simulate/ScaleBar'
+import { Alone } from './scene/alone'
+import Tour from './tour/Tour'
 import TomorrowView from './tomorrow/TomorrowView'
 import './pages/pages.css'
 
@@ -48,6 +51,8 @@ function Credits({ info }: { info: DataInfo | null }) {
 
 /** Pages that exist in Finnish as well. The others say that they do not. */
 const BILINGUAL: Place[] = ['explore', 'simulate/community', 'simulate/household/appliances']
+/** Places whose 3D scene can have the window to itself. */
+const SCENIC: Place[] = ['explore/day', 'simulate/market', 'simulate/community', 'simulate/household']
 const NAV = [['explore', 'Explore'], ['simulate/market', 'Simulate'], ['research', 'Research']] as const
 
 export default function App() {
@@ -61,6 +66,22 @@ export default function App() {
   const [range, setRange] = useState({ min: '2023-01-01', max: helsinkiToday() })
   const [pastForecast, setPastForecast] = useState(false)
   const [brief, setBrief] = useState(() => new URLSearchParams(location.search).get('sheet') === 'brief')
+
+  const [stop, setStop] = useState<number | null>(() => (new URLSearchParams(location.search).has('tour') ? 0 : null)) // where the guided tour is; null = no tour
+  const [alone, setAlone] = useState(false) // the scene without its panels
+  const touring = stop != null, scenic = gl && SCENIC.includes(place), quiet = touring || (alone && scenic)
+  const endTour = useCallback(() => setStop(null), [])
+  useEffect(() => { // "?tour" starts it; it is not part of the address of what is on screen
+    const q = new URLSearchParams(location.search)
+    if (q.has('tour')) { q.delete('tour'); history.replaceState(null, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`) }
+  }, [])
+  useEffect(() => {
+    if (!alone || touring) return
+    if (!scenic) { setAlone(false); return }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setAlone(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [alone, scenic, touring])
 
   const [lang, setLang] = useState<Lang>(initialLang)
   const { t } = translator(lang)
@@ -103,7 +124,8 @@ export default function App() {
     <DemoData value={demo}>
     <Language value={lang}>
     <ExperimentProvider value={x}>
-    <div className={`app${bar ? ` has-bar in-${area}` : ''}`}>
+    <Alone value={quiet}>
+    <div className={`app${quiet ? ` is-quiet${touring ? ' is-tour' : ''}` : bar ? ` has-bar in-${area}` : ''}`}>
       <header className="masthead" lang={lang}>
         <a className="wordmark" href="#explore">NORDGRID</a>
         <nav aria-label={t('Main')}>
@@ -113,6 +135,7 @@ export default function App() {
           {(['en', 'fi'] as const).map((l) => <button key={l} lang={l} aria-pressed={lang === l} aria-label={l === 'en' ? 'EN, English' : 'FI, suomi'} onClick={() => setLang(l)}>{l.toUpperCase()}</button>)}
         </span>
         {status}
+        {scenic && !touring && <button className="tok quiet-key" aria-pressed={alone} onClick={() => setAlone(!alone)} title={t(alone ? 'Show the panels' : 'Only the scene')} aria-label={t(alone ? 'Show the panels' : 'Only the scene')}>{alone ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>}
       </header>
       {bar && (area === 'simulate' ? <ScaleBar place={place} onReset={reset} /> : <ExploreBar place={place} />)}
       <div className="mode-strip" lang={lang}>{status}</div>
@@ -122,8 +145,8 @@ export default function App() {
       <Language value={inFinnish ? lang : 'en'}>
       <Household active={house} gl={gl} draft={draft} setDraft={setDraft} reducedMotion={reducedMotion} range={range} onReset={reset} onVerdict={() => go('simulate/household/investment')} />
 
-      {place === 'explore' && <Explore gl={gl} demo={demo} info={info} reducedMotion={reducedMotion} profile={profile} onBrief={() => setBrief(true)} />}
-      {(place === 'explore/day' || place === 'simulate/market') && <MarketView key={place} reducedMotion={reducedMotion} profile={profile} observe={place === 'explore/day'} onBrief={() => setBrief(true)} />}
+      {place === 'explore' && <Explore gl={gl} demo={demo} info={info} reducedMotion={reducedMotion} profile={profile} onBrief={() => setBrief(true)} onTour={() => setStop(0)} />}
+      {(place === 'explore/day' || place === 'simulate/market') && <MarketView key={place} reducedMotion={reducedMotion} profile={profile} observe={place === 'explore/day'} fly={stop} onBrief={() => setBrief(true)} />}
       {place === 'explore/forecast' && <TomorrowView reducedMotion={reducedMotion} onPast={setPastForecast} />}
       <Suspense fallback={<div className="boot">…</div>}>
         {place === 'simulate/market/compare' && <ComparePage profile={profile} />}
@@ -138,9 +161,11 @@ export default function App() {
       </footer>}
 
       {place === 'simulate/household/investment' && <InvestSheet profile={profile} scenario={x.changed} onClose={() => go('simulate/household')} reducedMotion={reducedMotion} />}
+      {touring && <Language value={lang}><Tour stop={stop} setStop={setStop} demo={demo} profile={profile} place={place} reducedMotion={reducedMotion} onEnd={endTour} /></Language>}
       {brief && <Brief onClose={() => setBrief(false)} />}
       </Language>
     </div>
+    </Alone>
     </ExperimentProvider>
     </Language>
     </DemoData>

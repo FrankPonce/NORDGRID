@@ -3,12 +3,21 @@
 ## Unreleased
 
 ### Changed
+- **Explore opens on the picture.** The title, one sentence and two buttons over a full-width map; the experiments are a scroll away.
+- **The village and the house stand in a landscape.** Uneven grass, asphalt with markings, a stony shore, moving water, pools of lamp
+  light and sky reflections; forest beyond the house's price dial. All computed in the browser, no new downloads.
+- Small text is about 8 % larger and lighter on every page.
+- The battery verdict says what it leaves out (income from grid balancing) and, on short price histories, how few days it rests on.
 - **The solar forecast's range can be trusted more.** Its 80 % range held 65 % of the daylight hours; now 78 % (T20).
 - **Battery payback without hindsight.** Every quarter-hour of the last 365 days is replayed. The battery knows only published
   prices, its past week and its meter. Its electronics' own use is counted; wear is no longer subtracted on top of the purchase
   price. This replaces both the 36-day estimate, which was about 40 % too high for the default house, and the slower full-year job.
 
 ### Added
+- **Guided tour** (`?tour` starts it): the Nordics at night, a drop in Finnish wind, the village that pays the new prices, one house's
+  battery plan, and whether the battery is worth its price. It drives the real pages, so every number is computed on the spot.
+  Pause, step or leave at any point; with reduced motion it only moves when told to.
+- **Only the scene:** one button on every 3D page hides the panels. The finding, the clock and the data label stay.
 - **Real data on the public site**, and no longer made-up numbers by default: published prices for Finland, SE1, SE3 and NO4,
   measured demand, generation, flows and carbon intensity, today's and tomorrow's prices, replays from February 2025, and scenarios
   and forecasts built on them. The made-up set is a choice in the header. Sources are credited where their numbers are shown; raw

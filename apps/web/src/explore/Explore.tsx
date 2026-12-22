@@ -1,7 +1,7 @@
 // The way in: three questions to experiment with, over the power system they are about. Every finding is computed for the
 // day on the map by the same services the experiments use, and every number says what kind of number it is.
-import { ArrowRight, Pause, Play } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { ArrowDown, ArrowRight, Pause, Play } from 'lucide-react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api, demoAsked, type DataInfo, type GridForecast, type HouseholdImpact, type MarketScene, type Profile } from '../api'
 import { ASIS, toMarket, useExperiment, type Scenario } from '../experiment'
 import { useT } from '../i18n'
@@ -43,9 +43,10 @@ function usePricesNow(on: boolean) {
   return v
 }
 
-export default function Explore({ gl, demo, info, reducedMotion, profile, onBrief }: { gl: boolean; demo: boolean; info: DataInfo | null; reducedMotion: boolean; profile: Partial<Profile>; onBrief: () => void }) {
+export default function Explore({ gl, demo, info, reducedMotion, profile, onBrief, onTour }: { onTour: () => void; gl: boolean; demo: boolean; info: DataInfo | null; reducedMotion: boolean; profile: Partial<Profile>; onBrief: () => void }) {
   const { t, num, eur, date, time } = useT()
   const x = useExperiment()
+  const list = useRef<HTMLHeadingElement>(null)
   const [scene, setScene] = useState<MarketScene | null>(null)
   const [found, setFound] = useState<Partial<Record<Id, HouseholdImpact | null>>>({})
   const [f, setF] = useState<GridForecast | null>(null)
@@ -118,9 +119,16 @@ export default function Explore({ gl, demo, info, reducedMotion, profile, onBrie
         </div>
       )}
       <div className="explore-text">
-        <p className="eyebrow">{t('The Nordic energy system')}</p>
-        <h1>{t('Understand energy. Simulate decisions.')}</h1>
-        <h2>{t('Explore a scenario')}</h2>
+        <div className="hero">
+          <h1>{t('Understand energy. Simulate decisions.')}</h1>
+          <p className="lede">{t('Follow one change in the Nordic power system all the way to a household’s electricity bill.')}</p>
+          <p className="ways">
+            <button className="verdict-btn" onClick={onTour}><Play size={16} aria-hidden="true" />{t('Take the tour')}</button>
+            <button className="tok wide" onClick={() => { list.current?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' }); list.current?.focus({ preventScroll: true }) }}>{t('Explore a scenario')}<ArrowDown size={15} aria-hidden="true" /></button>
+          </p>
+        </div>
+        <div className="more-ways">
+        <h2 ref={list} tabIndex={-1}>{t('Explore a scenario')}</h2>
         <ul className="experiments">
           {EXPERIMENTS.map((e) => (
             <li key={e.id}><a href={href(e)} onClick={start(e)} onPointerEnter={() => setNear(e.id)} onPointerLeave={() => setNear(null)} onFocus={() => setNear(e.id)} onBlur={() => setNear(null)}>
@@ -142,6 +150,7 @@ export default function Explore({ gl, demo, info, reducedMotion, profile, onBrie
           <li><button className="linklike" onClick={onBrief}>{t('The market brief')}</button> <Kind of={demo ? 'Synthetic' : 'Published'} /><span>{t('The day in words, each number checked.')}</span></li>
           <li><a href="#research">{t('How far can you trust this?')}</a><span>{t('Every model tested against the simplest alternative, including the failures.')}</span></li>
         </ul>
+        </div>
       </div>
       {scene && <p className="stage-note">
         {gl && <button className="tok" onClick={() => setPlaying(!playing)} aria-label={t(playing ? 'Pause the day' : 'Play the day')}>{playing ? <Pause size={14} /> : <Play size={14} />}</button>}

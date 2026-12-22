@@ -62,7 +62,7 @@ const describe = (s: Scenario) => [
 const moreOrLess = (v: number) => (Math.abs(v) < 0.005 ? 'costs this house the same' : <>costs this house <em>{eur(Math.abs(v))} {v > 0 ? 'more' : 'less'}</em></>)
 
 /** `observe` (Explore) shows the day as it was. Without it (Simulate) the inputs can be changed. */
-export default function MarketView({ reducedMotion, profile, observe, onBrief }: { reducedMotion: boolean; profile?: Partial<Profile>; observe?: boolean; onBrief?: () => void }) {
+export default function MarketView({ reducedMotion, profile, observe, onBrief, fly }: { /** the guided tour's stop, which has its own camera */ fly?: number | null;  reducedMotion: boolean; profile?: Partial<Profile>; observe?: boolean; onBrief?: () => void }) {
   const demo = useContext(DemoData)
   const x = useExperiment()
   const { day, at, setAt } = x
@@ -138,7 +138,7 @@ export default function MarketView({ reducedMotion, profile, observe, onBrief }:
       {!flat && scene && (
         <div className="stage">
           <Suspense fallback={<div className="stage-loading">Setting up the market…</div>}>
-            <Market3D scene={scene} hour={h} ghostFi={ghost} baseFi={sim?.base.fi_price[Math.min(h, sim.base.fi_price.length - 1)]} focus={focus} onFocus={setFocus} reducedMotion={reducedMotion} resetKey={resetKey} village={observe ? undefined : 'Example village'} />
+            <Market3D scene={scene} hour={h} ghostFi={ghost} baseFi={sim?.base.fi_price[Math.min(h, sim.base.fi_price.length - 1)]} focus={focus} onFocus={setFocus} reducedMotion={reducedMotion} fly={fly} resetKey={resetKey} village={observe ? undefined : 'Example village'} />
           </Suspense>
         </div>
       )}

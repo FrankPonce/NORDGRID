@@ -85,7 +85,7 @@ export function Receipt({ run, index, stale, onVerdict }: { run: OptimiseResult;
       </p>
       <button className="verdict-btn" onClick={onVerdict}>Is it worth it for this house?</button>
       {p.optimised && !m && <CostCarbon key={run.run_id} run={run} />}
-      <p className="fine">Simulated. Synthetic household, {demo ? 'synthetic prices' : 'real published prices'}{m && ' plus the market model’s hourly change, spread evenly over each hour'}. Includes VAT, network fee, tax, battery losses and wear.{p.optimised && <> The schedule knows the day’s use and sunshine in advance. A real battery has to guess, and in <a href="#research">our test</a> it kept about three quarters of the saving or a little more.</>}</p>
+      <p className="fine">Simulated. Synthetic household, {demo ? 'synthetic prices' : 'real published prices'}{m && ' plus the market model’s hourly change, spread evenly over each hour'}. Includes VAT, network fee, tax, battery losses and wear.{p.optimised && <> The schedule knows the day’s use and sunshine in advance. A real battery has to guess, and in <a href="#research">our test</a> one that does kept 93 to 96% of the saving over a year.</>}</p>
     </section>
   )
 }

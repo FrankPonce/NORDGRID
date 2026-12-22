@@ -24,6 +24,8 @@ merged to `main` once the tests pass.
 - Python: `uv run --no-sync pytest`. Web: `cd apps/web; npx playwright test` (starts its own server on :8020).
 - The API on :8000 serves `apps/web/dist`, so run `npm run build` after a change.
 - A hidden browser pane draws no frames, so WebGL looks blank there. That is not a bug.
+- `tour/Tour.tsx` is the guided tour: it only changes the address and the shared experiment, never a page's contents.
+- `scene/surface.tsx` holds the computed ground, water and weathering; `scene/alone.ts` tells a scene that the panels are hidden.
 - `scene/handover.tsx` moves between scales. A scene that joins in needs a `<Handover>` with the spots it shares.
 - Models are built by `tools/blender/build_models.py`, terrain by `tools/terrain/build_market_terrain.py`.
 

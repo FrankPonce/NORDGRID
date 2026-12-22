@@ -9,6 +9,11 @@ export const DEFAULT_OPTS: Opt[] = [
   { label: '15 kWh', capacity: 15, power: 6, capex: 9000 },
 ]
 
+export const payloadOf = (opts: Opt[]) => opts.map((o) => ({
+  label: o.label, capex_eur: o.capex,
+  battery: { capacity_kwh: o.capacity, max_charge_kw: o.power, max_discharge_kw: o.power, reserve_kwh: Math.min(1, o.capacity) },
+}))
+
 /** Yearly cash flows exactly as services/home.py::_finance builds them (fade and escalation, undiscounted). */
 export function towerOf(row: FinanceRow, capex: number, fin: InvestResult['finance']): Tower {
   const deg = fin.annual_savings_degradation ?? 0

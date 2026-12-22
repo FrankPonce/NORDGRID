@@ -30,11 +30,17 @@ const closeup = async (p) => {
   await p.waitForTimeout(3000)
   await p.locator('.zone-note', { hasText: 'Finland' }).click()
 }
+const tour = async (p) => { // the stop after the wind has dropped
+  await p.getByRole('button', { name: 'Pause the tour' }).click()
+  await p.getByRole('button', { name: 'Next', exact: true }).click()
+  await p.locator('.tour').getByText('MW').waitFor({ timeout: 30000 })
+}
+const alone = async (p) => { await p.waitForTimeout(3000); await p.getByRole('button', { name: 'Only the scene' }).click() }
 const VILLAGE = (t) => `/?day=2026-04-02&t=${t}#simulate/community`
 const desk = { width: 1280, height: 800 }, phone = { width: 390, height: 844 }
 const VIEWS = [
   { id: 'closeup', label: 'Finland at night', note: 'Power stations sized by output, towns and roads lit as from space, and the village the next scale zooms into', url: '/?day=2026-04-02&t=21:00#simulate/market', size: { width: 1600, height: 900 }, act: closeup },
-  { id: 'overview', label: 'Explore', note: 'Three guided experiments, each with its finding', url: '/?day=2026-04-02#explore', size: desk },
+  { id: 'overview', label: 'Explore', note: 'The Nordic power system at night, and two ways in', url: '/?day=2026-04-02#explore', size: desk },
   { id: 'market', label: 'Market', note: 'Zone prices and interconnector flows on real terrain', url: MARKET, size: desk },
   { id: 'scenario', label: 'Market scenario', note: 'Twice the wind, followed through to one house’s bill', url: MARKET, size: desk, act: scenario },
   { id: 'home', label: 'Household', note: 'When to charge the battery, and what it saves', url: HOME, size: desk },
@@ -42,10 +48,10 @@ const VIEWS = [
   { id: 'tomorrow', label: 'Forecast', note: 'Day-ahead demand and solar, with the track record', url: TOMORROW, size: desk },
   { id: 'village', label: 'Community, noon', note: 'Homes sharing solar, a battery and car chargers', url: VILLAGE('12:00'), size: desk, act: village },
   { id: 'village-evening', label: 'Community, evening', note: 'Windows follow use, beads follow power', url: VILLAGE('21:00'), size: desk, act: village },
-  { id: 'compare', label: 'Compare scenarios', note: 'A measured day beside what-if days', url: '/?day=2026-04-02#simulate/market/compare', size: desk },
   { id: 'everyday', label: 'Appliances', note: 'When to run appliances, for homes without equipment', url: '/?day=2026-04-02#simulate/household/appliances', size: desk },
   { id: 'lab', label: 'Research', note: 'What was tested, and how far to trust it', url: '/#research', size: desk },
-  { id: 'home-table', label: 'Household, table view', note: 'The same numbers without 3D', url: HOME, size: desk, act: (p) => p.getByRole('button', { name: 'Table' }).click() },
+  { id: 'tour', label: 'Guided tour', note: 'Five stops from the Nordic grid to one battery’s economics', url: '/?day=2026-04-02&tour', size: desk, act: tour },
+  { id: 'home-alone', label: 'Household, only the scene', note: 'One button hides the panels', url: '/?day=2026-03-10&t=21:00#simulate/household', size: desk, act: alone },
   { id: 'phone-overview', label: 'Explore', url: '/?day=2026-04-02#explore', size: phone },
   { id: 'phone-market', label: 'Market', url: MARKET, size: phone },
   { id: 'phone-home', label: 'Household', url: HOME, size: phone },
@@ -59,7 +65,7 @@ const shoot = async (v) => {
   page.on('pageerror', (e) => console.error(v.id, e.message))
   await page.goto(base + v.url)
   if (!/#(simulate\/market\/compare|simulate\/household\/appliances|research)$/.test(v.url)) await page.locator('canvas:visible').first().waitFor({ timeout: 25000 }) // Home's canvas stays mounted but hidden elsewhere
-  await page.locator('.insight h1:visible, .explore h1:visible, .page h1:visible').first().waitFor({ timeout: 25000 })
+  if (v.id !== 'tour') await page.locator('.insight h1:visible, .explore h1:visible, .page h1:visible').first().waitFor({ timeout: 25000 })
   if (v.act) await v.act(page)
   await page.waitForTimeout(6000) // let the models load and the camera settle
   await page.screenshot({ path: join(shots, `${v.id}.png`) })
@@ -88,7 +94,7 @@ header p, footer, span { color: #a3b4c3 } .main { display: grid; grid-template-c
 figcaption { display: flex; gap: 14px; margin-top: 12px } footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid rgba(150,190,220,.2); font-size: 17px }
 </style><header><h1>NORDGRID</h1><p>Understand energy. Simulate decisions.</p></header>
 <div class="hero">${await figs('closeup')}</div>
-<div class="main">${await figs('overview', 'market', 'scenario', 'home', 'showroom', 'village', 'village-evening', 'tomorrow', 'compare', 'everyday', 'lab', 'home-table')}</div>
+<div class="main">${await figs('overview', 'tour', 'market', 'scenario', 'village', 'village-evening', 'home', 'home-alone', 'showroom', 'tomorrow', 'everyday', 'lab')}</div>
 <h2>On a phone</h2>
 <div class="more">${await figs('phone-overview', 'phone-market', 'phone-home', 'phone-village', 'phone-everyday')}</div>
 <footer>Live at nord-grid.vercel.app. Prices, flows, forecasts and savings shown here are synthetic demo data. Terrain: NOAA ETOPO 2022. Real results: the locked-test line on Forecast and everything in Research, scored on Fingrid data (CC BY 4.0) and published prices.</footer>`

@@ -25,6 +25,8 @@
 NORDGRID is an interactive laboratory for the Nordic power system. Switch off a nuclear reactor, and it models the new
 electricity price in Finland, what that does to a village sharing solar and batteries, and what it adds to one house's bill.
 
+**[Take the two-minute tour](https://nord-grid.vercel.app/?tour)**, or explore on your own.
+
 You see it as one continuous zoom: from a 3D map of the Nordics lit by its prices, into a village at night, into your own
 house. Behind the picture are a market model, a battery optimiser, forecasts tested against Finland's grid operator, and an
 API that gives people, programs and AI agents the same numbers.

@@ -6,9 +6,11 @@ import { Line, OrbitControls, PerformanceMonitor, useGLTF } from '@react-three/d
 import { drawnInSoftware, Handover, type Shared } from './handover'
 import { Html } from './Html'
 import { Warm } from './Warm'
+import { Alone } from './alone'
+import { grain, Sky, spotFade, Spots, Water, weather, weathered } from './surface'
 import { EffectComposer, TiltShift2 } from '@react-three/postprocessing'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { C } from '../palette'
 import { sunElevation } from './sun'
@@ -71,7 +73,7 @@ function useModel(file: string, tint?: string) {
         const c = src.clone()
         if (tint && src.name === 'Twin_Graphite') c.color.set(tint)
         if (src.name === 'Twin_Glass') { c.transparent = true; c.opacity = 0.35; c.depthWrite = false }
-        mats.set(own, c)
+        mats.set(own, weathered(c, 0.9, 0.7))
       }
       mesh.material = mats.get(own)!
     })
@@ -171,7 +173,7 @@ function Many({ file, at, lit }: { file: string; at: THREE.Matrix4[]; lit?: numb
   const { scene } = useGLTF(`${M}${file}.glb`)
   const parts = useMemo(() => {
     const a: { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }[] = []
-    scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) a.push({ geometry: m.geometry, material: (m.material as THREE.MeshStandardMaterial).clone() }) })
+    scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) a.push({ geometry: m.geometry, material: weathered((m.material as THREE.MeshStandardMaterial).clone(), 0.8, 0.8) }) })
     return a
   }, [scene])
   useEffect(() => { for (const p of parts) if (p.material.name === 'Emit_Window') { p.material.emissive.set('#FFC878'); p.material.emissiveIntensity = lit ?? 0 } }, [parts, lit])
@@ -223,7 +225,7 @@ function Shore({ color }: { color: THREE.Color }) {
 
 function Pines() {
   const { scene } = useGLTF(`${M}pine.glb`)
-  const parts = useMemo(() => { const a: THREE.Mesh[] = []; scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) a.push(o as THREE.Mesh) }); return a }, [scene])
+  const parts = useMemo(() => { const a: { uuid: string; geometry: THREE.BufferGeometry; material: THREE.Material }[] = []; scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) a.push({ uuid: m.uuid, geometry: m.geometry, material: weather((m.material as THREE.Material).clone(), { size: 1.6, amount: 0.3, foot: 1.1, other: [1.25, 1.12, 0.8] }) }) }); return a }, [scene])
   const spots = useMemo(() => {
     let seed = 7
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -235,8 +237,52 @@ function Pines() {
     }
     return out
   }, [])
-  return <>{parts.map((p) => <instancedMesh key={p.uuid} args={[p.geometry, p.material as THREE.Material, spots.length]} castShadow receiveShadow
+  const shade = useMemo(() => spots.map((s) => [s.elements[12], s.elements[14]] as [number, number]), [spots])
+  return <><Spots at={shade} size={2.3} color="#050A08" opacity={0.5} />{parts.map((p) => <instancedMesh key={p.uuid} args={[p.geometry, p.material, spots.length]} castShadow receiveShadow
     ref={(m) => { if (m) { spots.forEach((s, i) => m.setMatrixAt(i, s)); m.instanceMatrix.needsUpdate = true } }} />)}</>
+}
+
+/** Stones where the land meets the water. */
+function Stones() {
+  const at = useMemo(() => {
+    let seed = 23
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    return Array.from({ length: 130 }, () => {
+      const a = rnd() * Math.PI * 2, r = 13.15 + rnd() * 0.75, k = 0.09 + rnd() ** 3 * 0.34, o = new THREE.Object3D()
+      o.position.set(Math.cos(a) * r * 1.12, -0.05, Math.sin(a) * r); o.rotation.set(rnd() * 3, rnd() * 6, rnd() * 3); o.scale.set(k * 1.3, k * 0.8, k); o.updateMatrix()
+      return o.matrix.clone()
+    })
+  }, [])
+  const mat = useMemo(() => weather(new THREE.MeshStandardMaterial({ color: '#69737A', roughness: 0.95, flatShading: true }), { size: 0.3, amount: 0.35 }), [])
+  return <instancedMesh args={[undefined, mat, at.length]} castShadow receiveShadow ref={(m) => { if (m) { at.forEach((s, i) => m.setMatrixAt(i, s)); m.instanceMatrix.needsUpdate = true } }}><icosahedronGeometry args={[1, 0]} /></instancedMesh>
+}
+
+/** Ground materials keep one object, so the shader is prepared once; only their colour follows the daylight. */
+function useGround(day: number) {
+  const m = useMemo(() => {
+    const make = (repeat: number, size: number, amount: number, other?: [number, number, number]) => { const t = grain(repeat); return weather(new THREE.MeshStandardMaterial({ roughness: 1, map: t, bumpMap: t, bumpScale: 0.6 }), { size, amount, other }) }
+    return { grass: make(26, 3.4, 0.3, [1.3, 1.12, 0.72]), lawn: make(9, 1.1, 0.16, [1.12, 1.06, 0.85]), sand: make(30, 1.4, 0.3), road: make(1.5, 1.2, 0.18), square: make(5, 1.6, 0.16) }
+  }, [])
+  const set = (k: keyof typeof m, night: string, noon: string) => m[k].color.set(night).lerp(new THREE.Color(noon), day)
+  set('grass', '#1B2F29', '#4A7355'); set('lawn', '#24413A', '#5C8A62'); set('sand', '#2B2F2F', '#8C8371'); set('road', '#232B34', '#59636D'); set('square', '#2C353F', '#757F88')
+  return m
+}
+
+/** Paint on the asphalt. */
+const PAINT = (() => {
+  const a: [number, number, number, number][] = [] // x, z, width, depth
+  for (let x = -4; x <= 4; x += 1) a.push([x, -2.95, 0.42, 0.05], [x, 4.35, 0.42, 0.05])
+  for (let z = -1.2; z <= 2.7; z += 1) a.push([-5.65, z, 0.05, 0.42], [5.65, z, 0.05, 0.42])
+  for (let k = 0; k < 5; k++) a.push([-0.36 + k * 0.18, 5.15, 0.09, 0.5]) // crossing where the road comes in
+  for (let z = 6.2; z < 12.8; z += 1) a.push([0, z, 0.05, 0.42])
+  return a
+})()
+function Paint() {
+  return <instancedMesh args={[undefined, undefined, PAINT.length]} receiveShadow ref={(m) => {
+    if (!m) return
+    const o = new THREE.Object3D(); o.rotation.x = -Math.PI / 2
+    PAINT.forEach(([x, z, w, d], i) => { o.position.set(x, 0.008, z); o.scale.set(w, d, 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix) }); m.instanceMatrix.needsUpdate = true
+  }}><planeGeometry args={[1, 1]} /><meshStandardMaterial color="#B9C2C8" roughness={1} transparent opacity={0.55} depthWrite={false} /></instancedMesh>
 }
 
 function Tag({ at, tone, on, onClick, name, value, compact }: { at: [number, number, number]; tone?: string; on?: boolean; onClick?: () => void; name: string; value: string; compact?: boolean }) {
@@ -276,31 +322,37 @@ function World({ homes, flows, common, grid, startUtc, selected, onSelect, text,
   const cf = common.flow
   const tone = (f: Flows | null | undefined) => (!f || Math.abs(f.net) < 0.02 ? undefined : f.net < 0 ? (f.local > 0.5 ? IVORY : C.lilac) : f.local > 0.5 ? IVORY : C.amber)
   const anchors = useMemo(() => PLOTS.map((p) => { const d = V(-p.at[0], 0, 2 - p.at[1]).normalize(); return V(p.at[0] + d.x * 1.7, 0.06, p.at[1] + d.z * 1.7) }), [])
+  const soil = useGround(day)
   const ground = (night: string, noon: string) => new THREE.Color(night).lerp(new THREE.Color(noon), day)
   return (
     <>
-      <ambientLight intensity={0.5 + day * 0.4} color="#DCE6EF" />
+      <Sky k={0.18 + day * 0.4} />
+      <ambientLight intensity={0.42 + day * 0.3} color="#DCE6EF" />
       <hemisphereLight args={['#C9D8E6', '#0A0F14', 0.6]} />
       <directionalLight position={[-9, 14, 10]} intensity={0.8} color="#E6EEF5" />
       <directionalLight position={[8, 6, -10]} intensity={0.45} color="#7FA8C9" />
-      <directionalLight position={sun} intensity={0.35 + day * 1.7} color={day > 0.1 ? '#FFE9C4' : '#A9BCE0'} castShadow={!lite} shadow-mapSize={[1536, 1536]}
+      <directionalLight position={sun} intensity={0.35 + day * 2.2} color={day > 0.1 ? '#FFE9C4' : '#A9BCE0'} castShadow={!lite} shadow-mapSize={[1536, 1536]}
         shadow-camera-left={-15} shadow-camera-right={15} shadow-camera-top={15} shadow-camera-bottom={-15} shadow-camera-far={60} shadow-bias={-0.0005} />
 
       <mesh position={[0, -0.3, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[60, 64]} /><meshBasicMaterial color="#070B10" toneMapped={false} /></mesh>
-      <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.12, 1, 1]} receiveShadow><circleGeometry args={[13.4, 96]} /><meshStandardMaterial color={ground('#12211D', '#2A4338')} roughness={1} /></mesh>
+      <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.12, 1, 1]} receiveShadow><circleGeometry args={[13.4, 96]} /><primitive object={soil.grass} attach="material" /></mesh>
+      <mesh position={[0, -0.04, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.12, 1, 1]} receiveShadow><ringGeometry args={[13.3, 13.85, 96]} /><primitive object={soil.sand} attach="material" /></mesh>
+      <Stones />
       <Shore color={ground('#0F1A1A', '#22352F')} />
-      <mesh position={[0, -0.06, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.12, 1, 1]}><circleGeometry args={[15.3, 96]} /><meshStandardMaterial color={ground('#0B1A26', '#1D3F55')} roughness={0.35} metalness={0.2} /></mesh>
+      <group position={[0, -0.06, 0]}><Water color={ground('#0D2231', '#2F6179')} radius={15.3} scale={[1.12, 1, 1]} still={reducedMotion} /></group>
       <Suspense fallback={null}>
         <Town dark={1 - day} /><Sauna dark={dark} />
         <Many file="birch" at={BIRCHES} /><Many file="lamp" at={LAMP_AT} lit={dark ? 2.2 : 0.05} />
       </Suspense>
-      <mesh position={[0, 0, 0.7]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><shapeGeometry args={[roadShape, 24]} /><meshStandardMaterial color={ground('#1B222A', '#39434D')} roughness={0.95} /></mesh>
-      <mesh position={[0, -0.005, 8.9]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[0.95, 8.6]} /><meshStandardMaterial color={ground('#1B222A', '#39434D')} roughness={0.95} /></mesh>
-      <mesh position={[0, 0.004, 0.7]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[9, 5]} /><meshStandardMaterial color={ground('#222A32', '#48525B')} roughness={0.95} /></mesh>
+      <mesh position={[0, 0, 0.7]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><shapeGeometry args={[roadShape, 24]} /><primitive object={soil.road} attach="material" /></mesh>
+      <mesh position={[0, -0.005, 8.9]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[0.95, 8.6]} /><primitive object={soil.road} attach="material" /></mesh>
+      <Paint />
+      {dark && <Spots at={LAMP_SPOTS as [number, number][]} size={5.4} color="#FFC98A" opacity={0.17} light y={0.02} />}
+      <mesh position={[0, 0.004, 0.7]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[9, 5]} /><primitive object={soil.square} attach="material" /></mesh>
       <Suspense fallback={null}><Pines /><Handover id="community" shared={shared} /></Suspense>
 
       {PLOTS.map((p, i) => !used.has(i) ? (
-        <Line key={i} points={[[-1.5, -1.2], [1.5, -1.2], [1.5, 1.2], [-1.5, 1.2], [-1.5, -1.2]].map(([x, z]) => V(p.at[0] + x * Math.cos(p.turn) + z * Math.sin(p.turn), 0.01, p.at[1] - x * Math.sin(p.turn) + z * Math.cos(p.turn)))} color="#54776C" lineWidth={1} dashed dashSize={0.25} gapSize={0.2} />
+        <Line key={i} points={[[-1.5, -1.2], [1.5, -1.2], [1.5, 1.2], [-1.5, 1.2], [-1.5, -1.2]].map(([x, z]) => V(p.at[0] + x * Math.cos(p.turn) + z * Math.sin(p.turn), 0.01, p.at[1] - x * Math.sin(p.turn) + z * Math.cos(p.turn)))} color="#A9C7B6" lineWidth={1.4} dashed dashSize={0.25} gapSize={0.2} />
       ) : null)}
 
       {homes.map((h, i) => {
@@ -309,7 +361,8 @@ function World({ homes, flows, common, grid, startUtc, selected, onSelect, text,
         const here = h.kind === 'flat' ? flats.map((x) => x.h.key) : [h.key]
         return (
           <group key={h.kind === 'flat' ? 'flats' : h.key} position={[p.at[0], 0, p.at[1]]} rotation={[0, p.turn, 0]}>
-            <mesh position={[0, 0.002, 0.15]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[w * 2, 3.7]} /><meshStandardMaterial color={ground('#192E27', '#355646')} roughness={1} /></mesh>
+            <mesh position={[0, 0.002, 0.15]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[w * 2, 3.7]} /><primitive object={soil.lawn} attach="material" /></mesh>
+            <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[w * 2.5, 4.4, 1]} renderOrder={1}><planeGeometry /><meshBasicMaterial color="#040807" alphaMap={spotFade(0.35)} transparent opacity={0.55} depthWrite={false} /></mesh>
             {selected != null && here.includes(selected) && <Line points={[[-w, -1.7], [w, -1.7], [w, 2], [-w, 2], [-w, -1.7]].map(([x, z]) => V(x, 0.03, z))} color={C.turquoise} lineWidth={2.5} />}
             {h.kind === 'house' && <Suspense fallback={null}><Garden /></Suspense>}
             <group onClick={pick(h.key)} {...hover}>
@@ -351,7 +404,7 @@ function World({ homes, flows, common, grid, startUtc, selected, onSelect, text,
 
       {homes.map((h, i) => {
         const p = PLOTS[plotOf.get(h.key) ?? 0], k = flats.findIndex((x) => x.i === i), f = flows?.[i]
-        const y = h.kind === 'house' ? 3.15 : h.kind === 'block' ? 4.9 : 4.9 + (flats.length - 1 - k) * 1.2
+        const y = h.kind === 'house' ? 3.15 : h.kind === 'block' ? 4.9 : 4.9 + (flats.length - 1 - k) * 1.45
         return <Tag key={h.key} at={[p.at[0], y, p.at[1]]} tone={tone(f)} on={selected === h.key} compact={narrow && selected !== h.key} name={h.label} onClick={() => onSelect(selected === h.key ? null : h.key)} value={f ? text.kw(f.load) : '…'} />
       })}
       <Tag at={[0, 1.55, GATE.z - 0.9]} tone={grid.imp > 0.02 ? C.amber : grid.exp > 0.02 ? C.lilac : undefined} name={text.grid} value={text.kw(grid.imp > 0.02 ? grid.imp : grid.exp)} compact={narrow} />
@@ -360,15 +413,15 @@ function World({ homes, flows, common, grid, startUtc, selected, onSelect, text,
   )
 }
 
-function Fit() {
+function Fit({ alone }: { alone: boolean }) {
   const { camera, size } = useThree()
   useEffect(() => {
     const cam = camera as THREE.PerspectiveCamera, a = size.width / size.height
     cam.zoom = size.width < 961 ? Math.min(1.1, a * 0.78) : Math.min(0.92, a * 0.56, (size.width - 320) / 1217)
     // leave room for the panel on the right
-    if (size.width >= 961) cam.setViewOffset(size.width, size.height, 105, -36, size.width, size.height); else cam.setViewOffset(size.width, size.height, 0, -size.height * 0.05, size.width, size.height)
+    if (size.width >= 961) cam.setViewOffset(size.width, size.height, alone ? 0 : 105, alone ? 30 : -36, size.width, size.height); else cam.setViewOffset(size.width, size.height, 0, -size.height * 0.05, size.width, size.height)
     cam.updateProjectionMatrix()
-  }, [camera, size])
+  }, [camera, size, alone])
   return null
 }
 
@@ -376,6 +429,7 @@ function Fit() {
 const FOCUS = { start: [0, 0.5] as [number, number], end: [1, 0.5] as [number, number], taper: 0.46, blur: 0.2, samples: 11 }
 
 export default function VillageScene(props: Props) {
+  const alone = useContext(Alone)
   const [software] = useState(drawnInSoftware) // then draw only when something changes: beads stand still, the page answers
   const [blur, setBlur] = useState(!software)
   const [ready, setReady] = useState(false)
@@ -387,7 +441,7 @@ export default function VillageScene(props: Props) {
       onPointerMissed={() => props.onSelect(null)} role="group" aria-label={props.text.hint}>
       <color attach="background" args={['#070B10']} />
       <fog attach="fog" args={['#070B10', 48, 90]} />
-      <Fit />
+      <Fit alone={alone} />
       <World {...props} lite={!blur} />
       <Suspense fallback={null}><Warm files={FILES} inEffects={!software} onReady={() => setReady(true)} /></Suspense>
       {/* tilt-shift: the homes stay sharp, the near and far edges blur as in a photo of a miniature. Labels are page text, so never blurred */}

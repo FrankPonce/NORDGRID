@@ -7,8 +7,10 @@ import { Grid, Line, OrbitControls, useGLTF } from '@react-three/drei'
 import { Handover, type Shared } from './handover'
 import { Html } from './Html'
 import { Warm } from './Warm'
+import { Alone } from './alone'
+import { grain, Sky, spotFade, weather, weathered } from './surface'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { useEffect } from 'react'
+import { useContext, useEffect } from 'react'
 import { Suspense, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { Interval, Profile } from '../api'
@@ -37,6 +39,8 @@ const HOUSE_GLB = '/models/twin/house.glb' // own work, authored in Blender (too
 useGLTF.preload(HOUSE_GLB)
 const GARDEN_GLB = '/models/twin/garden.glb'
 useGLTF.preload(GARDEN_GLB)
+const PINE_GLB = '/models/twin/pine.glb'
+useGLTF.preload(PINE_GLB)
 const S = 0.6 // model metres -> scene units (the 9 m house is ~5.4 units wide)
 const K = S / 0.47 // anchors below were measured at S = 0.47
 
@@ -105,7 +109,7 @@ function TwinHouse({ load, lit, pvFrac, batteryState }: { load: number; lit: boo
       if (!mesh.isMesh) return
       mesh.castShadow = true
       mesh.receiveShadow = true
-      mesh.material = (mesh.material as THREE.Material).clone()
+      mesh.material = weathered((mesh.material as THREE.Material).clone(), 1.7, 1.3)
     })
     return m
   }, [scene])
@@ -115,9 +119,8 @@ function TwinHouse({ load, lit, pvFrac, batteryState }: { load: number; lit: boo
       if (!mesh.isMesh) return
       const mat = mesh.material as THREE.MeshStandardMaterial
       if (mat.name === 'Twin_Glass') {
-        mat.transparent = true // so the lit pane behind reads through
-        mat.opacity = 0.35
-        mat.depthWrite = false
+        mat.emissive.set('#FFB866') // the lit panes sit behind the frames, so the glass itself carries the glow, as in the village
+        mat.emissiveIntensity = lit ? 0.3 + Math.min(1, load / 3) * 0.9 : 0.03
       } else if (mat.name === 'Emit_Window') {
         mat.emissive.set('#FFB866')
         mat.emissiveIntensity = lit ? 0.25 + Math.min(1, load / 3) * 1.6 : 0.04
@@ -138,16 +141,48 @@ function Plot({ day }: { day: number }) {
   const { scene } = useGLTF(GARDEN_GLB)
   const model = useMemo(() => {
     const m = scene.clone(true)
-    m.traverse((o) => { o.castShadow = o.receiveShadow = true })
+    m.traverse((o) => { o.castShadow = o.receiveShadow = true; const x = o as THREE.Mesh; if (x.isMesh) x.material = weathered((x.material as THREE.Material).clone(), 0.9, 0.5) })
     return m
   }, [scene])
-  const grass = useMemo(() => new THREE.Color('#1C332B').lerp(new THREE.Color('#355646'), day), [day])
+  const turf = useMemo(() => { const t = grain(10); return weather(new THREE.MeshStandardMaterial({ roughness: 1, map: t, bumpMap: t, bumpScale: 0.6 }), { size: 1.9, amount: 0.22, other: [1.18, 1.08, 0.8] }) }, [])
+  const meadow = useMemo(() => { const m = turf.clone(); m.transparent = true; m.alphaMap = spotFade(0.88); m.depthWrite = false; return weather(m, { size: 2.6, amount: 0.34, other: [1.25, 1.1, 0.75] }) }, [turf])
+  turf.color.set('#24413A').lerp(new THREE.Color('#5C8A62'), day)
+  meadow.color.set('#1A302A').lerp(new THREE.Color('#446A50'), day)
   return (
     <group>
-      <mesh position={[0, 0.006, 0.29]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[7.36, 7.16]} /><meshStandardMaterial color={grass} roughness={1} /></mesh>
+      <mesh position={[0, 0.006, 0.29]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[7.36, 7.16]} /><primitive object={turf} attach="material" /></mesh>
+      {/* the meadow round the plot ends before the price dial, which stays on its dark plinth */}
+      <mesh position={[0, 0.003, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow renderOrder={-1}><circleGeometry args={[R + 0.35, 72]} /><primitive object={meadow} attach="material" /></mesh>
+      <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[8.2, 6.6, 1]} renderOrder={1}><planeGeometry /><meshBasicMaterial color="#040807" alphaMap={spotFade(0.4)} transparent opacity={0.38} depthWrite={false} /></mesh>
       <primitive object={model} scale={S} />
     </group>
   )
+}
+
+/** Forest beyond the dial, dark enough to leave the data alone, and open towards the viewer. */
+function Forest() {
+  const { scene } = useGLTF(PINE_GLB)
+  const { parts, at } = useMemo(() => {
+    const parts: { geometry: THREE.BufferGeometry; material: THREE.Material }[] = []
+    scene.traverse((o) => {
+      const x = o as THREE.Mesh
+      if (!x.isMesh) return
+      const k = (x.material as THREE.MeshStandardMaterial).clone(); k.color.lerp(new THREE.Color('#0A1218'), 0.66)
+      parts.push({ geometry: x.geometry, material: weather(k, { size: 3, amount: 0.35, foot: 2.4 }) })
+    })
+    let seed = 5
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    const at: THREE.Matrix4[] = [], o = new THREE.Object3D()
+    for (let i = 0; i < 900 && at.length < 90; i++) {
+      const a = rnd() * Math.PI * 2, r = 10.4 + rnd() ** 1.4 * 9, x = Math.cos(a) * r, z = Math.sin(a) * r
+      if (x * 0.5 + z * 0.87 > -4.5) continue // the camera stands to the south-east
+      o.position.set(x, -0.02, z); o.rotation.y = rnd() * 6; o.scale.setScalar(S * (0.6 + rnd() * 0.5)); o.updateMatrix(); at.push(o.matrix.clone())
+    }
+    return { parts, at }
+  }, [scene])
+  const floor = useMemo(() => { const t = grain(30); return weather(new THREE.MeshStandardMaterial({ color: '#14241F', roughness: 1, map: t, transparent: true, alphaMap: spotFade(0.3), depthWrite: false }), { size: 3.2, amount: 0.4, other: [1.2, 1.05, 0.8] }) }, [])
+  return <><mesh position={[-3, -0.015, -4]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={-3}><circleGeometry args={[27, 72]} /><primitive object={floor} attach="material" /></mesh>
+    {parts.map((p) => <instancedMesh key={p.geometry.uuid} args={[p.geometry, p.material, at.length]} ref={(m) => { if (m) { at.forEach((s, i) => m.setMatrixAt(i, s)); m.instanceMatrix.needsUpdate = true } }} />)}</>
 }
 
 /** Model-style annotation: a leader line from the asset to a label. */
@@ -286,12 +321,13 @@ function World(props: Props & { setDragging: (d: boolean) => void }) {
 
   return (
     <>
-      <ambientLight intensity={0.55 + day * 0.15} color="#DCE6EF" />
+      <Sky k={0.25 + day * 0.35} />
+      <ambientLight intensity={0.45 + day * 0.1} color="#DCE6EF" />
       <hemisphereLight args={['#C9D8E6', '#0A0F14', 0.55]} />
       {/* studio key + rim: the twin is always legible; time of day is the sun marker and the data, not darkness */}
       <directionalLight position={[-9, 14, 10]} intensity={0.9} color="#E6EEF5" />
       <directionalLight position={[8, 6, -10]} intensity={0.5} color="#7FA8C9" />
-      <directionalLight position={lightPos} intensity={day > 0 ? 0.35 + day * 1.5 : 0.4} color={day > 0.1 ? '#FFE9C4' : '#A9BCE0'} castShadow
+      <directionalLight position={lightPos} intensity={day > 0 ? 0.35 + day * 2 : 0.4} color={day > 0.1 ? '#FFE9C4' : '#A9BCE0'} castShadow
         shadow-mapSize={[2048, 2048]} shadow-camera-left={-10} shadow-camera-right={10} shadow-camera-top={10} shadow-camera-bottom={-10} shadow-bias={-0.0004} />
 
       {/* instrument floor: a dark disc with a fine survey grid, the price dial around it */}
@@ -299,9 +335,9 @@ function World(props: Props & { setDragging: (d: boolean) => void }) {
         <circleGeometry args={[40, 64]} />
         <meshBasicMaterial color="#070B10" toneMapped={false} />
       </mesh>
-      <mesh position={[0, -0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh position={[0, -0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={-2}>
         <circleGeometry args={[R + 1.9, 96]} />
-        <meshBasicMaterial color="#0B1118" toneMapped={false} />
+        <meshBasicMaterial color="#0B1118" toneMapped={false} transparent />
       </mesh>
       <Grid position={[0, 0, 0]} args={[2 * R, 2 * R]} cellSize={0.5} cellThickness={0.5} cellColor="#1A2632"
         sectionSize={2.5} sectionThickness={0.9} sectionColor="#24394A" fadeDistance={R * 1.6} fadeStrength={2} infiniteGrid={false} />
@@ -323,7 +359,7 @@ function World(props: Props & { setDragging: (d: boolean) => void }) {
         <Suspense fallback={null}>
           <TwinHouse load={iv.load_kw} lit={lit} pvFrac={kwp > 0 ? pvFrac : 0}
             batteryState={iv.charge_kw > 0.005 ? 'charge' : iv.discharge_kw > 0.005 ? 'discharge' : 'idle'} />
-          <Plot day={day} />
+          <Plot day={day} /><Forest />
           <Handover id="household" shared={SHARED} />
         </Suspense>
       </Selectable>
@@ -412,11 +448,12 @@ function FitToAspect() {
 }
 
 export default function HouseScene(props: Props) {
+  const alone = useContext(Alone)
   const [dragging, setDragging] = useState(false)
   const [ready, setReady] = useState(false)
   // on wide screens the model sits left of the receipt; on narrow screens it is centred
   const w = typeof window !== 'undefined' ? window.innerWidth : 1440
-  const target: [number, number, number] = w < 961 ? [0, 0.8, 0.6] : w < 1180 ? [3.2, 0.6, 2.0] : [2.2, 0.6, 1.2]
+  const target: [number, number, number] = w < 961 ? [0, 0.8, 0.6] : alone ? [0.5, 0.6, 2.1] : w < 1180 ? [3.2, 0.6, 2.0] : [2.2, 0.6, 1.2]
   return (<>
     {!ready && <div className="stage-loading">Setting up the model…</div>}
     <Canvas frameloop={props.paused || !ready ? 'never' : 'always'} shadows resize={{ offsetSize: true }} dpr={[1, 1.75]} gl={{ antialias: true }}
@@ -427,7 +464,7 @@ export default function HouseScene(props: Props) {
       <fog attach="fog" args={['#070B10', 52, 95]} />
       <FitToAspect />
       <World {...props} setDragging={setDragging} />
-      <Suspense fallback={null}><Warm files={[HOUSE_GLB, GARDEN_GLB]} inEffects={false} onReady={() => setReady(true)} /></Suspense>
+      <Suspense fallback={null}><Warm files={[HOUSE_GLB, GARDEN_GLB, PINE_GLB]} inEffects={false} onReady={() => setReady(true)} /></Suspense>
       <OrbitControls key={props.resetKey} enabled={!dragging} target={target} enablePan={false} minDistance={26} maxDistance={64}
         maxPolarAngle={1.1} minPolarAngle={0.35} />
     </Canvas>

@@ -182,7 +182,7 @@ export function tomorrowInsight(f: GridForecast | null): Insight | null {
 export function investInsight(res: InvestResult | null, stale: boolean): Insight {
   if (!res || stale) {
     return {
-      headline: <>Would a battery pay for itself here? <em>Compare</em> to replay the last 365 days of prices for this house.</>,
+      headline: <>Would a battery pay for itself here? <em>Compare</em> to replay up to 365 days of prices for this house.</>,
       detail: ['The battery plans from published prices and its own meter, as a real one would.'],
       prose: true,
     }

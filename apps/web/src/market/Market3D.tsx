@@ -374,12 +374,26 @@ function Village({ t, label, utc }: { t: Terrain; label: string; utc?: string })
   )
 }
 
-function Camera({ focus, resetKey, bare }: { focus: string | null; resetKey: number; bare?: boolean }) {
+function Camera({ focus, resetKey, bare, fly, still }: { focus: string | null; resetKey: number; bare?: boolean; fly?: number | null; still: boolean }) {
   const ref = useRef<CameraControls>(null)
   useEffect(() => {
     const c = ref.current
     if (!c) return
-    if (bare) { void c.setLookAt(window.innerWidth > 960 ? -1 : 0, 30, 25, window.innerWidth > 960 ? 0 : 0, 0, 0.6, false); return }
+    if (fly === 0) { // the tour opens low over the south coast and rises until the whole system is in view
+      const [x, z] = toWorld([24.9, 60.2])
+      c.smoothTime = 3.4
+      void c.setLookAt(x - 5, 5.5, z + 8, x + 0.5, 0, z - 2, false)
+      void c.setLookAt(x + 1.5, 24, z + 18, x - 1, 0, z - 1.5, !still)
+      return
+    }
+    if (fly === 1) { // down to the wind farms on the west coast
+      const [x, z] = toWorld(SITES.wind.at)
+      c.smoothTime = 1.6
+      void c.setLookAt(x + 3.5, 10, z + 12, x + 0.4, 0, z + 0.8, !still)
+      return
+    }
+    c.smoothTime = 0.6
+    if (bare) { void (window.innerWidth > 960 ? c.setLookAt(-5.4, 23, 21, -4, 0, 1.4, false) : c.setLookAt(0, 30, 25, 0, 0, 0.6, false)); return }
     if (!focus) {
       if (window.innerWidth < 961) void c.setLookAt(0.4, 28, 22, 0.2, 0, 0.6, true) // narrow: the panel sits beside the map, so centre it
       else void c.setLookAt(0.6, 31, 26, -0.2, 0, 0.4, true)
@@ -387,7 +401,7 @@ function Camera({ focus, resetKey, bare }: { focus: string | null; resetKey: num
     }
     const [x, z] = toWorld(ZONES[focus].label)
     void c.setLookAt(x + 3, 12, z + 11, x, 0.5, z, true) // eased dolly + pan, Cinemachine-style framing
-  }, [focus, resetKey, bare])
+  }, [focus, resetKey, bare, fly, still])
   return <CameraControls ref={ref} minDistance={6} maxDistance={55} maxPolarAngle={1.2} smoothTime={0.6} enabled={!bare} />
 }
 
@@ -415,7 +429,7 @@ function World({ scene, hour, ghostFi, baseFi, focus, onFocus, reducedMotion, ba
 }
 
 type Props = { scene: MarketScene; hour: number; ghostFi?: number; /** the model's price without the change: what the scenario compares with */ baseFi?: number; focus: string | null; onFocus: (z: string | null) => void; reducedMotion: boolean
-  /** the Overview's backdrop: no labels, no picking, fixed camera */ bare?: boolean
+  /** the Overview's backdrop: no labels, no picking, fixed camera */ bare?: boolean; /** stop of the guided tour */ fly?: number | null
   /** name of the example village; given where the next scale can be reached from the map */ village?: string }
 
 export default function Market3D({ resetKey = 0, ...props }: Props & { resetKey?: number }) {
@@ -434,7 +448,7 @@ export default function Market3D({ resetKey = 0, ...props }: Props & { resetKey?
       <Grid position={[0, -0.03, 0]} args={[60, 60]} cellSize={0.5} cellThickness={0.3} cellColor="#101922" sectionSize={2.5}
         sectionThickness={0.7} sectionColor="#1B2C3B" fadeDistance={40} fadeStrength={1.5} infiniteGrid={false} />
       <Suspense fallback={null}><World {...props} /></Suspense>
-      <Camera focus={props.focus} resetKey={resetKey} bare={props.bare} />
+      <Camera focus={props.focus} resetKey={resetKey} bare={props.bare} fly={props.fly} still={props.reducedMotion} />
       <EffectComposer multisampling={4}>
         <Vignette offset={0.35} darkness={0.5} />
       </EffectComposer>
