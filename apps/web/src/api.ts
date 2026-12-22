@@ -138,6 +138,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<Envelope<T>> {
   return body as Envelope<T>
 }
 
+const replays = new Map<string, ReturnType<typeof call<InvestResult>>>()
+
 export const api = {
   gridForecast: (task: 'demand' | 'solar', day?: string) =>
     call<GridForecast>(`/v1/grid/forecast?task=${task}${day ? `&day=${day}` : ''}`),
@@ -161,8 +163,17 @@ export const api = {
     call<{ explanations: { action: string; reason: string; binding_constraints: string[] }[] }>(
       `/v1/runs/${runId}/explain?interval_index=${index}`,
     ),
-  investments: (profile: Partial<Profile>, options: object[], terms: object = {}) =>
-    call<InvestResult>('/v1/home/investments', { method: 'POST', body: JSON.stringify({ profile, options, ...terms }) }),
+  // a year's replay is slow, and the tour and the Investment page ask the same question: one answer serves both
+  investments: (profile: Partial<Profile>, options: object[], terms: object = {}) => {
+    const body = JSON.stringify({ profile, options, ...terms })
+    let asked = replays.get(body)
+    if (!asked) {
+      asked = call<InvestResult>('/v1/home/investments', { method: 'POST', body })
+      replays.set(body, asked)
+      asked.catch(() => replays.delete(body))
+    }
+    return asked
+  },
   benchmarks: () => call<BenchResult>('/v1/benchmarks'),
   marketScene: (day?: string) => call<MarketScene>(`/v1/market/scene${day ? `?day=${day}` : ''}`),
   simulate: (body: SimulateBody) => call<SimResult>('/v1/market/simulate', { method: 'POST', body: JSON.stringify(body) }),

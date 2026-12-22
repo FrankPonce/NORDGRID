@@ -966,18 +966,22 @@ def compare_investments(
 
     q0, _, _ = problem(None, 0.0, 0.0)
     ref = _bills(y, q0, simulate(q0, np.zeros(q0.n), "no_battery"))
+    cases = [problem(bat, add_pv, own_w) for _, _, bat, add_pv, own_w, _ in todo]
+    with_battery = [k for k, c in enumerate(cases) if c[0].has_battery]
+    controlled = {}
+    if with_battery:
+        qs, loads, suns = zip(*(cases[k] for k in with_battery), strict=True)
+        plans = controller.replay_many(
+            list(qs), y["day"], y["hour"], list(loads), list(suns), market, lambda f: tick(0.05 + 0.85 * f)
+        )
+        controlled = {k: {"optimised": plans[0][i], "perfect": plans[1][i]} for i, k in enumerate(with_battery)}
     results = []
     for k, (label, capex, bat, add_pv, own_w, upkeep) in enumerate(todo):
-        q, load_seen, sun_seen = problem(bat, add_pv, own_w)
+        q = cases[k][0]
         by_policy = {}
-        for i, pol in enumerate(("optimised", "self_consumption", "perfect") if q.has_battery else ("no_battery",)):
-            tick((k + (i + 1) / 4) / len(todo))
-            if pol == "optimised":
-                sp = controller.replay(q, y["day"], y["hour"], load_seen, sun_seen, market)
-            elif pol == "perfect":
-                sp = controller.replay_perfect(q, market)
-            else:
-                sp = policy_setpoints(q, pol)
+        for pol in ("optimised", "self_consumption", "perfect") if q.has_battery else ("no_battery",):
+            tick(0.9 + 0.1 * k / len(todo))
+            sp = controlled[k][pol] if pol in controlled.get(k, ()) else policy_setpoints(q, pol)
             follow = pol == "self_consumption" or not (bat and bat.allow_export_from_battery)
             s = simulate(q, sp, pol, load_following_discharge=follow)
             broken = check_schedule(q, s)

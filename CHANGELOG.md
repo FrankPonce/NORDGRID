@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Changed
+- **The battery comparison is several times faster.** All sizes are replayed together, and reserve prices load without the rest of the
+  grid data. The results are the same.
+- Wording: the forecast ledger makes changes detectable, and balancing income needs qualifying equipment and an aggregator.
 - **Explore opens on the picture.** The title, one sentence and two buttons over a full-width map; the experiments are a scroll away.
 - **The village and the house stand in a landscape.** Uneven grass, asphalt with markings, a stony shore, moving water, pools of lamp
   light and sky reflections; forest beyond the house's price dial. All computed in the browser, no new downloads.

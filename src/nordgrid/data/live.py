@@ -242,7 +242,7 @@ class LiveStore(Store):
 
     # grid ---------------------------------------------------------------
     def _grid(self, metric: str, start: datetime, end: datetime) -> None:
-        self._shipped(start, end)
+        self._shipped(start, end, metric in RESERVE)
         if end <= self._t1 or not os.environ.get("FINGRID_API_KEY"):
             return
         now = utcnow()
@@ -279,23 +279,24 @@ class LiveStore(Store):
                 for g in group:
                     self._mark((g, d), (float("inf") if done else RETRY) if ok else FAILED_RETRY)
 
-    def _shipped(self, start: datetime, end: datetime) -> None:
-        """Copy the months of [start, end) that ship with the server into the tables, once each."""
+    def _shipped(self, start: datetime, end: datetime, reserve: bool = False) -> None:
+        """Copy the months of [start, end) that ship with the server into the tables, once each. Reserve prices go apart: the
+        payback replay needs a year of them and nothing else."""
         with self._locks["bundle"]:
             m = max(start, self._t0 or end).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
             while self._bundle and m < min(end, self._t1):
-                if m not in self._months:
-                    self._load_month(m)
-                    self._months.add(m)
+                if (m, reserve) not in self._months:
+                    self._load_month(m, reserve)
+                    self._months.add((m, reserve))
                 m = (m + timedelta(days=32)).replace(day=1)
 
-    def _load_month(self, m: datetime) -> None:
+    def _load_month(self, m: datetime, reserve: bool) -> None:
         a = max(m, self._t0)
         b = min((m + timedelta(days=32)).replace(day=1), self._t1)
         lo, n = int((a - self._t0).total_seconds() // 3600), int((b - a).total_seconds() // 3600)
         at = [a + timedelta(hours=k) for k in range(n + 1)]
         text, ingested, rows = [iso(t) for t in at], iso(self._t1), []
-        for metric in BUNDLED:
+        for metric in RESERVE if reserve else (*DAY, *SURPLUS):
             if metric not in self._bundle:
                 continue
             unit = src.FINGRID_DATASETS[metric][1] if metric in src.FINGRID_DATASETS else "kWh" if "kwh" in metric else "count"
@@ -306,7 +307,8 @@ class LiveStore(Store):
         with self.connect() as c:
             c.execute("BEGIN IMMEDIATE")
             c.executemany("INSERT OR IGNORE INTO observations VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", rows)
-            c.executemany("INSERT OR IGNORE INTO forecast_vintages VALUES (?,?,?,?,?,?,?,?,?,?,?)", self._weather_rows(at, text, lo))
+            if not reserve:
+                c.executemany("INSERT OR IGNORE INTO forecast_vintages VALUES (?,?,?,?,?,?,?,?,?,?,?)", self._weather_rows(at, text, lo))
             c.execute("COMMIT")
 
     # weather ------------------------------------------------------------

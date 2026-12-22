@@ -18,7 +18,9 @@ Results are set-points; `policies.simulate` turns them into a physical schedule 
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -85,119 +87,161 @@ def balancing_income(p: Problem, s: Schedule, m: Balancing) -> np.ndarray:
     return (up * m.up + down * m.down) * p.dt_h
 
 
-class _Battery:
-    def __init__(self, p: Problem):
-        b = p.battery
-        self.b, self.dt, self.grid = b, p.dt_h, p.grid
-        self.e = np.linspace(b.reserve_kwh, b.capacity_kwh, LEVELS)
-        step = self.e[1] - self.e[0]
-        self.delta = np.arange(-(LEVELS - 1), LEVELS) * step  # change in stored energy
-        self.index = np.arange(LEVELS)[None, :] - np.arange(LEVELS)[:, None] + LEVELS - 1  # [from, to]
-        corners = offers(b, self.power(self.delta)[self.index], self.e[:, None], self.e[None, :])
-        self.corners = np.moveaxis(corners, 1, 0).reshape(2, 3, -1) * p.dt_h  # [up or down, corner, from x to], kWh offered
+class _Batteries:
+    """Several batteries on the same connection, tariff and hours, worked out side by side. Arrays start with [battery, ...]."""
+
+    def __init__(self, ps: list[Problem]):
+        self.dt, self.grid, bs = ps[0].dt_h, ps[0].grid, [p.battery for p in ps]
+        names = ("capacity_kwh", "reserve_kwh", "max_charge_kw", "max_discharge_kw", "eta_charge", "eta_discharge", "wear_eur_per_kwh")
+        self.b = SimpleNamespace(**{k: np.array([[float(getattr(b, k))] for b in bs]) for k in names})
+        self.from_grid = np.array([[b.allow_grid_charging] for b in bs])
+        self.to_grid = np.array([[b.allow_export_from_battery] for b in bs])
+        self.e = np.linspace(self.b.reserve_kwh[:, 0], self.b.capacity_kwh[:, 0], LEVELS, axis=1)
+        self.step = self.e[:, 1:2] - self.e[:, :1]
+        # no battery moves more levels in one interval than its power allows
+        most = np.maximum(self.b.max_charge_kw * self.b.eta_charge, self.b.max_discharge_kw / self.b.eta_discharge) * self.dt
+        self.reach = min(LEVELS - 1, int(np.ceil((most / self.step).max() + 1e-6)))
+        self.delta = np.arange(-self.reach, self.reach + 1) * self.step  # change in stored energy
+        b3 = SimpleNamespace(**{k: v[:, :, None] for k, v in vars(self.b).items()})
+        to = np.clip(self.e[:, :, None] + self.delta[:, None, :], b3.reserve_kwh, b3.capacity_kwh)
+        c = offers(b3, self.power(self.delta)[:, None, :], self.e[:, :, None], to)
+        self.corners = np.moveaxis(c, 1, 0) * self.dt  # [up or down, corner, battery, from, change], kWh offered
+        self.row = np.arange(len(ps))
+        self.at = (self.row * LEVELS)[:, None]
 
     def power(self, delta):
         """AC power for a change in stored energy, + charge / - discharge, kW."""
         return np.where(delta > 0, delta / self.b.eta_charge, delta * self.b.eta_discharge) / self.dt
 
-    def cost(self, power, net, buy, sell):
-        """EUR for one interval; infinite where the action is not allowed. `net` is use minus sun, kW."""
-        b, dt = self.b, self.dt
-        grid = net + power
+    def cost(self, net, buy, sell):
+        """EUR for one interval [interval, battery, change]; infinite where not allowed. `net` is use minus sun, kW."""
+        b, dt, power = self.b, self.dt, self.power(self.delta)[None]
+        net, buy, sell = net.T[:, :, None], buy[:, None, None], sell[:, None, None]
+        grid, need = net + power, np.maximum(net, 0)
         c = np.where(grid > 0, grid * buy, np.maximum(grid, -self.grid.export_limit_kw) * sell) * dt
         c = c + np.maximum(-power, 0) * dt * b.wear_eur_per_kwh
         bad = (power > b.max_charge_kw + 1e-9) | (power < -b.max_discharge_kw - 1e-9)
         bad = bad | ((power > 1e-9) & (grid > self.grid.import_limit_kw))
-        if not b.allow_grid_charging:
-            bad = bad | ((power > 1e-9) & (grid > 1e-9))
-        if not b.allow_export_from_battery:
-            bad = bad | ((power < -1e-9) & (power < -np.maximum(net, 0) - 1e-9))
-        return np.where(bad, np.inf, c)
+        bad = bad | (~self.from_grid & (power > 1e-9) & (grid > 1e-9))
+        bad = bad | (~self.to_grid & (power < -1e-9) & (power < -need - 1e-9))
+        c = np.where(bad, np.inf, c)
+        # without export, let a discharge step end exactly at zero import; the rest of the step is lost: conservative
+        part = ~self.to_grid & (power < -need - 1e-9) & (power > -need - self.step * b.eta_discharge / dt)
+        return np.where(part & (power >= -b.max_discharge_kw - 1e-9), need * dt * b.wear_eur_per_kwh, c)
 
     def values(self, net, buy, sell, up=None, down=None) -> np.ndarray:
-        """Cost still to come [interval, level] when the battery is run optimally from there; last row is zero."""
-        n = len(net)
-        c = self.cost(self.power(self.delta)[None, :], net[:, None], buy[:, None], sell[:, None])
-        if not self.b.allow_export_from_battery:  # let a discharge step end exactly at zero import
-            need = np.maximum(net, 0)[:, None]
-            pw = self.power(self.delta)[None, :]
-            part = (pw < -need - 1e-9) & (pw > -need - (self.e[1] - self.e[0]) * self.b.eta_discharge / self.dt)
-            full = np.maximum(need, 0) * self.dt * self.b.wear_eur_per_kwh  # the rest of the step is lost: conservative
-            c = np.where(part & (pw >= -self.b.max_discharge_kw - 1e-9), full, c)
+        """Cost still to come [interval, battery, level] when run optimally from there; last row is zero."""
+        n, r = len(buy), self.reach
+        c = self.cost(net, buy, sell)[:, :, None, :]
         if up is not None:  # an hour's prices repeat: work out each pair once
             pairs, which = np.unique(np.stack([up, down]), axis=1, return_inverse=True)
             which = which.ravel()
-            income = np.stack(
-                [(u * self.corners[0] + d * self.corners[1]).max(axis=0).reshape(LEVELS, LEVELS) for u, d in pairs.T]
-            )
-        v = np.zeros((n + 1, LEVELS))
+            income = [(u * self.corners[0] + d * self.corners[1]).max(axis=0) for u, d in pairs.T]
+        padded = np.full((n + 1, len(net), LEVELS + 2 * r), np.inf)  # leaving the battery's range costs infinitely much
+        v = padded[:, :, r : r + LEVELS]
+        v[n] = 0.0
+        reachable = np.lib.stride_tricks.sliding_window_view(padded, 2 * r + 1, axis=2)  # [interval, battery, from, change]
+        stay = np.empty(reachable.shape[1:])
         for t in range(n - 1, -1, -1):
-            stay = c[t][self.index] + v[t + 1]
+            np.add(c[t], reachable[t + 1], out=stay)
             if up is not None:
-                stay -= income[which[t]]
-            v[t] = stay.min(axis=1)
+                np.subtract(stay, income[which[t]], out=stay)
+            stay.min(axis=2, out=v[t])
         return v
 
-    def act(self, energy, net, buy, sell, after, up=0.0, down=0.0) -> tuple[float, float]:
-        """Best set-point now, given the value of energy afterwards; returns (power kW, energy after)."""
+    def act(self, energy, net, buy, sell, after, up=None, down=None) -> tuple[np.ndarray, np.ndarray]:
+        """Best set-points now, given the value of energy afterwards; returns (power kW, energy after)."""
         b, dt = self.b, self.dt
-        lo = -min(b.max_discharge_kw, max(0.0, energy - b.reserve_kwh) * b.eta_discharge / dt)
-        hi = min(b.max_charge_kw, max(0.0, b.capacity_kwh - energy) / (b.eta_charge * dt))
-        hi = min(hi, max(0.0, self.grid.import_limit_kw - net))
-        if not b.allow_grid_charging:
-            hi = min(hi, max(0.0, -net))
-        if not b.allow_export_from_battery:
-            lo = max(lo, -max(net, 0.0))
-        cand = np.empty(LEVELS + 2)
-        cand[:LEVELS] = self.e - energy
-        cand[:LEVELS] *= np.where(cand[:LEVELS] > 0, 1 / b.eta_charge, b.eta_discharge) / dt
-        cand[LEVELS:] = 0.0, -net  # rest, or follow the meter to zero import and export
+        energy, net = energy[:, None], net[:, None]
+        lo = -np.minimum(b.max_discharge_kw, np.maximum(0.0, energy - b.reserve_kwh) * b.eta_discharge / dt)
+        hi = np.minimum(b.max_charge_kw, np.maximum(0.0, b.capacity_kwh - energy) / (b.eta_charge * dt))
+        hi = np.minimum(hi, np.maximum(0.0, self.grid.import_limit_kw - net))
+        hi = np.where(self.from_grid, hi, np.minimum(hi, np.maximum(0.0, -net)))
+        lo = np.where(self.to_grid, lo, np.maximum(lo, -np.maximum(net, 0.0)))
+        cand = np.empty((len(net), LEVELS + 2))
+        cand[:, :LEVELS] = self.power(self.e - energy)
+        cand[:, LEVELS] = 0.0  # rest
+        cand[:, LEVELS + 1 :] = -net  # follow the meter to zero import and export
         cand = np.minimum(np.maximum(cand, lo), hi)
         charge, discharge = np.maximum(cand, 0.0), np.maximum(-cand, 0.0)
         grid = cand + net
         stored = energy + (charge * b.eta_charge - discharge / b.eta_discharge) * dt
         money = np.maximum(grid, 0.0) * buy + np.maximum(np.minimum(grid, 0.0), -self.grid.export_limit_kw) * sell
-        total = money * dt + discharge * (dt * b.wear_eur_per_kwh) + np.interp(stored, self.e, after)
-        if up or down:
+        where = np.minimum(np.maximum((stored - self.e[:, :1]) / self.step, 0.0), LEVELS - 1.0)
+        level = np.minimum(where.astype(np.intp), LEVELS - 2)
+        worth, level = after.ravel(), level + self.at
+        below = worth[level]
+        total = money * dt + discharge * (dt * b.wear_eur_per_kwh) + below + (where + self.at - level) * (worth[level + 1] - below)
+        if up is not None:
             c = offers(b, cand, energy, stored, self.grid.export_limit_kw + grid, self.grid.import_limit_kw - grid)
             total -= (up * c[:, 0] + down * c[:, 1]).max(axis=0) * dt
-        k = int(total.argmin())
-        return float(cand[k]), float(min(max(stored[k], b.reserve_kwh), b.capacity_kwh))
+        k = total.argmin(axis=1)
+        full = np.minimum(np.maximum(stored[self.row, k], b.reserve_kwh[:, 0]), b.capacity_kwh[:, 0])
+        return cand[self.row, k], full
+
+
+def replay_many(
+    ps: list[Problem],
+    day: np.ndarray,
+    hour: np.ndarray,
+    load_seen: list[np.ndarray],
+    sun_seen: list[np.ndarray],
+    extra: Balancing | None = None,
+    tick: Callable[[float], None] | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Set-points [battery, interval] for the whole period, first without hindsight, then knowing everything.
+
+    The problems share hours, prices, tariff and connection. `day` and `hour` are local; `*_seen` are what the controller
+    expects, kW. All batteries advance together, which is several times faster than one after another.
+    """
+    n, k, first = ps[0].n, len(ps), ps[0]
+    if any(q.n != n or q.dt_h != first.dt_h or q.grid != first.grid or q.tariff != first.tariff for q in ps) or any(
+        q.spot_eur_mwh is not first.spot_eur_mwh and not np.array_equal(q.spot_eur_mwh, first.spot_eur_mwh) for q in ps
+    ):
+        raise ValueError("replay_many needs problems with the same hours, prices, tariff and connection")
+    buy, sell = first.buy, first.sell
+    net = np.stack([q.load_kw - q.pv_kw for q in ps])
+    expected = np.stack([a - b for a, b in zip(load_seen, sun_seen, strict=True)])
+    plan, both = _Batteries(ps), _Batteries([*ps, *ps])
+    truth = plan.values(net, buy, sell, *((extra.up, extra.down) if extra else ()))
+    zero = np.zeros(n)
+    seen_up, seen_down = (extra.up_seen, extra.down_seen) if extra else (zero, zero)
+    up = np.stack([seen_up, extra.up if extra else zero])[:, None].repeat(k, 1).reshape(2 * k, 1, n)
+    down = np.stack([seen_down, extra.down if extra else zero])[:, None].repeat(k, 1).reshape(2 * k, 1, n)
+    per_day, net2 = round(24 / first.dt_h), np.concatenate([net, net])
+    out, energy = np.zeros((2 * k, n)), np.array([q.start_energy for q in ps] * 2, dtype=float)
+    after = np.empty((2 * k, LEVELS))
+    starts = np.r_[0, np.nonzero(np.diff(day))[0] + 1, n]
+    for d in range(len(starts) - 1):
+        if tick and d % 20 == 0:
+            tick(d / len(starts))
+        a, b = starts[d], starts[d + 1]
+        noon = a + int(np.searchsorted(hour[a:b], PUBLISH_HOUR))
+        known_next = starts[d + 2] if d + 2 < len(starts) and day[min(b, n - 1)] == day[a] + 1 else b
+        for i, j, known in ((a, noon, b), (noon, b, known_next)):
+            if i >= j:
+                continue
+            ahead = min(round(AHEAD_H / first.dt_h), known - a)
+            tail = np.arange(known - min(per_day, known - a), known)[:ahead]
+            idx = np.r_[np.arange(i, known), tail]
+            # reserve prices ahead are not known: today's expectation for the same time of day stands for them
+            like = i + (idx - i) % per_day if i + per_day <= n else np.minimum(idx, n - 1)
+            v = plan.values(expected[:, idx], buy[idx], sell[idx], *((seen_up[like], seen_down[like]) if extra else ()))
+            for t in range(i, j):
+                after[:k], after[k:] = v[t - i + 1], truth[t + 1]
+                paid = (up[:, :, t], down[:, :, t]) if extra else ()
+                out[:, t], energy = both.act(energy, net2[:, t], buy[t], sell[t], after, *paid)
+    return out[:k], out[k:]
 
 
 def replay(
     p: Problem, day: np.ndarray, hour: np.ndarray, load_seen: np.ndarray, sun_seen: np.ndarray, extra: Balancing | None = None
 ) -> np.ndarray:
-    """Set-points for the whole period. `day` and `hour` are local; `*_seen` are what the controller expects, kW."""
-    m, buy, sell = _Battery(p), p.buy, p.sell
-    net, expected = p.load_kw - p.pv_kw, load_seen - sun_seen
-    per_day = round(24 / p.dt_h)
-    up, down = (extra.up_seen, extra.down_seen) if extra else (np.zeros(p.n), np.zeros(p.n))
-    out, energy = np.zeros(p.n), p.start_energy
-    starts = np.r_[0, np.nonzero(np.diff(day))[0] + 1, p.n]
-    for d in range(len(starts) - 1):
-        a, b = starts[d], starts[d + 1]
-        noon = a + int(np.searchsorted(hour[a:b], PUBLISH_HOUR))
-        after = starts[d + 2] if d + 2 < len(starts) and day[min(b, p.n - 1)] == day[a] + 1 else b
-        for i, j, known in ((a, noon, b), (noon, b, after)):
-            if i >= j:
-                continue
-            ahead = min(round(AHEAD_H / p.dt_h), known - a)
-            tail = np.arange(known - min(per_day, known - a), known)[:ahead]
-            idx = np.r_[np.arange(i, known), tail]
-            # reserve prices ahead are not known: today's expectation for the same time of day stands for them
-            like = i + (idx - i) % per_day if i + per_day <= p.n else np.minimum(idx, p.n - 1)
-            v = m.values(expected[idx], buy[idx], sell[idx], *((up[like], down[like]) if extra else ()))
-            for t in range(i, j):
-                out[t], energy = m.act(energy, net[t], buy[t], sell[t], v[t - i + 1], up[t], down[t])
-    return out
+    """Set-points of one battery for the whole period, without hindsight."""
+    return replay_many([p], day, hour, [load_seen], [sun_seen], extra)[0][0]
 
 
 def replay_perfect(p: Problem, extra: Balancing | None = None) -> np.ndarray:
-    m, buy, sell, net = _Battery(p), p.buy, p.sell, p.load_kw - p.pv_kw
-    v = m.values(net, buy, sell, *((extra.up, extra.down) if extra else ()))
-    up, down = (extra.up, extra.down) if extra else (np.zeros(p.n), np.zeros(p.n))
-    out, energy = np.zeros(p.n), p.start_energy
-    for t in range(p.n):
-        out[t], energy = m.act(energy, net[t], buy[t], sell[t], v[t + 1], up[t], down[t])
-    return out
+    """Set-points of one battery that knows the whole period in advance."""
+    zero = np.zeros(p.n)
+    return replay_many([p], zero, zero, [zero], [zero], extra)[1][0]

@@ -60,6 +60,7 @@ Saving in EUR a year and payback, for homes without panels before. Same script.
 ## Limits
 * The price of 1 kW offered both ways all year fell from 297 EUR (2024) to 196 (2025) and 60 (2026). Any payback figure rests on
   what this market does next, and nobody knows that.
+* The income is not guaranteed. The battery and inverter must qualify for the reserve, and an aggregator must accept the home.
 * A household's offer is assumed to be accepted at the market price and too small to change it.
 * Fixed monthly fees, taxes, activation energy and the wear it causes are not counted. The aggregator must allow bill optimisation
   beside the reserve.

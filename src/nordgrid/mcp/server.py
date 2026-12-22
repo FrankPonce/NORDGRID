@@ -70,7 +70,7 @@ def market_get_prices(start: str, end: str, zone: str = "FI", as_of: str | None 
 
 @server.tool(
     name="market_get_forecast",
-    description="Committed (immutable) day-ahead price forecasts for a CET "
+    description="Committed (append-only) day-ahead price forecasts for a CET "
     "delivery day, labelled 'predicted' and separate from published prices.",
 )
 def market_get_forecast(day: str | None = None, model: str | None = None) -> dict:

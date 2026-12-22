@@ -51,6 +51,6 @@ a daily bill by €0.04 in the median and €0.61 at the 95th percentile; the ev
 If the model runs short of power, its price is only a ceiling, and no household or community result is given.
 
 ## Forecast benchmark (B01)
-Forecasts of the next delivery day's 15-minute prices are stored immutably before gate closure (12:00 CET) and
+Forecasts of the next delivery day's 15-minute prices are stored append-only before gate closure (12:00 CET) and
 scored against the published price. Backtest and live tracks are reported separately. See `docs/results.md`
 for the results and `docs/model_cards/` for each model.

@@ -102,7 +102,8 @@ difference is on its side.
 | Fingrid's CO₂ intensity, rebuilt from its sources | **within 2.1 g/kWh** | Fingrid's published series |
 
 The battery's payback swings because the market it earns from does. Keeping 1 kW on standby in both directions all year paid about
-€297 in 2024, €196 in 2025 and €60 in 2026, before the aggregator's share.
+€297 in 2024, €196 in 2025 and €60 in 2026, before the aggregator's share. The income is not guaranteed: it takes a battery and
+inverter that qualify for the reserve, and a contract with an aggregator.
 
 <sub>Homes are synthetic, prices are real, and paybacks are simulations. "Value kept" covers two homes over 350 days. The payback
 home uses 6,000 kWh a year and has 6 kWp of solar; the solar row uses the last 12 months' prices. Periods, methods and limits: [docs/results.md](docs/results.md)
@@ -136,7 +137,7 @@ flowchart LR
 - **One experiment, three scales.** A market scenario carries into the village and the house with the same day and settings, and
   an id that reproduces it. The link runs one way, and a sensitivity test shows how much its approximation matters.
 - **Forecasts tested without peeking.** A model sees only what was public at the time. Live predictions are stored before the
-  market closes, chained by hash so they cannot be edited, and scored later.
+  market closes and scored later. Each record carries the hash of the one before it, so changing an old one shows.
 - **Built for agents too.** An AI agent can run the same scenarios through MCP, and each answer carries its sources, units,
   assumptions and warnings.
 - **Fair sharing.** Neighbours can split the gain from a shared battery four ways, and every split adds up to the same total.

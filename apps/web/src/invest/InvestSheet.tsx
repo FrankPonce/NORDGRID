@@ -139,7 +139,7 @@ export default function InvestSheet({ profile, scenario, onClose, reducedMotion 
                 {selRow.by_policy.perfect && <><dt>If it knew the future</dt><dd>{eur(selRow.by_policy.perfect.annual_savings_eur, 0)}/yr</dd></>}
                 {!solar && <><dt>Own use, included</dt><dd>−{eur(selRow.own_use_eur_per_year, 0)}/yr</dd></>}
               </dl>
-              <p className="fine">{solar ? 'Compared with the same house without panels. Household tax credit not included; it can cover 40% of the installer’s labour.' : live!.balancing.counted ? 'Balancing: the battery stands by for Fingrid’s disturbance reserve. Last year’s prices, less a quarter for the company that sells it. In 2025 this market paid three times as much; it can move again.' : 'Income from balancing the grid is not counted: no reserve prices for this period.'}</p>
+              <p className="fine">{solar ? 'Compared with the same house without panels. Household tax credit not included; it can cover 40% of the installer’s labour.' : live!.balancing.counted ? 'Balancing: the battery stands by for Fingrid’s disturbance reserve. Last year’s prices, less a quarter for the company that sells it. In 2025 this market paid three times as much; it can move again. It takes a battery that qualifies and a contract with such a company, and is not guaranteed.' : 'Income from balancing the grid is not counted: no reserve prices for this period.'}</p>
               <p className="fine">Pile = yearly savings with {((live!.finance.annual_savings_degradation ?? 0) * 100).toLocaleString('en-GB')}% fade a year, not discounted (as the payback figure). "Value" discounts at {(live!.finance.discount_rate * 100).toFixed(0)}%. Click another option to see it.</p>
             </>
           )
