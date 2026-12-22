@@ -7,7 +7,7 @@ import { Grid, Line, OrbitControls, useGLTF } from '@react-three/drei'
 import { drawnInSoftware, Handover, type Shared } from './handover'
 import { Html } from './Html'
 import { Warm } from './Warm'
-import { Alone } from './alone'
+import { Alone, Bare } from './alone'
 import { grain, Sky, spotFade, weather, weathered } from './surface'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { useContext, useEffect } from 'react'
@@ -187,6 +187,7 @@ function Forest() {
 
 /** Model-style annotation: a leader line from the asset to a label. */
 function Note({ from, to, children, tone, onClick, compact }: { from: THREE.Vector3; to: THREE.Vector3; children: React.ReactNode; tone?: string; onClick?: () => void; compact?: boolean }) {
+  if (useContext(Bare)) return null
   return (
     <group>
       <Line points={[from, to]} color={tone ?? '#7C8FA0'} lineWidth={1} transparent opacity={0.7} />
@@ -298,7 +299,7 @@ function PriceRim({ intervals, index, onIndex, setDragging }: { intervals: Inter
   )
 }
 
-function World(props: Props & { setDragging: (d: boolean) => void; plain: boolean }) {
+export function World(props: Props & { setDragging: (d: boolean) => void; plain: boolean }) {
   const invalidate = useThree((st) => st.invalidate)
   useEffect(() => invalidate()) // a canvas drawing on demand does not notice what effects change
   const { intervals, index, profile, selected, onSelect, reducedMotion } = props
@@ -316,14 +317,14 @@ function World(props: Props & { setDragging: (d: boolean) => void; plain: boolea
   const reserveFrac = cap > 0 && bat ? bat.reserve_kwh / cap : 0
   const kwp = profile.solar.capacity_kwp
   const pvFrac = kwp > 0 ? iv.pv_used_kw / kwp : 0
-  const lit = day < 0.35
+  const lit = day < 0.35, bare = useContext(Bare)
   const fmt = (x: number) => (x < 0.005 ? '0' : x.toFixed(x < 10 ? 2 : 1))
   const sel = (id: AssetId) => onSelect(selected === id ? null : id)
   const narrow = useThree((st) => st.size.width) < 440
 
   return (
     <>
-      <Sky k={0.25 + day * 0.35} />
+      {!bare && <><Sky k={0.25 + day * 0.35} />
       <ambientLight intensity={0.45 + day * 0.1} color="#DCE6EF" />
       <hemisphereLight args={['#C9D8E6', '#0A0F14', 0.55]} />
       {/* studio key + rim: the twin is always legible; time of day is the sun marker and the data, not darkness */}
@@ -336,7 +337,7 @@ function World(props: Props & { setDragging: (d: boolean) => void; plain: boolea
       <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <circleGeometry args={[40, 64]} />
         <meshBasicMaterial color="#070B10" toneMapped={false} />
-      </mesh>
+      </mesh></>}
       <mesh position={[0, -0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={-2}>
         <circleGeometry args={[R + 1.9, 96]} />
         <meshBasicMaterial color="#0B1118" toneMapped={false} transparent />

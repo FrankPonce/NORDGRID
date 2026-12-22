@@ -1,8 +1,9 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
-// The slides are a plain page beside the app: /deck
+// The slides are a page of their own beside the app: /deck
 test('the slides step with the keyboard, keep their place in the address and pass an accessibility scan', async ({ page }) => {
+  test.slow() // eleven slides, each scanned, and CI draws the 3D without a graphics card
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -23,6 +24,19 @@ test('the slides step with the keyboard, keep their place in the address and pas
     const scan = await new AxeBuilder({ page }).analyze()
     expect(scan.violations.map((v) => `${n}: ${v.id} ${v.nodes[0].target}`)).toEqual([])
   }
+  expect(errors).toEqual([])
+})
+
+test('the camera has a place in the 3D world for every slide', async ({ page }) => {
+  test.slow() // the first picture needs every model, and CI draws it without a graphics card
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto('/deck')
+  await expect(page.locator('.room.on canvas')).toBeVisible({ timeout: 60_000 })
+  await expect(page.locator('#world')).toHaveCSS('background-image', 'none') // the still is gone
+  await page.keyboard.press('End')
+  await expect(page.locator('body')).toHaveAttribute('data-view', '10')
+  await page.waitForTimeout(2000) // the flight
   expect(errors).toEqual([])
 })
 

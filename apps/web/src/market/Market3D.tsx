@@ -405,7 +405,7 @@ function Camera({ focus, resetKey, bare, fly, still }: { focus: string | null; r
   return <CameraControls ref={ref} minDistance={6} maxDistance={55} maxPolarAngle={1.2} smoothTime={0.6} enabled={!bare} />
 }
 
-function World({ scene, hour, ghostFi, baseFi, focus, onFocus, reducedMotion, bare, village }: Props) {
+export function World({ scene, hour, ghostFi, baseFi, focus, onFocus, reducedMotion, bare, village }: Props) {
   const t = use(loadTerrain())
   const fi = scene.zones.FI
   const mix = useMemo(() => Object.fromEntries(Object.entries(fi.mix_mw).map(([k, v]) => [k, Math.max(0, v[hour] ?? 0)])), [fi, hour])

@@ -18,14 +18,12 @@
 html,body{height:100%;background:var(--bg);color:var(--text);font-family:Schibsted,system-ui,sans-serif;overflow:hidden;color-scheme:dark}
 a{color:var(--teal);text-underline-offset:.2em}
 :focus-visible{outline:2px solid var(--teal);outline-offset:4px;border-radius:4px}
-#world{position:fixed;inset:0;overflow:hidden}
-#world video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .9s ease,transform 1.5s var(--ease)}
-#world video.near{transform:scale(1.5)}#world video.far{transform:scale(.8)}#world video.on{opacity:1;transform:none}
-#world::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(7,11,16,.94),rgba(7,11,16,.46) 44%,transparent 76%)}
-body.plain #world video.on{opacity:.22}
+#world{position:fixed;inset:0;overflow:hidden;background:url(/deck/still.jpg) center/cover}
+.room{position:absolute;inset:0;background:var(--bg);opacity:0;transition:opacity .5s}.room.on{opacity:1}body.plain .room.on{opacity:.3}
+#world::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(7,11,16,.88),rgba(7,11,16,.5) 40%,transparent 72%),linear-gradient(0deg,rgba(7,11,16,.8),transparent 34%)}@media (max-aspect-ratio:1/1){#world::after{background:linear-gradient(0deg,rgba(7,11,16,.95),rgba(7,11,16,.6) 55%,transparent 85%)}}
 main{position:fixed;inset:0}
-section{position:absolute;inset:0;padding:clamp(64px,10vh,120px) var(--pad) clamp(76px,12vh,132px);display:flex;flex-direction:column;justify-content:flex-end;gap:clamp(12px,2.2vh,26px);visibility:hidden;opacity:0;transition:opacity .35s,visibility 0s .35s;overflow-y:auto}
-section.on{visibility:visible;opacity:1;transition:opacity .35s .15s}
+section{position:absolute;inset:0;padding:clamp(64px,10vh,120px) var(--pad) clamp(76px,12vh,132px);display:flex;flex-direction:column;justify-content:flex-end;gap:clamp(12px,2.2vh,26px);visibility:hidden;opacity:0;transition:opacity .15s,visibility 0s .15s;overflow-y:auto}
+section.on{visibility:visible;opacity:1;transition:opacity .2s .05s}
 h1,h2{font-weight:500;letter-spacing:-.03em;line-height:1.04;font-size:clamp(2.3rem,min(6.4vw,11.5vh),7rem);max-width:17ch;text-wrap:balance}
 h1{font-size:clamp(2.6rem,min(7.6vw,14vh),8.4rem)}
 section.dark h2{max-width:27ch;font-size:clamp(2.1rem,min(5.2vw,9.5vh),5.8rem)}
@@ -40,35 +38,34 @@ em{font-style:normal;color:var(--teal)}.lime{color:var(--lime)}
 .row>div{display:grid;gap:.5em}
 .label{font-size:clamp(.95rem,1.35vw,1.5rem);color:var(--soft)}
 /* words rise out of their own line */
-.w{display:inline-block;overflow:hidden;vertical-align:top;padding:0 .05em .16em;margin:0 -.05em -.16em}.w>span{display:inline-block;transform:translateY(118%);transition:transform .9s var(--ease);transition-delay:calc(var(--i)*55ms)}
+.w{display:inline-block;overflow:hidden;vertical-align:top;padding:0 .05em .16em;margin:0 -.05em -.16em}.w>span{display:inline-block;transform:translateY(118%);transition:transform .5s var(--ease);transition-delay:calc(var(--i)*22ms)}
 .in .w>span,.in.w>span{transform:none}
 [data-step],.first{--y:26px}
-.fx{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .9s var(--ease)}.fx.in{opacity:1;transform:none}
+.fx{opacity:0;transform:translateY(16px);transition:opacity .3s ease,transform .45s var(--ease)}.fx.in{opacity:1;transform:none}
 [data-step]:not(.in){pointer-events:none}
 /* day of prices */
 #bars{display:flex;align-items:flex-end;gap:.25%;height:clamp(90px,27vh,300px);width:100%}
-#bars i{flex:1;height:calc(var(--h)*1%);border-radius:3px 3px 0 0;transform-origin:bottom;transform:scaleY(0);transition:transform .7s var(--ease),background .5s,height .8s var(--ease);transition-delay:calc(var(--k)*16ms),0s,0s;background:var(--c)}
+#bars i{flex:1;height:calc(var(--h)*1%);border-radius:3px 3px 0 0;transform-origin:bottom;transform:scaleY(0);transition:transform .45s var(--ease),background .3s;transition-delay:calc(var(--k)*4ms),0s;background:var(--c)}
 .in #bars i,#bars.in i{transform:none}
-.bill #bars i{height:9%;background:var(--teal)}
+.bill #bars i{transform:scaleY(calc(9/var(--h)));background:var(--teal)}
 /* three scales */
 .scales{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(10px,1.6vw,28px);width:100%}
 .scales figure{display:grid;gap:.7em}
-.scales .pic{aspect-ratio:16/10;border-radius:10px;overflow:hidden;clip-path:inset(0 100% 0 0 round 10px);transition:clip-path 1.1s var(--ease)}
-.scales .in .pic,.scales figure.in .pic{clip-path:inset(0 0 0 0 round 10px)}
-.scales img{width:100%;height:100%;object-fit:cover;transform:scale(1.35);transition:transform 1.8s var(--ease);display:block}.scales .in img{transform:none}
+.scales .pic{aspect-ratio:16/10;border-radius:10px;overflow:hidden}
+.scales img{width:100%;height:100%;object-fit:cover;display:block}
 figcaption{font-size:clamp(.95rem,1.4vw,1.5rem);color:var(--soft)}figcaption b{display:block;color:var(--text);font-weight:500;font-size:1.25em}
-.meter{height:12px;border-radius:6px;background:rgba(150,190,220,.2);width:clamp(180px,26vw,460px);overflow:hidden}.meter i{display:block;height:100%;background:#6e9be8;border-radius:6px;transition:width 1.6s cubic-bezier(.5,0,.1,1)}
+.meter{height:12px;border-radius:6px;background:rgba(150,190,220,.2);width:clamp(180px,26vw,460px);overflow:hidden}.meter i{display:block;height:100%;background:#6e9be8;border-radius:6px;transform-origin:left;transition:transform .8s cubic-bezier(.5,0,.1,1)}
 /* payback */
 .pay{display:grid;gap:clamp(10px,1.8vh,20px);width:min(100%,1300px)}
 .pay div{display:grid;grid-template-columns:clamp(120px,24vw,420px) 1fr;align-items:center;gap:1.2em;font-size:clamp(.95rem,1.45vw,1.55rem);color:var(--soft)}
-.pay .bar{display:flex;align-items:center;gap:.7em;color:var(--text);white-space:nowrap}.pay .bar i{height:clamp(20px,4.2vh,44px);width:0;border-radius:4px;background:var(--blue);transition:width 1.3s var(--ease) .15s}
-.pay .in .bar i{width:calc(var(--v)*3.9%)}.pay .best i{background:var(--teal)}.pay .over i{background:repeating-linear-gradient(120deg,#3a5064 0 10px,#2a3c4c 10px 20px)}
+.pay .bar{display:flex;align-items:center;gap:.7em;color:var(--text);white-space:nowrap}.pay .bar i{height:clamp(20px,4.2vh,44px);width:calc(var(--v)*3.9%);transform:scaleX(0);transform-origin:left;border-radius:4px;background:var(--blue);transition:transform .6s var(--ease)}
+.pay .in .bar i{transform:none}.pay .best i{background:var(--teal)}.pay .over i{background:repeating-linear-gradient(120deg,#3a5064 0 10px,#2a3c4c 10px 20px)}
 /* one set of services */
 svg.flow{width:min(100%,1250px);height:auto;max-height:46vh;overflow:visible}
 svg text{fill:var(--text);font:500 26px Schibsted,sans-serif}svg .sub{fill:var(--dim);font-size:18px;font-weight:400}
-svg rect{fill:#0e151d;stroke:rgba(150,190,220,.3)}svg path{fill:none;stroke:var(--teal);stroke-width:2.5;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 1.2s var(--ease)}svg.in path{stroke-dashoffset:0}
+svg rect{fill:#0e151d;stroke:rgba(150,190,220,.3)}svg path{fill:none;stroke:var(--teal);stroke-width:2.5;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .6s var(--ease)}svg.in path{stroke-dashoffset:0}
 svg.in circle{animation:go 2.6s linear infinite}svg circle{fill:var(--teal);offset-rotate:0deg;opacity:0}@keyframes go{0%{offset-distance:0;opacity:0}12%,88%{opacity:1}100%{offset-distance:100%;opacity:0}}
-ul{list-style:none;padding:0;display:grid;gap:clamp(10px,2vh,22px);font-size:clamp(1.15rem,min(2.3vw,4vh),2.4rem);letter-spacing:-.01em;line-height:1.25}
+ul{list-style:none;padding:0;display:grid;gap:clamp(10px,2vh,22px);font-size:clamp(1.15rem,min(2.3vw,4vh),2.4rem);letter-spacing:-.01em;line-height:1.3}
 .btn{display:inline-block;padding:.75em 1.3em;border-radius:8px;background:var(--teal);color:#06201d;text-decoration:none;font-weight:600;font-size:clamp(1rem,1.3vw,1.35rem)}.btn.alt{background:rgba(255,255,255,.08);color:var(--text)}
 /* chrome */
 header{position:fixed;z-index:3;top:0;left:0;right:0;display:flex;justify-content:space-between;padding:clamp(16px,3vh,34px) var(--pad);font-size:clamp(.8rem,1vw,1.05rem);color:var(--dim);pointer-events:none}header a{color:var(--text);text-decoration:none;pointer-events:auto}
@@ -77,7 +74,8 @@ nav{position:fixed;z-index:3;left:var(--pad);right:var(--pad);bottom:clamp(14px,
 nav button{font:inherit;color:var(--text);background:rgba(255,255,255,.07);border:0;border-radius:6px;min-width:44px;height:44px;cursor:pointer;font-size:1.1rem}nav button:hover{background:rgba(255,255,255,.15)}
 .tag{padding:.25em .7em;border-radius:5px;background:var(--soft);color:#0b1118;font-weight:600;opacity:0;transition:opacity .4s}.tag.on{opacity:1}
 dialog{margin:auto;border:0;padding:0;background:#000;width:min(94vw,166vh);max-width:none;border-radius:10px;overflow:hidden}dialog::backdrop{background:rgba(3,5,8,.86)}dialog video{display:block;width:100%}dialog button{position:absolute;right:10px;top:10px;z-index:1;width:44px;height:44px;border:0;border-radius:6px;background:rgba(0,0,0,.6);color:#fff;font-size:1.2rem;cursor:pointer}
-@media (max-width:700px){section{padding-bottom:96px}#dots a.x{display:none}.scales{grid-template-columns:1fr;gap:12px}.scales .pic{aspect-ratio:16/5}svg text{font-size:36px}svg .sub{display:none}.pay div{grid-template-columns:1fr;gap:.3em}.pay .in .bar i{width:calc(var(--v)*3%)}h1,h2,section.dark h2{font-size:clamp(2rem,9.5vw,3.4rem)}}
+@media (max-width:1000px){svg .sub{display:none}}
+@media (max-width:700px){section{padding-bottom:96px}#dots a.x{display:none}.scales{grid-template-columns:1fr;gap:12px}.scales .pic{aspect-ratio:16/5}svg text{font-size:41px;letter-spacing:-.035em;transform:translateX(-14px)}.pay div{grid-template-columns:1fr;gap:.3em}.pay .bar i{width:calc(var(--v)*3%)}h1,h2,section.dark h2{font-size:clamp(2rem,9.5vw,3.4rem)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;transition-delay:0s!important;animation:none!important}svg circle{display:none}}
 @media print{html,body{overflow:visible;height:auto}main{position:static}section{position:relative;visibility:visible;opacity:1;height:100vh;break-after:page}#world,nav,header{display:none}.fx,.w>span{opacity:1!important;transform:none!important}}
 </style>
@@ -87,14 +85,14 @@ dialog{margin:auto;border:0;padding:0;background:#000;width:min(94vw,166vh);max-
 <header><a href="/" class="mark">NORDGRID</a><span class="tag" id="tag"></span></header>
 <main>
 
-<section data-bg="nordics" aria-label="Title">
+<section aria-label="Title">
   <h1 class="first">Understand energy. Simulate decisions.</h1>
   <p class="first">An interactive laboratory for the Nordic power system. Free and open source.</p>
   <p class="first"><a class="btn" id="film" href="/deck/nordgrid-film.mp4">Watch the one-minute film</a></p>
   <p class="fine first">Frank Ponce, 2026. Move with the arrow keys, a click on the arrows or a swipe.</p>
 </section>
 
-<section data-bg="lights" data-tag="Published prices" aria-label="The problem">
+<section data-tag="Published prices" aria-label="The problem">
   <h2 class="first"><span id="ninety">96 prices a day.</span></h2>
   <h2 data-step><em>One bill.</em></h2>
   <p data-step>Finland’s electricity price can change every quarter of an hour. Advice about batteries, solar panels and contracts rarely shows its assumptions, or how often it has been right.</p>
@@ -102,7 +100,7 @@ dialog{margin:auto;border:0;padding:0;background:#000;width:min(94vw,166vh);max-
   <p class="fine first">Finland, 20 March 2026, every quarter-hour: 8 to 114 €/MWh</p>
 </section>
 
-<section data-bg="lights" class="dark" aria-label="One change, three scales">
+<section class="dark" aria-label="One change, three scales">
   <h2 class="first">One change, followed through three scales</h2>
   <div class="scales">
     <figure class="first"><div class="pic"><img src="/deck/scale-market.jpg" alt="Map of the Nordic grid at night"></div><figcaption><b>The market</b>What happens to the price?</figcaption></figure>
@@ -111,7 +109,7 @@ dialog{margin:auto;border:0;padding:0;background:#000;width:min(94vw,166vh);max-
   </div>
 </section>
 
-<section data-bg="wind" data-tag="Simulation" aria-label="Market">
+<section data-tag="Simulation" aria-label="Market">
   <h2 class="first">Take away most of Finland’s wind</h2>
   <div class="row">
     <div class="first"><span class="label">Wind, share of what blew that day</span><span class="num big" data-count="100,25" data-at="1">100</span><span class="meter"><i style="width:100%"></i></span></div>
@@ -121,7 +119,7 @@ dialog{margin:auto;border:0;padding:0;background:#000;width:min(94vw,166vh);max-
   <p class="fine first">20 March 2026. Neighbouring countries’ prices stay as they were.</p>
 </section>
 
-<section data-bg="village" data-tag="Simulation" aria-label="Village">
+<section data-tag="Simulation" aria-label="Village">
   <h2 class="first">Four homes share what they have</h2>
   <div class="row">
     <div class="first"><span class="label">Each alone</span><span class="num big">€10.06</span></div>
@@ -131,14 +129,14 @@ dialog{margin:auto;border:0;padding:0;background:#000;width:min(94vw,166vh);max-
   <p class="fine first">The same day, at the prices with less wind. Synthetic homes.</p>
 </section>
 
-<section data-bg="house" data-tag="Simulation" aria-label="House">
+<section data-tag="Simulation" aria-label="House">
   <h2 class="first">Charge <em>10:30–16:15</em></h2>
   <h2 data-step>Use it <span class="lime">16:15–00:00</span></h2>
   <p data-step>A solver finds the cheapest plan for the day, €1.08 less for this house. Separate code then checks every physical limit.</p>
   <p class="fine first">Each bar in the ring is a quarter-hour; its height is the price. This plan knows the day in advance.</p>
 </section>
 
-<section data-bg="battery" data-tag="Simulation" aria-label="Investment">
+<section data-tag="Simulation" aria-label="Investment">
   <h2 class="first">Is the battery worth buying?</h2>
   <div class="pay">
     <div data-step><span>Prices of the last 12 months</span><span class="bar best" style="--v:14.7"><i></i><span class="num">14.7 years</span></span></div>
@@ -149,7 +147,7 @@ dialog{margin:auto;border:0;padding:0;background:#000;width:min(94vw,166vh);max-
   <p class="fine first">Payback of an 11.5 kWh, 10 kW battery at €6,700 in one example house using 6,000 kWh a year, with 6 kWp of solar. Balancing income needs a battery that qualifies and a contract with an aggregator.</p>
 </section>
 
-<section data-bg="forecast" data-tag="Forecast replay" aria-label="Forecasts">
+<section data-tag="Forecast replay" aria-label="Forecasts">
   <h2 class="first">Forecasts are stored first and scored later</h2>
   <div class="row">
     <div data-step><span class="num big" data-count="0,277000" data-at="0">277,000</span><span class="label">forecast values scored against what happened</span></div>
@@ -158,7 +156,7 @@ dialog{margin:auto;border:0;padding:0;background:#000;width:min(94vw,166vh);max-
   <p data-step>Ten megawatts apart is too close to call, and the site says so.</p>
 </section>
 
-<section data-bg="forecast" class="dark" aria-label="How it works">
+<section class="dark" aria-label="How it works">
   <h2 class="first">People, programs and AI agents get the same numbers</h2>
   <svg class="flow" data-step viewBox="0 0 1250 400" role="img" aria-label="The web app, the REST API and the MCP server all call the same services, which use the market model, the forecasts and the optimiser">
     <path pathLength="1" d="M290 65 C390 65 380 200 480 200"/><path pathLength="1" d="M290 200 H480"/><path pathLength="1" d="M290 335 C390 335 380 200 480 200"/>
@@ -176,7 +174,7 @@ dialog{margin:auto;border:0;padding:0;background:#000;width:min(94vw,166vh);max-
   <p class="fine first">Python, FastAPI and SQLite behind React and three.js. The 3D models are generated by code in Blender.</p>
 </section>
 
-<section data-bg="village" class="dark" aria-label="Limits">
+<section class="dark" aria-label="Limits">
   <h2 class="first">What it does not do yet</h2>
   <ul>
     <li data-step>It controls no devices, and the savings are simulations.</li>
@@ -185,7 +183,7 @@ dialog{margin:auto;border:0;padding:0;background:#000;width:min(94vw,166vh);max-
   </ul>
 </section>
 
-<section data-bg="nordics" aria-label="End">
+<section aria-label="End">
   <h1 class="first">Try your own what if</h1>
   <p class="first"><a class="btn" href="/">nord-grid.vercel.app</a> &nbsp; <a class="btn alt" href="https://github.com/FrankPonce/NORDGRID">Code on GitHub</a></p>
   <p class="fine first">Prices: Elpriset just nu.se, Hva koster strømmen.no, Pörssisähkövahti, Sähkötin. Grid data: Fingrid, CC BY 4.0. Weather: Open-Meteo. Terrain: NOAA ETOPO 2022. Town lights are an illustration. Voice and music in the film: ElevenLabs.</p>
@@ -194,42 +192,42 @@ dialog{margin:auto;border:0;padding:0;background:#000;width:min(94vw,166vh);max-
 <nav aria-label="Slides"><div id="dots"></div><span id="count" class="num" aria-live="polite" style="letter-spacing:0;color:var(--dim)"></span><button id="prev" aria-label="Back">←</button><button id="next" aria-label="Forward">→</button><button id="full" aria-label="Full screen">⛶</button></nav>
 <dialog id="cinema" aria-label="The film"><button aria-label="Close the film">✕</button><video controls playsinline preload="none" poster="/deck/film-poster.jpg"><source src="/deck/nordgrid-film.mp4" type="video/mp4"><track kind="captions" srclang="en" label="English" src="/deck/nordgrid-film.vtt"></video></dialog>
 <script>
+// what moves is a transform or an opacity wherever possible: the graphics card does those alone
 const P=[15.3, 13.1, 13.6, 14.0, 10.3, 13.9, 16.4, 17.8, 11.6, 13.2, 17.2, 26.0, 17.4, 25.0, 28.0, 30.0, 19.9, 28.1, 33.0, 39.0, 44.9, 50.0, 59.9, 86.5, 71.3, 92.5, 100.2, 103.8, 114.4, 103.9, 96.2, 89.5, 100.3, 88.0, 81.2, 66.7, 84.7, 75.3, 57.3, 59.6, 57.5, 45.0, 37.8, 28.0, 28.1, 27.3, 25.8, 18.4, 28.0, 28.0, 23.0, 18.4, 20.2, 18.2, 15.7, 15.1, 16.6, 17.3, 21.3, 26.0, 24.3, 26.0, 26.4, 28.5, 32.0, 35.0, 32.9, 30.1, 30.4, 29.7, 26.0, 17.8, 30.0, 25.2, 20.0, 16.5, 24.0, 18.2, 10.9, 8.3, 19.4, 13.3, 9.1, 8.3, 10.0, 11.3, 10.0, 9.4, 12.4, 11.3, 10.3, 9.9, 11.6, 12.4, 11.6, 10.1]
+window.dayPrices=P
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],still=matchMedia('(prefers-reduced-motion: reduce)').matches
-const slides=$$('section'),world=$('#world'),max=Math.max(...P)
+const slides=$$('section'),max=Math.max(...P)
 $('#bars').innerHTML=P.map((p,k)=>`<i style="--k:${k};--h:${(p/max*100).toFixed(1)};--c:rgb(${[58+132*p/max,92+130*p/max,124+121*p/max].map(Math.round)})"></i>`).join('')
 // headings: every word rises from its own line
 $$('h1,h2').forEach(h=>{let i=0;const go=n=>[...n.childNodes].forEach(c=>{if(c.nodeType===3){const f=document.createDocumentFragment();c.textContent.split(/(\s+)/).forEach(x=>{if(!x.trim())f.append(x);else{const w=document.createElement('span');w.className='w';w.innerHTML='<span></span>';w.firstChild.textContent=x;w.style.setProperty('--i',i++);f.append(w)}});c.replaceWith(f)}else go(c)});go(h)})
 $$('.first,[data-step]').forEach(e=>{if(!/^H[12]$/.test(e.tagName)&&e.id!=='bars')e.classList.add('fx')})
 $('#dots').innerHTML=slides.map((s,i)=>`<a href="#${i+1}" aria-label="Slide ${i+1}: ${s.getAttribute('aria-label')}"></a>`).join('')
-const vids={};let at=-1,step=0
-const back=(k,dir)=>{for(const v of Object.values(vids))if(v.classList.contains('on')&&v.dataset.k!==k){v.className=dir>0?'near':'far'}
- let v=vids[k];if(!v){v=vids[k]=document.createElement('video');Object.assign(v,{muted:true,playsInline:true,preload:'auto',src:`/deck/${k}.mp4`,poster:`/deck/${k}.jpg`});v.dataset.k=k;v.className=dir>0?'far':'near';world.append(v);v.getBoundingClientRect()}
- else if(!v.classList.contains('on')){v.style.transition='none';v.className=dir>0?'far':'near';v.getBoundingClientRect();v.style.transition=''}
- if(!v.classList.contains('on')){v.className='on';if(!still){v.currentTime=0;v.playbackRate=.6;v.play().catch(()=>{})}}}
-const count=e=>{const [a,b,d=0]=e.dataset.count.split(',').map(Number),pre=e.dataset.pre||'',f=x=>pre+x.toLocaleString('en',{minimumFractionDigits:d,maximumFractionDigits:d}),t0=performance.now(),m=e.parentElement.querySelector('.meter i');cancelAnimationFrame(e.raf);if(m)m.style.width=b+'%'
+let at=-1,step=0
+const count=e=>{const [a,b,d=0]=e.dataset.count.split(',').map(Number),pre=e.dataset.pre||'',f=x=>pre+x.toLocaleString('en',{minimumFractionDigits:d,maximumFractionDigits:d}),t0=performance.now(),m=e.parentElement.querySelector('.meter i');cancelAnimationFrame(e.raf);if(m)m.style.transform=`scaleX(${b/100})`
  if(still){e.textContent=f(b);return}
- const go=t=>{let u=Math.min(1,(t-t0)/1500);u=u*u*(3-2*u);e.textContent=f(a+(b-a)*u)+(e.dataset.count==='100,25'?'%':'');if(u<1)e.raf=requestAnimationFrame(go)};e.raf=requestAnimationFrame(go)}
-const show=(n,s,dir=1)=>{n=Math.max(0,Math.min(slides.length-1,n));const sl=slides[n],fresh=n!==at,steps=$$('[data-step]',sl);s=Math.max(0,Math.min(steps.length,s))
- if(fresh){slides.forEach((x,i)=>{x.classList.toggle('on',i===n);x.inert=i!==n;if(i!==n)$$('.in',x).forEach(e=>e.classList.remove('in'))});back(sl.dataset.bg,dir);document.body.classList.toggle('plain',sl.classList.contains('dark'));sl.scrollTop=0
-  $$('[data-count]',sl).forEach(e=>{const m=e.parentElement.querySelector('.meter i');cancelAnimationFrame(e.raf);if(+e.dataset.at){const a=e.dataset.count.split(',')[0];e.textContent=a+(m?'%':'');if(m)m.style.width=a+'%'}})
-  sl.getBoundingClientRect();$$('.first',sl).forEach((e,i)=>{e.style.transitionDelay=e.classList.contains('fx')?`${.25+i*.12}s`:'';e.classList.add('in')})
-  const nx=slides[n+1]?.dataset.bg;if(nx&&!vids[nx]){const l=new Image();l.src=`/deck/${nx}.jpg`}}
+ const go=t=>{let u=Math.min(1,(t-t0)/800);u=u*u*(3-2*u);e.textContent=f(a+(b-a)*u)+(e.dataset.count==='100,25'?'%':'');if(u<1)e.raf=requestAnimationFrame(go)};e.raf=requestAnimationFrame(go)}
+const show=(n,s)=>{n=Math.max(0,Math.min(slides.length-1,n));const sl=slides[n],fresh=n!==at,steps=$$('[data-step]',sl);s=Math.max(0,Math.min(steps.length,s))
+ if(fresh){slides.forEach((x,i)=>{x.classList.toggle('on',i===n);x.inert=i!==n;if(i!==n)$$('.in',x).forEach(e=>e.classList.remove('in'))});document.body.dataset.view=n;dispatchEvent(new Event('view'));document.body.classList.toggle('plain',sl.classList.contains('dark'));sl.scrollTop=0
+  $$('[data-count]',sl).forEach(e=>{const m=e.parentElement.querySelector('.meter i');cancelAnimationFrame(e.raf);if(+e.dataset.at){const a=e.dataset.count.split(',')[0];e.textContent=a+(m?'%':'');if(m)m.style.transform=`scaleX(${a/100})`}})
+  sl.getBoundingClientRect();$$('.first',sl).forEach((e,i)=>{e.style.transitionDelay=e.classList.contains('fx')?`${.04+i*.05}s`:'';e.classList.add('in')})
+  }
  const before=fresh?0:step;steps.forEach((e,i)=>{const on=i<s;if(on&&!e.classList.contains('in'))$$('[data-count]',e).concat(e.matches('[data-count]')?[e]:[]).forEach(count);e.classList.toggle('in',on)})
  if(n===1)sl.classList.toggle('bill',s>0)
  if(n===3&&s>0&&(before===0))count($('[data-count="100,25"]'))
  at=n;step=s;$$('#dots a').forEach((d,i)=>{d.className=i<n?'done':i===n?'now':'';if(i===n)d.setAttribute('aria-current','true');else d.removeAttribute('aria-current')});$('#count').textContent=`${n+1} / ${slides.length}`
  const t=sl.dataset.tag;if(t)$('#tag').textContent=t;$('#tag').classList.toggle('on',!!t)
  history.replaceState(null,'',`#${n+1}${s?'.'+s:''}`)}
-const fwd=()=>step<$$('[data-step]',slides[at]).length?show(at,step+1):at<slides.length-1&&show(at+1,0,1)
-const rev=()=>step>0?show(at,step-1,-1):at>0&&show(at-1,99,-1)
-const read=()=>{const [n,s]=location.hash.slice(1).split('.').map(Number);show((n||1)-1,s||0,(n||1)-1>=at?1:-1)}
+const fwd=()=>step<$$('[data-step]',slides[at]).length?show(at,step+1):at<slides.length-1&&show(at+1,0)
+const rev=()=>step>0?show(at,step-1):at>0&&show(at-1,99)
+const read=()=>{const [n,s]=location.hash.slice(1).split('.').map(Number);show((n||1)-1,s||0)}
 $('#next').onclick=fwd;$('#prev').onclick=rev;addEventListener('hashchange',read)
+$$('.scales img').forEach(i=>i.decode().catch(()=>{}))
 const cinema=$('#cinema'),movie=$('video',cinema);$('#film').onclick=e=>{e.preventDefault();cinema.showModal();movie.play().catch(()=>{})};$('button',cinema).onclick=()=>cinema.close();cinema.onclose=()=>movie.pause()
 $('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()
-addEventListener('keydown',e=>{if(cinema.open||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key,on=e.target.closest?.('a,button');if(k==='ArrowRight'||k==='PageDown'||(k===' '&&!on)){e.preventDefault();fwd()}else if(k==='ArrowLeft'||k==='PageUp'){e.preventDefault();rev()}else if(k==='Home')show(0,0,-1);else if(k==='End')show(99,0);else if(k==='f'||k==='F')$('#full').click()})
+addEventListener('keydown',e=>{if(cinema.open||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key,on=e.target.closest?.('a,button');if(k==='ArrowRight'||k==='PageDown'||(k===' '&&!on)){e.preventDefault();fwd()}else if(k==='ArrowLeft'||k==='PageUp'){e.preventDefault();rev()}else if(k==='Home')show(0,0);else if(k==='End')show(99,0);else if(k==='f'||k==='F')$('#full').click()})
 let x0=null;addEventListener('touchstart',e=>x0=e.touches[0].clientX,{passive:true});addEventListener('touchend',e=>{if(x0==null||cinema.open)return;const d=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(d)>50)d<0?fwd():rev()})
 read()
 </script>
+<script type="module" src="/src/deck/world.tsx"></script>
 </body>
 </html>

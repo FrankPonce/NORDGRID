@@ -43,7 +43,7 @@ function Module({ lit }: { lit: boolean }) {
   return <primitive object={m} rotation={[0, Math.PI, 0]} /> // the model's face points -z; turn it to the camera
 }
 
-function Cabinet({ opt, selected, onSelect, label }: { opt: Opt; selected: boolean; onSelect: () => void; label: string }) {
+export function Cabinet({ opt, selected, onSelect, label }: { opt: Opt; selected: boolean; onSelect: () => void; label: string }) {
   const modules = Math.max(1, Math.round(opt.capacity / MODULE_KWH))
   const leds = Math.max(1, Math.min(8, Math.round(opt.power)))
   const h = 0.24

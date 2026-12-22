@@ -3,10 +3,11 @@
 // the first label vanished and leaving a 3D view threw. Naming one container for good avoids both.
 import { Html as DreiHtml } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
-import { useState, type ComponentProps, type RefObject } from 'react'
+import { Bare } from './alone'
+import { useContext, useState, type ComponentProps, type RefObject } from 'react'
 
 export function Html(props: ComponentProps<typeof DreiHtml>) {
   const canvas = useThree((s) => s.gl.domElement)
   const [portal] = useState(() => ({ current: canvas.parentElement }) as RefObject<HTMLElement>)
-  return <DreiHtml portal={portal} {...props} />
+  return useContext(Bare) ? null : <DreiHtml portal={portal} {...props} />
 }

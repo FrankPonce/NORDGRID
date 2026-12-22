@@ -6,7 +6,7 @@ import { Line, OrbitControls, PerformanceMonitor, useGLTF } from '@react-three/d
 import { drawnInSoftware, Handover, type Shared } from './handover'
 import { Html } from './Html'
 import { Warm } from './Warm'
-import { Alone } from './alone'
+import { Alone, Bare } from './alone'
 import { grain, Sky, spotFade, Spots, Water, weather, weathered } from './surface'
 import { EffectComposer, TiltShift2 } from '@react-three/postprocessing'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
@@ -300,10 +300,10 @@ const roadShape = (() => {
   const outer = ring(6.1, 4.1, 2.2); outer.holes.push(ring(5.2, 3.2, 1.6)); return outer
 })()
 
-function World({ homes, flows, common, grid, startUtc, selected, onSelect, text, reducedMotion, lite }: Props & { lite: boolean }) {
+export function World({ homes, flows, common, grid, startUtc, selected, onSelect, text, reducedMotion, lite }: Props & { lite: boolean }) {
   const narrow = useThree((s) => s.size.width) < 560, invalidate = useThree((s) => s.invalidate)
   useEffect(() => invalidate()) // lights are set in effects, which a canvas drawing on demand does not notice
-  const elev = startUtc ? sunElevation(startUtc) : 0.4
+  const elev = startUtc ? sunElevation(startUtc) : 0.4, bare = useContext(Bare)
   const day = Math.max(0, Math.min(1, (elev + 0.05) / 0.35)), dark = day < 0.35
   const hour = startUtc ? new Date(startUtc).getUTCHours() + 1.7 + new Date(startUtc).getUTCMinutes() / 60 : 12
   const az = ((hour - 12) / 24) * Math.PI * 2 // south is towards the viewer
@@ -326,7 +326,7 @@ function World({ homes, flows, common, grid, startUtc, selected, onSelect, text,
   const ground = (night: string, noon: string) => new THREE.Color(night).lerp(new THREE.Color(noon), day)
   return (
     <>
-      <Sky k={0.18 + day * 0.4} />
+      {!bare && <><Sky k={0.18 + day * 0.4} />
       <ambientLight intensity={0.42 + day * 0.3} color="#DCE6EF" />
       <hemisphereLight args={['#C9D8E6', '#0A0F14', 0.6]} />
       <directionalLight position={[-9, 14, 10]} intensity={0.8} color="#E6EEF5" />
@@ -334,7 +334,7 @@ function World({ homes, flows, common, grid, startUtc, selected, onSelect, text,
       <directionalLight position={sun} intensity={0.35 + day * 2.2} color={day > 0.1 ? '#FFE9C4' : '#A9BCE0'} castShadow={!lite} shadow-mapSize={[1536, 1536]}
         shadow-camera-left={-15} shadow-camera-right={15} shadow-camera-top={15} shadow-camera-bottom={-15} shadow-camera-far={60} shadow-bias={-0.0005} />
 
-      <mesh position={[0, -0.3, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[60, 64]} /><meshBasicMaterial color="#070B10" toneMapped={false} /></mesh>
+      <mesh position={[0, -0.3, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[60, 64]} /><meshBasicMaterial color="#070B10" toneMapped={false} /></mesh></>}
       <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.12, 1, 1]} receiveShadow><circleGeometry args={[13.4, 96]} /><primitive object={soil.grass} attach="material" /></mesh>
       <mesh position={[0, -0.04, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.12, 1, 1]} receiveShadow><ringGeometry args={[13.3, 13.85, 96]} /><primitive object={soil.sand} attach="material" /></mesh>
       <Stones />

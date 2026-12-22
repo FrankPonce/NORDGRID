@@ -21,7 +21,7 @@
   price. This replaces both the 36-day estimate, which was about 40 % too high for the default house, and the slower full-year job.
 
 ### Added
-- **A one-minute film and slides**, at `/deck`. Every picture is the site's own 3D scenes, on published data for 20 March 2026.
+- **A one-minute film and slides**, at `/deck`. The film shows the site's own 3D scenes, on published data for 20 March 2026. Behind the slides stand the same 3D models, still; each slide moves the camera to another part of them.
 - **Are solar panels worth it?** The Investment page compares sizes of solar roof the way it compares batteries.
 - **Guided tour** (`?tour` starts it): the Nordics at night, a drop in Finnish wind, the village that pays the new prices, one house's
   battery plan, and whether the battery is worth its price. It drives the real pages, so every number is computed on the spot.
