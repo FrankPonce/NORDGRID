@@ -35,7 +35,7 @@ BENCHMARKS = {
         "origin_rule_backtest": "10:00 Europe/Brussels on D",
         "status": "active",
     },
-    "B02_imbalance_price": {"title": "Imbalance price", "status": "blocked: needs FINGRID_API_KEY"},
+    "B02_imbalance_price": {"title": "Imbalance price", "status": "baselines replayed offline (research/results/imbalance_baselines.json); no live record"},
     "B03_fi_demand": {
         "title": "FI electricity demand (hourly MW), delivery day D+1",
         "unit": "MW",
@@ -43,7 +43,7 @@ BENCHMARKS = {
         "origin_rule_backtest": "12:00 Europe/Helsinki on D-1",
         "status": "active",
     },
-    "B04_fi_wind": {"title": "FI wind generation", "status": "blocked: needs FINGRID_API_KEY"},
+    "B04_fi_wind": {"title": "FI wind generation", "status": "not started: Fingrid's own forecast is used"},
     "B05_fi_solar": {"title": "FI solar generation", "status": "planned"},
     "B06_battery_value": {"title": "Battery scheduling economic value", "status": "planned"},
 }
@@ -347,9 +347,11 @@ def verify_chain(store: Store) -> dict:
                 "input_hash",
             )
         }
+        if row["value"] == 0:
+            row["value"] = 0.0  # newer SQLite builds hand -0.0 back as stored; the canonical form is 0.0
         h = hashlib.sha256(((prev or "") + json.dumps(row, sort_keys=True)).encode()).hexdigest()
         if r["prev_hash"] == prev and r["row_hash"] != h and row["value"] == 0:
-            # Rows committed before 2026-12-17 hashed a negative zero as "-0.0"; SQLite stores it as 0.0.
+            # Rows committed before 2026-12-17 hashed a negative zero as "-0.0"; most SQLite builds store it as 0.0.
             # Accept exactly that legacy form (and count it) instead of rewriting immutable rows.
             legacy = hashlib.sha256(
                 ((prev or "") + json.dumps({**row, "value": -0.0}, sort_keys=True)).encode()

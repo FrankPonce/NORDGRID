@@ -20,6 +20,7 @@ import sys
 import time
 import traceback
 from datetime import UTC, date, datetime, timedelta
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from ..data import sources as src
@@ -59,20 +60,56 @@ def _last_ok(store: Store, job: str) -> datetime | None:
     return parse_iso(r) if r else None
 
 
+def _resume(store: Store, metric: str, zone: str, default: datetime, max_back: timedelta) -> datetime:
+    """Where to fetch from: the usual short look-back, or the end of what is archived if the worker was off longer.
+
+    Without this a machine that sleeps over a weekend leaves a permanent hole. Capped so one cycle stays bounded;
+    a longer gap closes over the following cycles only up to the cap (use `backfill*` beyond it).
+    """
+    last = store.coverage(metric, zone)["last_interval_end_utc"]
+    if last is None:
+        return default
+    return max(min(default, parse_iso(last)), utcnow() - max_back)
+
+
+def _prices_due(store: Store, zone: str, now: datetime | None = None) -> bool:
+    """Ask the price API only when a new day can be there, plus a check for corrections every 6 hours.
+
+    Prices change once a day; asking for all five zones every 15 minutes earned HTTP 429 replies.
+    """
+    now = now or utcnow()
+    local = now.astimezone(src.BRU)
+    last_day = local.date() + timedelta(days=1 if (local.hour, local.minute) >= (12, 45) else 0)
+    want = datetime.combine(last_day + timedelta(days=1), datetime.min.time(), src.BRU).astimezone(UTC)
+    have = store.coverage("da_price", zone)["last_interval_end_utc"]
+    if have is None or parse_iso(have) < want:
+        return True
+    last = _last_ok(store, "prices_energy_charts" if zone == "FI" else f"prices_{zone}")
+    return last is None or now - last >= timedelta(hours=6)
+
+
 def tick(store: Store) -> dict:
     today = datetime.now(src.BRU).date()
+
+    def price_from(zone: str, days: int) -> date:
+        usual = datetime.combine(today - timedelta(days=days), datetime.min.time(), src.BRU).astimezone(UTC)
+        return _resume(store, "da_price", zone, usual, timedelta(days=30)).astimezone(src.BRU).date()
+
     out: dict = {}
-    out["prices_energy_charts"] = _job(
-        store,
-        "prices_energy_charts",
-        lambda: src.fetch_energy_charts_prices(store, today - timedelta(days=2), today + timedelta(days=1)),
-    )
+    if _prices_due(store, "FI"):
+        out["prices_energy_charts"] = _job(
+            store,
+            "prices_energy_charts",
+            lambda: src.fetch_energy_charts_prices(store, price_from("FI", 2), today + timedelta(days=1)),
+        )
     for zone in src.NEIGHBOUR_ZONES:
+        if not _prices_due(store, zone):
+            continue
         out[f"prices_{zone}"] = _job(
             store,
             f"prices_{zone}",
             lambda z=zone: src.fetch_energy_charts_prices(
-                store, today - timedelta(days=1), today + timedelta(days=1), zone=z
+                store, price_from(z, 1), today + timedelta(days=1), zone=z
             ),
         )
     out["prices_entsoe"] = _job(
@@ -87,18 +124,28 @@ def tick(store: Store) -> dict:
         )
     if os.environ.get("FINGRID_API_KEY"):
         fg_http = src._Http(min_interval_s=2.5)
-        for metric in src.FINGRID_DATASETS:
+        for metric, (_, _, kind) in src.FINGRID_DATASETS.items():
+            usual = utcnow() - timedelta(hours=6)
+            # "forecast" datasets return only the latest revision, so fetching their past would leak hindsight
+            start = (
+                usual
+                if kind == "forecast"
+                else _resume(store, metric, "FI", usual, timedelta(days=13 if kind == "realtime" else 31))
+            )
             out[f"fingrid_{metric}"] = _job(
                 store,
                 f"fingrid_{metric}",
-                lambda m=metric: src.fetch_fingrid(
-                    store, m, utcnow() - timedelta(hours=6), utcnow() + timedelta(hours=48), fg_http
+                lambda m=metric, a=start: src.fetch_fingrid(
+                    store, m, a, utcnow() + timedelta(hours=48), fg_http
                 ),
             )
     out["forecast_b01"] = _job(store, "forecast_b01", lambda: {"committed": engine.run_prospective(store)})
     out["forecast_b03"] = _job(store, "forecast_b03", lambda: {"committed": demand.run_prospective(store)})
     out["score"] = _job(store, "score", lambda: engine.score_outstanding(store))
     out["score_b03"] = _job(store, "score_b03", lambda: demand.score(store))
+    from ..services import alerts
+
+    out["alerts"] = _job(store, "alerts", alerts.run)
     # market briefings: tomorrow once its prices are published (~13:00 CET), and today
     if datetime.now(src.BRU).hour >= 14:
         for d in (today, today + timedelta(days=1)):
@@ -164,7 +211,11 @@ def backfill(store: Store, since: date, until: date | None = None) -> dict:
 
 
 def backfill_fingrid(
-    store: Store, since: date, until: date | None = None, only_skip: tuple = ("frequency_hz",)
+    store: Store,
+    since: date,
+    until: date | None = None,
+    only_skip: tuple = ("frequency_hz",),
+    only: tuple | None = None,
 ) -> dict:
     """Backfill settled Fingrid series only. Forecast datasets are NOT backfilled: the API returns the latest
     revision per target, which would leak information into backtests. Their vintages are collected live."""
@@ -172,6 +223,8 @@ def backfill_fingrid(
     http = src._Http(min_interval_s=2.5)
     out: dict = {}
     for metric, (_, _, kind) in src.FINGRID_DATASETS.items():
+        if only and metric not in only:
+            continue
         if (
             kind == "forecast" or metric in only_skip
         ):  # 'dayahead' forecasts are single daily vintages: safe to backfill
@@ -264,7 +317,16 @@ def write_daily_report(store: Store, day: date) -> Path:
 
 
 def main(argv: list[str] | None = None) -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    fmt = "%(asctime)s %(levelname)s %(message)s"
+    if sys.stdout is None:  # started by the scheduled task through pythonw: no console, so log to a file
+        logs = Path(os.environ.get("NORDGRID_LOG_DIR", ROOT / "data" / "logs"))
+        logs.mkdir(parents=True, exist_ok=True)
+        rotating = RotatingFileHandler(
+            logs / "worker.log", maxBytes=5_000_000, backupCount=3, encoding="utf-8"
+        )
+        logging.basicConfig(level=logging.INFO, format=fmt, handlers=[rotating])
+    else:
+        logging.basicConfig(level=logging.INFO, format=fmt)
     ap = argparse.ArgumentParser(prog="nordgrid-worker")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("tick")
@@ -274,6 +336,7 @@ def main(argv: list[str] | None = None) -> None:
     bf.add_argument("--since", type=date.fromisoformat, default=date(2023, 1, 1))
     bfg = sub.add_parser("backfill-fingrid")
     bfg.add_argument("--since", type=date.fromisoformat, default=date(2025, 1, 1))
+    bfg.add_argument("--only", nargs="*", default=None, help="limit to these metrics")
     bnp = sub.add_parser("backfill-neighbours")
     bnp.add_argument("--since", type=date.fromisoformat, default=date(2025, 1, 1))
     bd = sub.add_parser("backtest-demand")
@@ -300,7 +363,7 @@ def main(argv: list[str] | None = None) -> None:
     elif a.cmd == "backfill":
         print(backfill(store, a.since))
     elif a.cmd == "backfill-fingrid":
-        print(backfill_fingrid(store, a.since))
+        print(backfill_fingrid(store, a.since, only=tuple(a.only) if a.only else None))
     elif a.cmd == "backfill-neighbours":
         print(backfill_neighbour_prices(store, a.since))
     elif a.cmd == "backtest-demand":
@@ -320,7 +383,8 @@ def main(argv: list[str] | None = None) -> None:
         print(export_all(store))
     elif a.cmd == "verify":
         print(engine.verify_chain(store))
-    sys.stdout.flush()
+    if sys.stdout is not None:
+        sys.stdout.flush()
 
 
 if __name__ == "__main__":

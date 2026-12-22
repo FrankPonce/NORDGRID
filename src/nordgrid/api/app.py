@@ -17,7 +17,21 @@ from pydantic import BaseModel, Field
 
 from .. import __version__
 from ..data.store import ROOT
-from ..services import auth, briefing, home, jobs, market, market_scene, profiles, scene, shares
+from ..services import (
+    alerts,
+    auth,
+    briefing,
+    community,
+    everyday,
+    home,
+    jobs,
+    lab,
+    market,
+    market_scene,
+    profiles,
+    scene,
+    shares,
+)
 from ..services.common import NordgridError, current_principal
 
 
@@ -46,7 +60,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_methods=["GET", "POST", "PATCH"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["*"],
 )
 
@@ -59,7 +73,7 @@ async def _err(_: Request, e: NordgridError):
 # --- bounded anonymous compute (PR-07): token bucket per client ------------------
 _BUCKETS: dict[str, tuple[float, float]] = {}
 _LOCK = threading.Lock()
-RATE = float(os.environ.get("NORDGRID_COMPUTE_PER_MIN", "30"))
+RATE = float(os.environ.get("NORDGRID_COMPUTE_PER_MIN", "90"))
 
 
 def _limit(req: Request, cost: float = 1.0) -> None:
@@ -83,7 +97,9 @@ class OptimiseReq(BaseModel):
     profile_id: str | None = Field(None, description="Stored private profile (needs private:read)")
     day: str = Field(..., description="Local Europe/Helsinki date YYYY-MM-DD")
     horizon_hours: int = 24
-    objective: str = "min_cost"
+    objective: str = Field("min_cost", description="min_cost | min_carbon | balanced")
+    carbon_eur_per_kg: float = Field(0.1, description="balanced only: weight on emissions")
+    price_basis: str = Field("published", description="published | forecast (stored price forecast)")
     reserve_kwh: float | None = None
     dry_run: bool = True
 
@@ -118,7 +134,12 @@ class SceneAssetReq(BaseModel):
 
 @app.get("/v1/health")
 def health() -> dict:
-    return {"status": "ok", "version": __version__, "price_freshness": market.price_freshness()}
+    return {
+        "status": "ok",
+        "version": __version__,
+        "price_freshness": market.price_freshness(),
+        "synthetic_prices": market.prices_are_synthetic(),
+    }
 
 
 @app.get("/v1/market/prices")
@@ -158,6 +179,140 @@ def market_simulate(req: SimulateReq, request: Request) -> dict:
     )
 
 
+class HouseholdImpactReq(SimulateReq):
+    profile: dict = Field(default_factory=dict)
+
+
+@app.post("/v1/market/household-impact")
+def market_household_impact(req: HouseholdImpactReq, request: Request) -> dict:
+    """A market scenario carried through to one household's cost for that day."""
+    _limit(request)
+    return market_scene.household_impact(
+        req.profile,
+        req.day,
+        wind_scale=req.wind_scale,
+        demand_scale=req.demand_scale,
+        nuclear_outage_mw=req.nuclear_outage_mw,
+        capacity_scale=req.capacity_scale,
+    )
+
+
+class ScenarioIn(BaseModel):
+    label: str | None = None
+    wind_scale: float = 1.0
+    demand_scale: float = 1.0
+    nuclear_outage_mw: float = 0.0
+    capacity_scale: dict = Field(default_factory=dict)
+
+
+class CompareScenariosReq(BaseModel):
+    day: str | None = None
+    scenarios: list[ScenarioIn] = Field(..., min_length=1, max_length=market_scene.MAX_COMPARE)
+    profile: dict = Field(default_factory=dict)
+
+
+@app.post("/v1/market/compare")
+def market_compare(req: CompareScenariosReq, request: Request) -> dict:
+    """Up to four scenarios beside the measured day: price, generation, trade, CO2 and a household's cost."""
+    _limit(request, len(req.scenarios))
+    return market_scene.compare(req.day, [s.model_dump(exclude_none=True) for s in req.scenarios], req.profile)
+
+
+@app.get("/v1/market/drivers")
+def market_drivers(request: Request, day: str | None = None, reference_day: str | None = None) -> dict:
+    """What moved the modelled price against a reference day (default a week earlier)."""
+    _limit(request, 2)
+    return market_scene.get_drivers(day, reference_day)
+
+
+class PlanDayReq(BaseModel):
+    day: str
+    loads: list[dict] | None = Field(None, description="FlexLoad list; omit for typical appliances")
+    tariff: dict | None = None
+
+
+@app.get("/v1/everyday/presets")
+def everyday_presets() -> dict:
+    return everyday.presets()
+
+
+@app.post("/v1/everyday/plan")
+def everyday_plan(req: PlanDayReq, request: Request) -> dict:
+    """When to run appliances or charge a car on one day, without solar or a battery."""
+    _limit(request)
+    return everyday.plan_day(req.day, req.loads, req.tariff)
+
+
+class ContractsReq(BaseModel):
+    annual_kwh: float = 2000
+    heating: str = "none"
+    loads: list[dict] | None = None
+    fixed_c_per_kwh: float | None = Field(None, description="Offer to compare with, c/kWh incl. VAT")
+    tariff: dict | None = None
+
+
+@app.post("/v1/everyday/contracts")
+def everyday_contracts(req: ContractsReq, request: Request) -> dict:
+    """Spot against a fixed price, replayed over the last 12 months."""
+    _limit(request, 3)
+    return everyday.compare_contracts(req.annual_kwh, req.heating, req.loads, req.fixed_c_per_kwh, req.tariff)
+
+
+class CommunityReq(BaseModel):
+    day: str
+    members: list[dict] = Field(..., description="[{preset?, label?, profile?}], 2 to 6 homes")
+    shared_battery: dict | None = None
+    shared_solar_kwp: float = 0.0
+
+
+@app.get("/v1/community/presets")
+def community_presets() -> dict:
+    return community.presets()
+
+
+@app.post("/v1/community/simulate")
+def community_simulate(req: CommunityReq, request: Request) -> dict:
+    """The same homes alone and together, and four ways to split the gain."""
+    _limit(request, 5)
+    return community.simulate(req.day, req.members, req.shared_battery, req.shared_solar_kwp)
+
+
+class AlertReq(BaseModel):
+    rule: dict = Field(..., description="{kind, limit_c_per_kwh?, window_hours?, label?, tariff?}")
+    channel: str = Field("inbox", description="inbox | ntfy | email")
+    target: str | None = Field(None, description="ntfy topic or email address")
+    consent: bool = False
+    confirmation_token: str | None = None
+
+
+@app.get("/v1/alerts")
+def alerts_list() -> dict:
+    return alerts.list_mine()
+
+
+@app.post("/v1/alerts/preview")
+def alerts_preview(req: AlertReq) -> dict:
+    return alerts.preview(req.rule, req.channel, req.target)
+
+
+@app.post("/v1/alerts")
+def alerts_create(req: AlertReq, idempotency_key: str | None = Header(None)) -> dict:
+    return alerts.create(
+        req.rule, req.confirmation_token, idempotency_key, req.consent, req.channel, req.target
+    )
+
+
+@app.delete("/v1/alerts/{alert_id}")
+def alerts_delete(alert_id: str) -> dict:
+    return alerts.delete(alert_id)
+
+
+@app.get("/v1/lab")
+def research_lab() -> dict:
+    """Every benchmark, model, experiment and known limit of this project in one document."""
+    return lab.overview()
+
+
 @app.get("/v1/grid/forecast")
 def grid_forecast(request: Request, task: str = "demand", day: str | None = None) -> dict:
     """Day-ahead forecast (T18) from the data as it existed at the origin; carries the locked-test record."""
@@ -192,7 +347,22 @@ def optimise(req: OptimiseReq, request: Request) -> dict:
         req.reserve_kwh,
         req.objective,
         req.dry_run,
+        carbon_eur_per_kg=req.carbon_eur_per_kg,
+        price_basis=req.price_basis,
     )
+
+
+class FrontierReq(BaseModel):
+    profile: dict = Field(default_factory=dict)
+    profile_id: str | None = None
+    day: str
+
+
+@app.post("/v1/home/cost-carbon")
+def cost_carbon(req: FrontierReq, request: Request) -> dict:
+    """Cost against CO2 for one day: from the cheapest schedule to the lowest-emission one."""
+    _limit(request, 3)
+    return home.cost_carbon_frontier(profiles.resolve(req.profile, req.profile_id), req.day)
 
 
 @app.post("/v1/home/backtest")
@@ -361,8 +531,13 @@ if _DIST.exists():
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str) -> Any:
-        f = _DIST / path
-        return FileResponse(f if path and f.is_file() else _DIST / "index.html")
+        root = _DIST.resolve()
+        f = (root / path).resolve()
+        # an encoded "../" must never reach files outside the web build (.env sits two folders up)
+        if path and f.is_relative_to(root) and f.is_file() and f.name != "index.html":
+            return FileResponse(f)
+        # always revalidate the page: a cached copy keeps pointing at the previous build
+        return FileResponse(root / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 def _file_logging() -> dict:

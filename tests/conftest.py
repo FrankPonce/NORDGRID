@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import os
+import sys
+import tempfile
 from datetime import date
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -10,6 +14,11 @@ import pytest
 from nordgrid.data.store import Store
 from nordgrid.devtools.fixtures import fixture_price, seed_prices  # noqa: F401  (re-exported for tests)
 from nordgrid.services import common
+
+if sys.platform == "win32":  # temp files on the repo's drive: the system drive may be full
+    _scratch = Path(__file__).resolve().parents[1] / "data" / "tmp"
+    _scratch.mkdir(parents=True, exist_ok=True)
+    os.environ["TEMP"] = os.environ["TMP"] = tempfile.tempdir = str(_scratch)
 
 BRU = ZoneInfo("Europe/Brussels")
 

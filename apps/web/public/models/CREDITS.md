@@ -1,14 +1,17 @@
 # 3D model credits
 
-Free mesh files from Polyfork (https://polyfork.dev), used under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Downloaded unmodified from https://polyfork.dev/cdn/<id>.glb on 2026-12-16; only scaled and positioned at render time.
+Market terrain (`../terrain/market.bin`): NOAA National Centers for Environmental Information, 2022: ETOPO 2022 60
+Arc-Second Global Relief Model, DOI 10.25921/fd45-gt74, resampled by `tools/terrain/build_market_terrain.py`.
 
-- Snow-Laden Spruce by Polyfork (https://polyfork.dev/asset/snow-laden-spruce-36716e), CC BY 4.0
-- Birch Tree by Polyfork (https://polyfork.dev/asset/birch-tree-181b33), CC BY 4.0
-- Young Pine by Polyfork (https://polyfork.dev/asset/young-pine-0d7695), CC BY 4.0
-- Timber Utility Pole by Polyfork (https://polyfork.dev/asset/timber-utility-pole-a93693), CC BY 4.0
-- Snow-Capped Log Pile by Polyfork (https://polyfork.dev/asset/snow-capped-log-pile-8719e7), CC BY 4.0
-- Low Wooden Fence Run by Polyfork (https://polyfork.dev/asset/low-wooden-fence-run-33d96a), CC BY 4.0
-- Medium Rock by Polyfork (https://polyfork.dev/asset/medium-rock-e08405), CC BY 4.0
-- Dwarf Pine Mat by Polyfork (https://polyfork.dev/asset/dwarf-pine-mat-faee77), CC BY 4.0
+All 3D models are NORDGRID's own work, authored procedurally in Blender 5.3 and exported as glTF binaries by
+`tools/blender/build_models.py` (rebuild: see the command at the top of that file). No third-party meshes.
 
-The house, solar array, battery cabinet, island and price rim are NORDGRID's own procedural geometry (code).
+- `twin/house.glb` — two-storey Nordic house: board-and-batten cladding, standing-seam roof, 14-module PV array,
+  wall battery with status LED, inverter, meter.
+- `twin/battery_module.glb` — 2.5 kWh home battery module (showroom stacks).
+- `twin/turbine.glb`, `twin/nuclear.glb`, `twin/chp.glb`, `twin/dam.glb` — generation fleet for the market map.
+
+Parts that light up carry names (`battery_led`, `pv_*`, `window_light_*`, `rotor`) and `Emit_*` materials; the web
+app sets their colour and strength from the solver and market data.
+
+Earlier builds used Polyfork scenery (CC BY 4.0); it was removed on 2026-12-17 with the control-room redesign.

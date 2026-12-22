@@ -1,76 +1,136 @@
-// The market as a maquette: bidding zones are tiles on the navy table with green land on top; tile height and
-// wall colour both encode the day-ahead price. Interconnectors carry particle streams whose density follows
-// measured MW. Finland's generation is a set of model plants (size ∝ MW) roughly where those fleets are, plus an
-// exact share ring beside the map. A scenario run adds a ghost outline of Finland at the scenario price.
-// Camera: drei CameraControls (eased, Cinemachine-style framing of the selected zone).
-import { CameraControls, Edges, Environment, Html, Lightformer, Line, RoundedBox, SoftShadows } from '@react-three/drei'
-import { Canvas, useFrame } from '@react-three/fiber'
-import { EffectComposer, TiltShift2, Vignette } from '@react-three/postprocessing'
-import { useEffect, useMemo, useRef } from 'react'
+// The market twin: the real Nordic landscape (ETOPO 2022 elevation, heights exaggerated), each bidding zone lit by its
+// day-ahead price: one luminance ramp for the ground tint, the 100 m contours and the outline. Interconnectors carry
+// particle streams (density ∝ measured MW; amber = into Finland, lilac = out). Finland's generation fleet is Blender
+// models sized by MW; exact shares are in the panel. Camera: drei CameraControls (eased framing of the selected zone).
+import { CameraControls, Environment, Grid, Html, Lightformer, Line, useGLTF } from '@react-three/drei'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { EffectComposer, Vignette } from '@react-three/postprocessing'
+import { Suspense, use, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import type { MarketScene } from '../api'
-import { C, priceFill } from '../palette'
-import { LINKS, VIEW, ZONES, project } from './geo'
+import { num } from '../format'
+import { C, MIX_COLOR, priceFill } from '../palette'
+import { LINKS, ZONES } from './geo'
+import { OUTLINES, ZONE_CODE, groundAt, indexAt, loadTerrain, lonLat, rise, toWorld, type Terrain } from './terrain'
 
-const S = 1 / 42 // SVG units -> world units
-const toWorld = (p: [number, number]): [number, number] => {
-  const [x, y] = project(p)
-  return [(x - VIEW.w / 2) * S, (y - VIEW.h / 2) * S]
-}
-export const MIX_COLOR: Record<string, string> = {
-  nuclear: '#C9D6E8', hydro: '#5B9BD5', wind: '#22E1CF', chp_district_heat: '#F0A43A', chp_industry: '#C98A3A', reserve_small: '#8F9AA8',
-}
-export const MIX_LABEL: Record<string, string> = {
-  nuclear: 'Nuclear', hydro: 'Hydro', wind: 'Wind', chp_district_heat: 'CHP heat', chp_industry: 'CHP industry', reserve_small: 'Small-scale',
-}
+const LIFT = 0.03 // outlines float just above the ground
 
-const heightOf = (p: number | null | undefined) => (p == null ? 0.08 : 0.15 + Math.min(Math.max(p, 0), 300) / 300 * 2.2)
+const VERT = /* glsl */ `
+attribute float aZone; attribute float aLand; attribute float aMetres;
+flat varying int vZone; varying float vLand; varying float vMetres; varying vec3 vN;
+void main() {
+  vZone = int(aZone + 0.5); vLand = aLand; vMetres = aMetres; vN = normal;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`
+// hillshaded graphite; the zone's price light tints the ground and draws a contour every 100 m
+const FRAG = /* glsl */ `
+uniform vec3 uLight[9]; uniform float uGlow[9]; uniform int uSelected;
+flat varying int vZone; varying float vLand; varying float vMetres; varying vec3 vN;
+void main() {
+  if (vLand < 0.5) discard;
+  float shade = clamp(dot(normalize(vN), normalize(vec3(-0.55, 0.62, -0.5))), 0.0, 1.0);
+  vec3 light = uLight[vZone]; float glow = uGlow[vZone];
+  vec3 col = mix(vec3(0.006, 0.010, 0.015), vec3(0.070, 0.092, 0.115), shade) * mix(0.5, 1.0, glow);
+  col += light * glow * (0.035 + 0.13 * shade) * (vZone == uSelected ? 1.8 : 1.0);
+  float c = vMetres / 100.0; float w = fwidth(c);
+  float line = (1.0 - smoothstep(0.0, 1.3, abs(fract(c - 0.5) - 0.5) / max(w, 1e-4))) * (1.0 - smoothstep(0.25, 0.7, w)) * step(0.5, c);
+  col += light * line * 0.22 * glow;
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`
 
-// Land tints: one green family, varied slightly per zone so borders read; NOT a data encoding.
-const LAND: Record<string, string> = { FI: '#6FA068', SE1: '#7BA672', SE3: '#689A62', NO4: '#80AC78', EE: '#74A46C' }
-
-function tileGeometry(ring: [number, number][], depth: number) {
-  const sh = new THREE.Shape()
-  ring.forEach((pt, i) => {
-    const [x, z] = toWorld(pt)
-    if (i === 0) sh.moveTo(x, -z)
-    else sh.lineTo(x, -z)
-  })
-  const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 1 })
-  g.rotateX(-Math.PI / 2)
+function terrainGeometry(t: Terrain) {
+  const { rows, cols, height, zone } = t
+  const n = rows * cols
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), land = new Float32Array(n), metres = new Float32Array(n), code = new Float32Array(n)
+  const at = (r: number, c: number) => Math.min(rows - 1, Math.max(0, r)) * cols + Math.min(cols - 1, Math.max(0, c))
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const i = r * cols + c
+    const [x, z] = toWorld(lonLat(r, c))
+    pos.set([x, rise(height[i]), z], i * 3)
+    // slopes shaded steeper than drawn, so Finland's low relief stays readable
+    const dx = (height[at(r, c + 1)] - height[at(r, c - 1)]) / 90, dz = (height[at(r + 1, c)] - height[at(r - 1, c)]) / 90
+    const len = Math.hypot(dx, 1, dz)
+    nor.set([-dx / len, 1 / len, -dz / len], i * 3)
+    let k = 0
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) k += zone[at(r + a, c + b)] ? 1 : 0
+    land[i] = k / 9
+    metres[i] = height[i]
+    let zc = zone[i]
+    if (!zc) for (const [a, b] of [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [-1, -1], [1, -1], [-1, 1]]) if (!zc) zc = zone[at(r + a, c + b)]
+    code[i] = zc
+  }
+  const idx: number[] = []
+  for (let r = 0; r < rows - 1; r++) for (let c = 0; c < cols - 1; c++) {
+    const i = r * cols + c
+    if (land[i] + land[i + 1] + land[i + cols] + land[i + cols + 1] > 0) idx.push(i, i + cols, i + 1, i + 1, i + cols, i + cols + 1)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3))
+  g.setAttribute('aLand', new THREE.BufferAttribute(land, 1))
+  g.setAttribute('aMetres', new THREE.BufferAttribute(metres, 1))
+  g.setAttribute('aZone', new THREE.BufferAttribute(code, 1))
+  g.setIndex(idx)
   return g
 }
 
-function Tile({ id, price, ghost, selected, onSelect }: { id: string; price: number | null | undefined; ghost?: number; selected: boolean; onSelect: (id: string) => void }) {
-  const z = ZONES[id]
-  const h = z.context ? 0.06 : heightOf(price)
-  const geom = useMemo(() => tileGeometry(z.ring, h), [z.ring, h])
-  const ghostGeom = useMemo(() => (ghost == null ? null : tileGeometry(z.ring, heightOf(ghost))), [z.ring, ghost])
-  const [lx, lz] = toWorld(z.label)
+/** One continuous landscape: every zone lit by its price, neighbours outside the model left dark. */
+function Land({ t, prices, selected, onSelect }: { t: Terrain; prices: Record<string, number | null | undefined>; selected: string | null; onSelect?: (id: string | null) => void }) {
+  const geometry = useMemo(() => terrainGeometry(t), [t])
+  const uniforms = useMemo(() => ({
+    uLight: { value: Array.from({ length: 9 }, () => new THREE.Color('#22323F')) },
+    uGlow: { value: new Array<number>(9).fill(0) },
+    uSelected: { value: -1 },
+  }), [])
+  useEffect(() => {
+    for (const [id, code] of Object.entries(ZONE_CODE)) {
+      const p = prices[id]
+      uniforms.uLight.value[code].set(p == null ? '#22323F' : priceFill(p))
+      uniforms.uGlow.value[code] = p == null ? 0.25 : 1
+    }
+    uniforms.uSelected.value = selected ? ZONE_CODE[selected] : -1
+  }, [prices, selected, uniforms])
+  const zoneAt = (p: THREE.Vector3) => {
+    const i = indexAt(t, p.x, p.z)
+    const id = i < 0 ? undefined : Object.keys(ZONE_CODE).find((k) => ZONE_CODE[k] === t.zone[i])
+    return id && !ZONES[id].context ? id : null
+  }
   return (
     <group>
-      <mesh geometry={geom} castShadow receiveShadow onClick={(e) => { e.stopPropagation(); if (!z.context) onSelect(id) }}
-        onPointerOver={() => { if (!z.context) document.body.style.cursor = 'pointer' }} onPointerOut={() => { document.body.style.cursor = '' }}>
-        {/* ExtrudeGeometry groups: 0 = caps (green maquette land), 1 = walls (price colour; height also = price) */}
-        <meshStandardMaterial attach="material-0" color={z.context ? '#1C2E42' : LAND[id] ?? '#6E9A62'} roughness={0.9}
-          emissive={selected ? '#22E1CF' : '#000'} emissiveIntensity={selected ? 0.14 : 0} />
-        <meshStandardMaterial attach="material-1" color={z.context ? '#16273A' : priceFill(price)} roughness={0.85} />
-      </mesh>
-      {ghostGeom && (
-        // Drawn through the solid tile so a cheaper scenario (ghost lower than the tile) stays visible.
-        <mesh geometry={ghostGeom} position={[0, 0.01, 0]} renderOrder={5}>
-          <meshBasicMaterial color="#22E1CF" transparent opacity={0.07} depthWrite={false} depthTest={false} />
-          <Edges color="#22E1CF" threshold={20} renderOrder={6}>
-            <lineBasicMaterial color="#22E1CF" depthTest={false} transparent opacity={0.95} />
-          </Edges>
+      <mesh geometry={geometry} raycast={() => null}><shaderMaterial vertexShader={VERT} fragmentShader={FRAG} uniforms={uniforms} side={THREE.DoubleSide} /></mesh>
+      {/* a flat pick surface: cheaper than testing every triangle of the landscape */}
+      {onSelect && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.1, 0]} onClick={(e) => { e.stopPropagation(); onSelect(zoneAt(e.point)) }}
+          onPointerMove={(e) => { document.body.style.cursor = zoneAt(e.point) ? 'pointer' : '' }} onPointerOut={() => { document.body.style.cursor = '' }}>
+          <planeGeometry args={[40, 40]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
       )}
-      {!z.context && (
-        <Html position={[lx, h + 0.35, lz]} center zIndexRange={[20, 0]}>
-          <div className={`note zone-note${selected ? ' is-selected' : ''}`} onClick={() => onSelect(id)} role="button" tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && onSelect(id)}>
+    </group>
+  )
+}
+
+/** A zone's outline as light in its price colour, its label, and the scenario marker when there is one. */
+function Zone({ id, t, price, ghost, base, selected, onSelect, bare }: { id: string; t: Terrain; price: number | null | undefined; ghost?: number; base?: number; selected: boolean; onSelect: (id: string) => void; bare?: boolean }) {
+  const z = ZONES[id]
+  const lines = useMemo(() => OUTLINES[id].map((ring) => ring.map((p) => {
+    const [x, y] = toWorld(p)
+    return new THREE.Vector3(x, groundAt(t, x, y) + LIFT, y)
+  })), [id, t])
+  const [lx, lz] = toWorld(z.label)
+  const light = priceFill(price)
+  return (
+    <group>
+      {lines.map((pts, i) => <Line key={i} points={pts} color={light} lineWidth={selected ? 2.6 : i ? 1 : 1.7} />)}
+      {ghost != null && <Line points={lines[0].map((p) => p.clone().setY(p.y + 0.35))} color={C.turquoise} lineWidth={1.6} transparent opacity={0.9} />}
+      {!bare && (
+        <Html position={[lx, groundAt(t, lx, lz) + 0.5, lz]} center zIndexRange={[20, 0]}>
+          <div className={`note zone-note${selected ? ' is-selected' : ''}`} style={{ '--tone': light } as React.CSSProperties}
+            onClick={() => onSelect(id)} role="button" tabIndex={0} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onSelect(id))}>
             <b>{z.name}</b>
-            <span>{price == null ? 'no price' : `${price.toFixed(1)} €/MWh`}{ghost != null ? ` · scenario ${ghost.toFixed(1)}` : ''}</span>
+            <span>{price == null ? 'no price' : `${price.toFixed(1)} €/MWh`}</span>
+            {ghost != null && <span>model {base != null && `${base.toFixed(1)} → `}{ghost.toFixed(1)}</span>}
           </div>
         </Html>
       )}
@@ -78,250 +138,105 @@ function Tile({ id, price, ghost, selected, onSelect }: { id: string; price: num
   )
 }
 
-function Stream({ from, to, mw, reducedMotion }: { from: [number, number]; to: [number, number]; mw: number; reducedMotion: boolean }) {
+// where each flow tag sits relative to the middle of its link, clear of the zone tags
+const TAG_AT: Record<string, [number, number]> = { SE1: [-0.6, 1.15], SE3: [0.3, 0.7], EE: [2.8, 0.2], NO4: [2.0, 0.3] }
+
+function Stream({ id, from, to, mw, reducedMotion, bare }: { id: string; from: [number, number]; to: [number, number]; mw: number; reducedMotion: boolean; bare?: boolean }) {
   const [a, b] = [toWorld(from), toWorld(to)]
+  const color = mw >= 0 ? C.amber : C.lilac // into Finland = import (amber); out = export (lilac)
   const curve = useMemo(() => {
-    const s = new THREE.Vector3(a[0], 0.6, a[1])
-    const e = new THREE.Vector3(b[0], 0.6, b[1])
-    const m = s.clone().lerp(e, 0.5).add(new THREE.Vector3(0, 1.1, 0))
+    // extend both ends along the link so the stream runs between the two zones, not a stub at the border
+    const d = new THREE.Vector2(b[0] - a[0], b[1] - a[1]).normalize().multiplyScalar(0.9)
+    const s = new THREE.Vector3(a[0] - d.x, 0.5, a[1] - d.y)
+    const e = new THREE.Vector3(b[0] + d.x, 0.5, b[1] + d.y)
+    const m = s.clone().lerp(e, 0.5).add(new THREE.Vector3(0, 1.2, 0))
     return mw >= 0 ? new THREE.QuadraticBezierCurve3(e, m, s) : new THREE.QuadraticBezierCurve3(s, m, e) // + = into Finland
   }, [a, b, mw])
-  const count = Math.min(40, Math.max(2, Math.round(Math.abs(mw) / 120)))
+  const count = Math.min(48, Math.max(3, Math.round(Math.abs(mw) / 90)))
   const ref = useRef<THREE.InstancedMesh>(null)
   const tmp = useMemo(() => new THREE.Object3D(), [])
   useFrame(({ clock }) => {
     const m = ref.current
     if (!m) return
     for (let i = 0; i < count; i++) {
-      const t = (i / count + (reducedMotion ? 0 : clock.elapsedTime * 0.25)) % 1
+      const t = (i / count + (reducedMotion ? 0 : clock.elapsedTime * 0.22)) % 1
       tmp.position.copy(curve.getPoint(t))
-      tmp.scale.setScalar(0.07)
+      tmp.scale.setScalar(0.06)
       tmp.updateMatrix()
       m.setMatrixAt(i, tmp.matrix)
     }
     m.instanceMatrix.needsUpdate = true
   })
-  const pts = useMemo(() => curve.getPoints(30), [curve])
+  const pts = useMemo(() => curve.getPoints(40), [curve])
+  const tagged = useThree((s) => s.size.width) >= 560 && !bare // on small canvases the tags would cover the map; the card lists the flows
   const mid = curve.getPoint(0.5)
+  const [ox, oz] = TAG_AT[id] ?? [0, 0]
   return (
     <group>
-      <Line points={pts} color="#22E1CF" lineWidth={1.2} transparent opacity={0.45} />
+      <Line points={pts} color={color} lineWidth={1.4} transparent opacity={0.5} />
       <instancedMesh ref={ref} args={[undefined, undefined, count]} key={count}>
         <sphereGeometry args={[1, 10, 10]} />
-        <meshBasicMaterial color="#22E1CF" toneMapped={false} />
+        <meshBasicMaterial color={color} toneMapped={false} />
       </instancedMesh>
-      <Html position={[mid.x, mid.y + 0.35, mid.z]} center zIndexRange={[15, 0]}>
-        <span className="flow-tag">{Math.abs(mw).toFixed(0)} MW</span>
-      </Html>
+      {tagged && <Html position={[mid.x + ox, mid.y, mid.z + oz]} center zIndexRange={[15, 0]}>
+        <span className="flow-tag">{num(Math.abs(mw))} MW {mw >= 0 ? 'in' : 'out'}</span>
+      </Html>}
     </group>
   )
 }
 
-const PAPER = C.paper
-/** Paper-model plants, placed roughly where each fleet is. Size ∝ √(MW / reference) so area-ish reads fairly;
- *  a plant producing nothing is drawn flat and grey. The share ring below carries the exact proportions. */
+// Generation fleet: Blender models (tools/blender/build_models.py), lit from the hour's output.
+const GLB = { nuclear: '/models/twin/nuclear.glb', chp: '/models/twin/chp.glb', dam: '/models/twin/dam.glb',
+  turbine: '/models/twin/turbine.glb', house: '/models/twin/house.glb' }
+Object.values(GLB).forEach((u) => useGLTF.preload(u))
 const SITES: Record<string, { at: [number, number]; ref: number }> = {
-  nuclear: { at: [22.2, 61.3], ref: 4400 },          // Olkiluoto
-  hydro: { at: [25.6, 66.4], ref: 3000 },            // Kemijoki
-  wind: { at: [24.4, 64.5], ref: 7000 },             // Ostrobothnia / Northern Ostrobothnia
+  nuclear: { at: [22.2, 61.3], ref: 4400 },            // Olkiluoto
+  hydro: { at: [25.6, 66.4], ref: 3000 },              // Kemijoki
+  wind: { at: [24.4, 64.5], ref: 7000 },               // Ostrobothnia
   chp_district_heat: { at: [25.2, 60.55], ref: 3000 }, // Helsinki
-  chp_industry: { at: [27.6, 61.9], ref: 2000 },     // Kymi / Saimaa mills
-  reserve_small: { at: [23.9, 62.1], ref: 600 },     // Pirkanmaa
+  chp_industry: { at: [27.6, 61.9], ref: 2000 },       // Kymi / Saimaa mills
+  reserve_small: { at: [23.9, 62.1], ref: 600 },       // Pirkanmaa
 }
 const sizeOf = (mw: number, ref: number) => 2.1 * (mw <= 1 ? 0.35 : 0.55 + 0.75 * Math.sqrt(Math.min(mw, ref * 1.4) / ref))
 
-const IDLE = '#6E7A88'
-const WHITE = '#FFFFFF'
-const STONE = '#D9D4C7'
-const ROOF = '#3C4B5C'
-const BRICK = '#C8553D'
-
-function Mat({ c = PAPER, idle, rough = 0.75 }: { c?: string; idle?: boolean; rough?: number }) {
-  return <meshStandardMaterial color={idle ? IDLE : c} roughness={rough} />
-}
-
-/** Rising puffs (vapour / smoke), faceted low-poly clouds. Rate ∝ output; frozen mid-rise under reduced motion. */
-function Plume({ rate, color = '#F4F6F8', size = 0.07, rise = 0.7, reducedMotion }: { rate: number; color?: string; size?: number; rise?: number; reducedMotion: boolean }) {
-  const n = 7
-  const refs = useRef<(THREE.Mesh | null)[]>([])
-  const speed = 0.18 + rate * 0.35
-  const place = (t: number) => {
-    refs.current.forEach((m, i) => {
-      if (!m) return
-      const p = (t * speed + i / n) % 1
-      m.position.set(Math.sin(i * 2.1 + p * 3) * 0.035 + p * p * 0.18, p * rise, Math.cos(i * 1.7) * 0.02)
-      m.rotation.set(i, p * 2, i * 0.5)
-      m.scale.setScalar(size * (0.5 + p * 1.8))
-      ;(m.material as THREE.MeshStandardMaterial).opacity = rate > 0 ? 0.85 * Math.min(1, p * 6) * (1 - p) : 0
+/** One Blender model: emission follows output (0..1); an optional node spins (turbine rotor). */
+function TwinModel({ url, scale, level, color, spin = 0, reducedMotion }: { url: string; scale: number; level: number; color: string; spin?: number; reducedMotion: boolean }) {
+  const { scene } = useGLTF(url)
+  const model = useMemo(() => {
+    const m = scene.clone(true)
+    m.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh) return
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      mesh.material = (mesh.material as THREE.Material).clone()
     })
-  }
-  useFrame(({ clock }) => { if (!reducedMotion) place(clock.elapsedTime) })
-  useEffect(() => { place(0) })
-  return (
-    <group>
-      {Array.from({ length: n }, (_, i) => (
-        <mesh key={i} ref={(m) => { refs.current[i] = m }}>
-          <icosahedronGeometry args={[1, 1]} />
-          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.35} transparent opacity={0.6} depthWrite={false} roughness={1} flatShading />
-        </mesh>
-      ))}
-    </group>
-  )
-}
-
-function Nuclear({ idle, reducedMotion }: { idle: boolean; reducedMotion: boolean }) {
-  // Hyperboloid cooling tower from a smooth profile, open at the top with a lip.
-  const tower = useMemo(() => {
-    const pts: THREE.Vector2[] = []
-    for (let k = 0; k <= 16; k++) {
-      const y = (k / 16) * 0.62
-      const r = 0.165 + 0.11 * Math.pow((y - 0.42) / 0.42, 2) * (y < 0.42 ? 1 : 0.35)
-      pts.push(new THREE.Vector2(r, y))
-    }
-    return new THREE.LatheGeometry(pts, 48)
-  }, [])
-  return (
-    <group>
-      <mesh geometry={tower} position={[0.34, 0, -0.05]} castShadow receiveShadow>
-        <meshStandardMaterial color={idle ? IDLE : STONE} roughness={0.9} side={THREE.DoubleSide} />
-      </mesh>
-      <group position={[0.34, 0.62, -0.05]}><Plume rate={idle ? 0 : 1} size={0.1} rise={0.9} reducedMotion={reducedMotion} /></group>
-      {/* containment: cylinder + dome */}
-      <mesh position={[-0.12, 0.15, 0.02]} castShadow><cylinderGeometry args={[0.15, 0.15, 0.3, 40]} /><Mat c={WHITE} idle={idle} rough={0.5} /></mesh>
-      <mesh position={[-0.12, 0.3, 0.02]} castShadow><sphereGeometry args={[0.15, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2]} /><Mat c={MIX_COLOR.nuclear} idle={idle} rough={0.4} /></mesh>
-      {/* turbine hall */}
-      <RoundedBox args={[0.36, 0.17, 0.2]} radius={0.015} position={[-0.2, 0.085, 0.24]} castShadow><Mat c={STONE} idle={idle} /></RoundedBox>
-      <RoundedBox args={[0.37, 0.025, 0.21]} radius={0.008} position={[-0.2, 0.18, 0.24]} castShadow><Mat c={ROOF} idle={idle} /></RoundedBox>
-      <mesh position={[0.02, 0.24, 0.24]} castShadow><cylinderGeometry args={[0.018, 0.022, 0.48, 16]} /><Mat c={WHITE} idle={idle} /></mesh>
-    </group>
-  )
-}
-
-function Turbine({ speed, reducedMotion, idle }: { speed: number; reducedMotion: boolean; idle: boolean }) {
-  const rotor = useRef<THREE.Group>(null)
-  const blade = useMemo(() => {
-    const sh = new THREE.Shape()
-    sh.moveTo(-0.012, 0); sh.quadraticCurveTo(-0.022, 0.08, -0.006, 0.36); sh.lineTo(0.004, 0.36); sh.quadraticCurveTo(0.014, 0.1, 0.012, 0)
-    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.006, bevelEnabled: false })
-    g.translate(0, 0.02, -0.003)
-    return g
-  }, [])
-  useFrame((_, dt) => { if (rotor.current && !reducedMotion) rotor.current.rotation.z -= dt * speed })
-  const c = idle ? IDLE : WHITE
-  return (
-    <group>
-      <mesh position={[0, 0.42, 0]} castShadow><cylinderGeometry args={[0.01, 0.024, 0.84, 16]} /><meshStandardMaterial color={c} roughness={0.45} /></mesh>
-      <RoundedBox args={[0.05, 0.045, 0.11]} radius={0.018} position={[0, 0.85, 0.01]} castShadow><meshStandardMaterial color={c} roughness={0.45} /></RoundedBox>
-      <group ref={rotor} position={[0, 0.85, 0.075]}>
-        {[0, 1, 2].map((k) => (
-          <mesh key={k} geometry={blade} rotation={[0, 0, (k * Math.PI * 2) / 3]} castShadow><meshStandardMaterial color={c} roughness={0.4} side={THREE.DoubleSide} /></mesh>
-        ))}
-        <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, 0.01]}><coneGeometry args={[0.022, 0.05, 20]} /><meshStandardMaterial color={c} roughness={0.4} /></mesh>
-      </group>
-    </group>
-  )
+    return m
+  }, [scene])
+  const rotor = useMemo(() => model.getObjectByName('rotor') ?? null, [model])
+  useEffect(() => {
+    model.traverse((o) => {
+      const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+      if (!mat || !('emissive' in mat)) return
+      if (mat.name.startsWith('Emit_')) {
+        mat.emissive.set(level > 0.01 ? color : '#2A3540')
+        mat.emissiveIntensity = level > 0.01 ? 0.6 + 2.2 * level : 0.3
+      }
+    })
+  }, [model, level, color])
+  useFrame((_, dt) => { if (rotor && !reducedMotion) rotor.rotation.z -= dt * spin })
+  return <primitive object={model} scale={scale} />
 }
 
 function WindFarm({ mw, reducedMotion }: { mw: number; reducedMotion: boolean }) {
   const n = Math.max(1, Math.min(7, Math.round(mw / 1000)))   // one model turbine per ~1 GW
-  const idle = mw <= 1
-  const speed = idle ? 0 : 0.8 + Math.min(mw, 7000) / 1600
+  const level = Math.min(1, mw / 7000)
   const spots: [number, number][] = [[0, 0], [0.34, -0.2], [-0.32, -0.22], [0.14, 0.32], [-0.22, 0.3], [0.48, 0.16], [-0.5, 0.04]]
-  return <group>{spots.slice(0, n).map(([x, z], i) => <group key={i} position={[x, 0, z]} rotation={[0, -0.35, 0]}><Turbine speed={speed} reducedMotion={reducedMotion} idle={idle} /></group>)}</group>
-}
-
-function Dam({ idle, fill, reducedMotion }: { idle: boolean; fill: number; reducedMotion: boolean }) {
-  const water = useRef<THREE.MeshStandardMaterial>(null)
-  useFrame(({ clock }) => { if (water.current && !reducedMotion) water.current.emissiveIntensity = 0.12 + 0.06 * Math.sin(clock.elapsedTime * 3) })
-  const arch = useMemo(() => {
-    const a0 = Math.PI / 2 - 0.62, a1 = Math.PI / 2 + 0.62, R = 0.62, r = 0.56
-    const sh = new THREE.Shape()
-    sh.absarc(0, 0, R, a0, a1, false)
-    sh.absarc(0, 0, r, a1, a0, true)
-    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2, curveSegments: 32 })
-    g.rotateX(-Math.PI / 2) // extrude up; shape +y becomes -z, so flip to bow downstream
-    g.rotateY(Math.PI)
-    return g
-  }, [])
   return (
     <group>
-      {/* arched concrete wall: an annular arc extruded upward, convex face downstream (+z) */}
-      <mesh geometry={arch} position={[0, 0, -0.5]} castShadow receiveShadow>
-        <meshStandardMaterial color={idle ? IDLE : STONE} roughness={0.85} />
-      </mesh>
-      {/* reservoir upstream, held back by the arch */}
-      <mesh position={[0, 0.25, -0.5]} rotation={[-Math.PI / 2, 0, Math.PI]}><circleGeometry args={[0.57, 40, Math.PI / 2 - 0.62, 1.24]} /><meshStandardMaterial color={MIX_COLOR.hydro} roughness={0.15} metalness={0.1} /></mesh>
-      {/* spillway: white water sheet whose width follows output */}
-      <mesh position={[0, 0.13, 0.17]} rotation={[-0.35, 0, 0]}>
-        <planeGeometry args={[Math.max(0.04, 0.42 * fill), 0.26]} />
-        <meshStandardMaterial ref={water} color={idle ? IDLE : '#CFE6FA'} emissive="#9CC6EE" emissiveIntensity={0.12} roughness={0.2} transparent opacity={0.92} />
-      </mesh>
-      <mesh position={[0, 0.012, 0.32]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.22, 24]} /><meshStandardMaterial color="#8FBDE6" roughness={0.2} /></mesh>
-      <RoundedBox args={[0.18, 0.1, 0.12]} radius={0.012} position={[0.34, 0.05, 0.14]} castShadow><Mat c={STONE} idle={idle} /></RoundedBox>
-    </group>
-  )
-}
-
-/** Finnish CHP chimneys wear red/white bands. */
-function Chimney({ h, idle }: { h: number; idle: boolean }) {
-  return (
-    <group>
-      <mesh position={[0, h / 2, 0]} castShadow><cylinderGeometry args={[0.03, 0.045, h, 20]} /><Mat c={WHITE} idle={idle} rough={0.6} /></mesh>
-      {[0.62, 0.8, 0.96].map((f) => <mesh key={f} position={[0, h * f, 0]}><cylinderGeometry args={[0.04 - f * 0.009, 0.041 - f * 0.009, h * 0.07, 20]} /><Mat c={BRICK} idle={idle} rough={0.6} /></mesh>)}
-    </group>
-  )
-}
-
-function Chp({ industry, idle, mw, reducedMotion }: { industry: boolean; idle: boolean; mw: number; reducedMotion: boolean }) {
-  const band = industry ? MIX_COLOR.chp_industry : MIX_COLOR.chp_district_heat
-  const rate = idle ? 0 : Math.min(1, mw / 1500)
-  return (
-    <group>
-      {industry ? (
-        // saw-tooth mill halls
-        [0, 1, 2].map((k) => (
-          <group key={k} position={[-0.22 + k * 0.16, 0, 0]}>
-            <RoundedBox args={[0.15, 0.14, 0.3]} radius={0.012} position={[0, 0.07, 0]} castShadow><Mat c={STONE} idle={idle} /></RoundedBox>
-            <mesh position={[0, 0.16, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow><cylinderGeometry args={[0.075, 0.075, 0.3, 3, 1, false, Math.PI / 6, Math.PI * 2]} /><Mat c={k === 1 ? band : ROOF} idle={idle} /></mesh>
-          </group>
-        ))
-      ) : (
-        <>
-          <RoundedBox args={[0.4, 0.22, 0.26]} radius={0.015} position={[-0.06, 0.11, 0]} castShadow><Mat c={STONE} idle={idle} /></RoundedBox>
-          <RoundedBox args={[0.41, 0.03, 0.27]} radius={0.01} position={[-0.06, 0.23, 0]} castShadow><Mat c={band} idle={idle} /></RoundedBox>
-        </>
-      )}
-      <group position={[0.26, 0, -0.06]}>
-        <Chimney h={0.62} idle={idle} />
-        <group position={[0, 0.62, 0]}><Plume rate={rate} color="#E3E7EB" size={0.05} rise={0.6} reducedMotion={reducedMotion} /></group>
-      </group>
-      {!industry && (
-        <group position={[0.38, 0, 0.06]}>
-          <Chimney h={0.5} idle={idle} />
-          <group position={[0, 0.5, 0]}><Plume rate={rate * 0.8} color="#E3E7EB" size={0.04} rise={0.5} reducedMotion={reducedMotion} /></group>
-        </group>
-      )}
-    </group>
-  )
-}
-
-function Rooftops({ idle }: { idle: boolean }) {
-  const gable = useMemo(() => {
-    const sh = new THREE.Shape()
-    sh.moveTo(-0.085, 0); sh.lineTo(0, 0.08); sh.lineTo(0.085, 0); sh.lineTo(-0.085, 0)
-    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.16, bevelEnabled: false })
-    g.translate(0, 0, -0.08)
-    return g
-  }, [])
-  const walls = ['#E9D9B8', '#F2ECDC', '#D97E5C']
-  return (
-    <group>
-      {[[-0.2, 0, 0.3], [0.04, 0.11, -0.2], [0.26, -0.05, 0.6]].map(([x, z, r], i) => (
-        <group key={i} position={[x, 0, z]} rotation={[0, r, 0]}>
-          <RoundedBox args={[0.15, 0.12, 0.14]} radius={0.01} position={[0, 0.06, 0]} castShadow><Mat c={walls[i]} idle={idle} /></RoundedBox>
-          <mesh geometry={gable} position={[0, 0.12, 0]} castShadow><Mat c={ROOF} idle={idle} /></mesh>
-          {/* rooftop PV panel */}
-          <mesh position={[0, 0.165, 0.04]} rotation={[-0.75, 0, 0]}><boxGeometry args={[0.1, 0.004, 0.06]} /><meshStandardMaterial color={idle ? IDLE : '#24466E'} roughness={0.3} metalness={0.3} /></mesh>
+      {spots.slice(0, n).map(([x, z], i) => (
+        <group key={i} position={[x, 0, z]} rotation={[0, -0.35, 0]}>
+          <TwinModel url={GLB.turbine} scale={0.17} level={level} color={MIX_COLOR.wind} spin={level > 0.01 ? 1 + level * 4 : 0} reducedMotion={reducedMotion} />
         </group>
       ))}
     </group>
@@ -340,10 +255,10 @@ function insidePoly(poly: [number, number][], [x, z]: [number, number]) {
   return inside
 }
 
-/** The map is schematic, so real plant coordinates can fall off Finland's outline. Relax the layout: each footprint
+/** Models are far larger than real plants, so at true coordinates they would hang over the coast or overlap. Relax the layout: each footprint
  *  (a ring of 12 points) must lie on Finland, and footprints must not overlap; offenders slide inland. */
 function settle(start: Record<string, [number, number]>, radius: Record<string, number>) {
-  const poly = ZONES.FI.ring.map(toWorld)
+  const poly = OUTLINES.FI[0].map(toWorld)
   const cx = poly.reduce((a, p) => a + p[0], 0) / poly.length
   const cz = poly.reduce((a, p) => a + p[1], 0) / poly.length
   const pos: Record<string, [number, number]> = Object.fromEntries(Object.entries(start).map(([k, v]) => [k, [...v] as [number, number]]))
@@ -374,112 +289,103 @@ function settle(start: Record<string, [number, number]>, radius: Record<string, 
   return pos
 }
 
-function Plants({ mix, base, reducedMotion }: { mix: Record<string, number>; base: number; reducedMotion: boolean }) {
-  const y = base + 0.04
+function Plants({ mix, t, reducedMotion }: { mix: Record<string, number>; t: Terrain; reducedMotion: boolean }) {
   const sc = (k: string) => (k === 'wind' ? 1.9 : sizeOf(mix[k] ?? 0, SITES[k].ref))
-  const idle = (k: string) => (mix[k] ?? 0) <= 1
+  const lvl = (k: string) => Math.min(1, (mix[k] ?? 0) / SITES[k].ref)
   // Layout depends only on the (rounded) model sizes, so it re-settles when sizes change noticeably, not every frame.
   const sizeKey = Object.keys(SITES).map((k) => sc(k).toFixed(1)).join(',')
   const pos = useMemo(() => settle(
     Object.fromEntries(Object.keys(SITES).map((k) => [k, toWorld(SITES[k].at)])),
     Object.fromEntries(Object.keys(SITES).map((k) => [k, FOOT[k] * sc(k) + 0.08])),
   ), [sizeKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  const at = (k: string) => [pos[k][0], y, pos[k][1]] as [number, number, number]
+  const at = (k: string) => [pos[k][0], groundAt(t, ...pos[k]) + 0.03, pos[k][1]] as [number, number, number]
   return (
     <group>
-      <group position={at('nuclear')} scale={sc('nuclear')}><Nuclear idle={idle('nuclear')} reducedMotion={reducedMotion} /></group>
-      <group position={at('hydro')} scale={sc('hydro')}><Dam idle={idle('hydro')} fill={Math.min(1, (mix.hydro ?? 0) / SITES.hydro.ref)} reducedMotion={reducedMotion} /></group>
+      <group position={at('nuclear')} scale={sc('nuclear')}>
+        <TwinModel url={GLB.nuclear} scale={0.11} level={lvl('nuclear')} color={MIX_COLOR.nuclear} reducedMotion={reducedMotion} />
+      </group>
+      <group position={at('hydro')} scale={sc('hydro')}>
+        <TwinModel url={GLB.dam} scale={0.1} level={lvl('hydro')} color={MIX_COLOR.hydro} reducedMotion={reducedMotion} />
+      </group>
       <group position={at('wind')} scale={sc('wind')}><WindFarm mw={mix.wind ?? 0} reducedMotion={reducedMotion} /></group>
-      <group position={at('chp_district_heat')} scale={sc('chp_district_heat')}><Chp industry={false} idle={idle('chp_district_heat')} mw={mix.chp_district_heat ?? 0} reducedMotion={reducedMotion} /></group>
-      <group position={at('chp_industry')} scale={sc('chp_industry')}><Chp industry idle={idle('chp_industry')} mw={mix.chp_industry ?? 0} reducedMotion={reducedMotion} /></group>
-      <group position={at('reserve_small')} scale={sc('reserve_small')}><Rooftops idle={idle('reserve_small')} /></group>
+      {(['chp_district_heat', 'chp_industry'] as const).map((k) => (
+        <group key={k} position={at(k)} scale={sc(k)}>
+          <TwinModel url={GLB.chp} scale={0.19} level={lvl(k)} color={MIX_COLOR[k]} reducedMotion={reducedMotion} />
+        </group>
+      ))}
+      <group position={at('reserve_small')} scale={sc('reserve_small')}>
+        {[[-0.2, 0, 0.3], [0.05, 0.12, -0.2], [0.28, -0.05, 0.5]].map(([x, z, r], i) => (
+          <group key={i} position={[x, 0, z]} rotation={[0, r, 0]}>
+            <TwinModel url={GLB.house} scale={0.022} level={lvl('reserve_small')} color={MIX_COLOR.reserve_small} reducedMotion={reducedMotion} />
+          </group>
+        ))}
+      </group>
     </group>
   )
 }
 
-/** Exact shares: a paper ring lying on the table east of Finland, one segment per source. */
-function ShareRing({ mix }: { mix: [string, number][] }) {
-  const [x, z] = toWorld([32.2, 60.2])
-  const total = mix.reduce((a, [, v]) => a + v, 0) || 1
-  let a0 = Math.PI / 2
-  return (
-    <group position={[x, 0.05, z]} scale={0.85}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><circleGeometry args={[1.05, 48]} /><meshStandardMaterial color={PAPER} roughness={0.95} /></mesh>
-      {mix.map(([name, mw]) => {
-        const len = (mw / total) * Math.PI * 2
-        const seg = (
-          <mesh key={name} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]}>
-            <ringGeometry args={[0.55, 0.95, 48, 1, a0, Math.max(0.0001, len - 0.02)]} />
-            <meshStandardMaterial color={MIX_COLOR[name]} roughness={0.7} />
-          </mesh>
-        )
-        a0 += len
-        return seg
-      })}
-      <Html position={[1.2, 0.1, -0.3]} zIndexRange={[18, 0]}>
-        <div className="note stack-note">
-          <b>Finland's generation</b>
-          {mix.map(([n, mw]) => <span key={n}><i style={{ background: MIX_COLOR[n] }} />{MIX_LABEL[n]} {mw.toFixed(0)} MW · {(100 * mw / total).toFixed(0)}%</span>)}
-        </div>
-      </Html>
-    </group>
-  )
-}
-
-function Camera({ focus, resetKey }: { focus: string | null; resetKey: number }) {
+function Camera({ focus, resetKey, bare }: { focus: string | null; resetKey: number; bare?: boolean }) {
   const ref = useRef<CameraControls>(null)
   useEffect(() => {
     const c = ref.current
     if (!c) return
+    if (bare) { void c.setLookAt(window.innerWidth > 960 ? -1 : 0, 30, 25, window.innerWidth > 960 ? 0 : 0, 0, 0.6, false); return }
     if (!focus) {
-      void c.setLookAt(1.5, 30, 24, 0.5, 0, 0.8, true)
+      if (window.innerWidth < 961) void c.setLookAt(0.4, 28, 22, 0.2, 0, 0.6, true) // narrow: the panel sits beside the map, so centre it
+      else void c.setLookAt(0.6, 31, 26, -0.2, 0, 0.4, true)
       return
     }
     const [x, z] = toWorld(ZONES[focus].label)
     void c.setLookAt(x + 3, 12, z + 11, x, 0.5, z, true) // eased dolly + pan, Cinemachine-style framing
-  }, [focus, resetKey])
-  return <CameraControls ref={ref} minDistance={8} maxDistance={55} maxPolarAngle={1.2} smoothTime={0.6} />
+  }, [focus, resetKey, bare])
+  return <CameraControls ref={ref} minDistance={6} maxDistance={55} maxPolarAngle={1.2} smoothTime={0.6} enabled={!bare} />
 }
 
-export default function Market3D({ scene, hour, ghostFi, focus, onFocus, reducedMotion, resetKey }: {
-  scene: MarketScene; hour: number; ghostFi?: number; focus: string | null; onFocus: (z: string | null) => void; reducedMotion: boolean; resetKey: number
-}) {
+function World({ scene, hour, ghostFi, baseFi, focus, onFocus, reducedMotion, bare }: Props) {
+  const t = use(loadTerrain())
   const fi = scene.zones.FI
-  const mix = Object.entries(fi.mix_mw).map(([k, v]) => [k, Math.max(0, v[hour] ?? 0)] as [string, number])
+  const mix = useMemo(() => Object.fromEntries(Object.entries(fi.mix_mw).map(([k, v]) => [k, Math.max(0, v[hour] ?? 0)])), [fi, hour])
+  const prices = useMemo(() => Object.fromEntries(Object.keys(ZONES).map((id) => [id, ZONES[id].context ? null : scene.zones[id]?.price[hour]])), [scene, hour])
   return (
-    <Canvas shadows dpr={[1, 1.75]} camera={{ position: [1.5, 30, 24], fov: 32 }} onPointerMissed={() => onFocus(null)}
-      aria-label="3D market maquette: zones raised by price, interconnector flows as particle streams. The flat map offers the same data.">
-      <color attach="background" args={['#08121D']} />
-      <SoftShadows size={14} samples={10} focus={0.6} />
-      {/* studio light from local Lightformers: soft reflections without downloading an HDR */}
-      <Environment resolution={128} frames={1}>
-        <Lightformer intensity={1.6} position={[0, 6, 4]} scale={[10, 4, 1]} color="#FFF3DD" />
-        <Lightformer intensity={0.6} position={[-6, 3, -4]} scale={[6, 3, 1]} color="#BFD7EE" />
-      </Environment>
-      <ambientLight intensity={0.55} color="#FFF6E6" />
-      <hemisphereLight args={['#CFE3F5', '#0D1B2A', 0.4]} />
-      <directionalLight position={[-6, 14, 8]} intensity={1.4} color="#FFE9C4" castShadow shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={14} shadow-camera-bottom={-14} />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
-        <planeGeometry args={[80, 80]} />
-        <meshStandardMaterial color="#0B1724" roughness={1} />
-      </mesh>
-      {/* drei Html drops the first portal root it mounts (seen on Home too); this empty one absorbs that. */}
-      <Html><span /></Html>
-      {Object.keys(ZONES).map((id) => (
-        <Tile key={id} id={id} price={ZONES[id].context ? null : scene.zones[id]?.price[hour]} ghost={id === 'FI' ? ghostFi : undefined}
-          selected={focus === id} onSelect={onFocus} />
+    <>
+      <Land t={t} prices={prices} selected={focus} onSelect={bare ? undefined : onFocus} />
+      {Object.keys(ZONES).filter((id) => !ZONES[id].context).map((id) => (
+        <Zone key={id} id={id} t={t} price={prices[id]} ghost={id === 'FI' ? ghostFi : undefined} base={baseFi} selected={focus === id} onSelect={onFocus} bare={bare} />
       ))}
       {Object.entries(LINKS).map(([z, l]) => {
         const mw = scene.flows_mw[z]?.[hour]
-        return mw == null ? null : <Stream key={z} from={l.from} to={l.to} mw={mw} reducedMotion={reducedMotion} />
+        return mw == null ? null : <Stream key={z} id={z} from={l.from} to={l.to} mw={mw} reducedMotion={reducedMotion} bare={bare} />
       })}
-      <Plants mix={Object.fromEntries(mix)} base={heightOf(fi.price[hour])} reducedMotion={reducedMotion} />
-      <ShareRing mix={mix} />
-      <Camera focus={focus} resetKey={resetKey} />
+      {/* no measured generation for this hour: no plants, rather than plants at zero */}
+      {Object.values(fi.mix_mw).some((s) => s[hour] != null) && <Plants mix={mix} t={t} reducedMotion={reducedMotion} />}
+    </>
+  )
+}
+
+type Props = { scene: MarketScene; hour: number; ghostFi?: number; /** the model's price without the change: what the scenario compares with */ baseFi?: number; focus: string | null; onFocus: (z: string | null) => void; reducedMotion: boolean
+  /** the Overview's backdrop: no labels, no picking, fixed camera */ bare?: boolean }
+
+export default function Market3D({ resetKey = 0, ...props }: Props & { resetKey?: number }) {
+  return (
+    <Canvas shadows dpr={[1, 1.75]} camera={{ position: [1.5, 30, 24], fov: 32 }} onPointerMissed={() => props.onFocus(null)}
+      role="group" aria-label="3D market map on real terrain: zones lit by price, interconnector flows as particle streams. The flat map offers the same data.">
+      <color attach="background" args={['#070B10']} />
+      {/* studio light from local Lightformers: soft reflections without downloading an HDR */}
+      <Environment resolution={128} frames={1}>
+        <Lightformer intensity={1.2} position={[0, 6, 4]} scale={[10, 4, 1]} color="#E6EEF5" />
+        <Lightformer intensity={0.5} position={[-6, 3, -4]} scale={[6, 3, 1]} color="#7FA8C9" />
+      </Environment>
+      <ambientLight intensity={0.5} color="#DCE6EF" />
+      <hemisphereLight args={['#C9D8E6', '#070B10', 0.45]} />
+      <directionalLight position={[-6, 14, -8]} intensity={1.4} color="#E6EEF5" castShadow />
+      <Grid position={[0, -0.03, 0]} args={[60, 60]} cellSize={0.5} cellThickness={0.3} cellColor="#101922" sectionSize={2.5}
+        sectionThickness={0.7} sectionColor="#1B2C3B" fadeDistance={40} fadeStrength={1.5} infiniteGrid={false} />
+      {/* drei Html drops the first portal root it mounts (seen on Home too); this empty one absorbs that. */}
+      <Html><span /></Html>
+      <Suspense fallback={null}><World {...props} /></Suspense>
+      <Camera focus={props.focus} resetKey={resetKey} bare={props.bare} />
       <EffectComposer multisampling={4}>
-        <TiltShift2 blur={0.2} taper={0.55} start={[0, 0.5]} end={[1, 0.5]} samples={10} />
-        <Vignette offset={0.3} darkness={0.55} />
+        <Vignette offset={0.35} darkness={0.5} />
       </EffectComposer>
     </Canvas>
   )

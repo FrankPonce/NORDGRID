@@ -7,23 +7,23 @@
 web
 
 ## Users
-Two audiences, equally weighted (confirmed 2026-12-16):
-- **Installer or battery retailer with a homeowner**: a guided sales conversation on a laptop or tablet, where the
-  answer to "should this house buy a battery?" must be legible at a glance and trustworthy.
-- **Homeowner exploring alone**: self-serve on the web, often on a phone, deciding whether a battery (or a different
-  size) makes sense for their house.
-Secondary: personal AI agents and developers who call the same functions through MCP/REST without a browser.
+Repositioned 2026-12-22 (from the critique the owner passed on; replaces the installer/homeowner split of 2026-12-16):
+- **Primary: researchers, analysts and students** of the Nordic power system, who want to test "what if" questions and
+  see how far a model can be trusted.
+- **Strategic: recruiters and technical reviewers**, who should grasp the scope from the Overview within a minute.
+- **Secondary: households** weighing a battery or solar.
+- **Infrastructure: developers and AI agents** calling the same functions through REST and MCP.
 
 ## Product Purpose
-NORDGRID shows what a home battery would actually have done for a specific Finnish house, interval by interval,
-on real published day-ahead prices, and answers honestly whether it pays back. Success is a better purchase
-decision (including "don't buy"), not time spent looking at charts.
+An interactive laboratory for the Nordic energy transition: understand what the power system is doing, change something,
+and see what the models say would follow, from the wholesale market down to one house's bill. Success is a better-informed
+question or decision (including "don't buy a battery"), not time spent looking at charts.
 
 ## Positioning
-NORDGRID sells the answer to "why should you buy a battery?", not a dashboard. Its mechanism: a deterministic,
-constraint-checked optimiser drives an explorable miniature of the house, so every flow and every euro on screen
-is a projection of the solved schedule, with the negative cases shown as plainly as the positive ones. People and
-agents get identical numbers.
+"Understand energy. Simulate decisions." Each screen answers one question and leads with the finding. The mechanism is
+counterfactual simulation at linked scales: a market scenario carries through to a household's cost. Every number on
+screen is a projection of a service result, with negative and uncertain results shown as plainly as positive ones.
+People and agents get identical numbers.
 
 ## Operating Context
 Finland first (Europe/Helsinki time, 15-minute day-ahead market, Finnish tariff structure). Used in a sales
@@ -31,21 +31,19 @@ meeting, at home, or by an agent. Prices are published day-ahead auction results
 unless the user uploads a CSV.
 
 ## Capabilities and Constraints
-- Home surface: 3D household twin, timeline, asset inspector, accessible 2D equivalent, investment comparison,
-  forecast benchmark (Lab). Market and Community surfaces are later phases.
+- Surfaces: Overview, Market, Household, Forecast, Investment, Research lab, each with an accessible flat equivalent
+  where it has a 3D scene. Community is planned; it has no model and is shown as planned.
+- Four data modes, always named: Live (not available), Replay, Simulation, Forecast. Synthetic servers say "Demo data".
 - Advisory only: no device control. Savings are always labelled simulated.
-- Scene assets: Polyfork free GLBs under CC BY 4.0 with credits; house, solar array and battery are hand-built
-  because they are driven by solver data (confirmed 2026-12-16). threejsassets.com files cannot be committed.
+- Scene assets: own Blender models; market terrain from NOAA ETOPO 2022. threejsassets.com files cannot be committed.
 - Price data source currently licensed for private/internal use only; public real-price deployment is blocked.
 - Undecided: white-labelling for installers (NORDGRID brand only for now), pricing, hosting, auth provider.
 
 ## Brand Commitments
 - Name: NORDGRID. One identity for now (confirmed 2026-12-16).
-- Spec-pinned art direction: Nordic miniature diorama; stylised low-poly Scandinavian architecture; soft ambient
-  light; restrained motion. Palette pinned by the master spec: deep navy, forest green, warm ivory, electric
-  turquoise, with accessible semantic colours for import/export and charging/discharging. Reference principles:
-  Monument Valley (geometric clarity), Townscaper (tactile miniature), Mini Motorways (readable network motion),
-  Tesla Energy (intuitive flows) — inspiration, not assets to copy.
+- Art direction: control-room digital twin (owner's choice, replaces the master spec's miniature diorama): blue-black
+  ground, glass panels, real terrain and graphite models, light only where it carries data, crisp mono figures,
+  restrained motion, one meaning per flow colour. See DESIGN.md.
 - Not a conventional analytics dashboard; no permanent sidebar.
 
 ## Evidence on Hand

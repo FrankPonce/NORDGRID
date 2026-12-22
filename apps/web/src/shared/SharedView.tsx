@@ -2,6 +2,7 @@
 // a redacted share has no consumption, schedule or euro amounts to show, and says so.
 import { useEffect, useState } from 'react'
 import { api, ApiError, type SharedResult } from '../api'
+import { fmtDate } from '../format'
 import { priceFill } from '../palette'
 
 const W = 560
@@ -19,8 +20,8 @@ function PriceDay({ prices, soc, cap }: { prices: number[]; soc?: number[]; cap?
       {prices.map((p, i) => (
         <rect key={i} x={i * bw + 0.5} width={Math.max(1, bw - 1)} y={p >= 0 ? y(p) : zero} height={Math.max(1, Math.abs(zero - y(p)))} fill={priceFill(p)} />
       ))}
-      <line x1={0} x2={W} y1={zero} y2={zero} stroke="rgba(18,32,47,0.35)" />
-      {socPts && <polyline points={socPts} fill="none" stroke="#0E8F84" strokeWidth={2.2} strokeLinejoin="round" />}
+      <line x1={0} x2={W} y1={zero} y2={zero} stroke="rgba(150,190,220,0.35)" />
+      {socPts && <polyline points={socPts} fill="none" stroke="#22E1CF" strokeWidth={2.2} strokeLinejoin="round" />}
       {['00', '06', '12', '18'].map((h, k) => <text key={h} x={(k * W) / 4 + 2} y={H - 0} className="shared-tick">{h}:00</text>)}
     </svg>
   )
@@ -44,7 +45,7 @@ export default function SharedView({ token }: { token: string }) {
       {!err && !s && <p className="stage-loading">Opening the shared scenario…</p>}
       {s && res && (
         <article className="postcard" aria-labelledby="sh-h">
-          <p className="eyebrow">Shared scenario · {s.day_local} · simulated</p>
+          <p className="meta">Shared scenario, {fmtDate(s.day_local)}, simulated</p>
           <h1 id="sh-h">{s.savings_pct_of_baseline == null ? 'A battery schedule' : s.savings_pct_of_baseline >= 0
             ? <>The battery cut this day's electricity cost by <em>{s.savings_pct_of_baseline.toFixed(1)}%</em></>
             : <>The battery cost <em>{Math.abs(s.savings_pct_of_baseline).toFixed(1)}%</em> more than no battery this day</>}</h1>

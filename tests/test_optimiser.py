@@ -163,3 +163,21 @@ def test_property_feasible_and_optimal_vs_baselines(prices, cap, eta, wear, pvk)
         costs[pol] = r.ledger.total_eur
     for pol in POLICIES:
         assert costs["optimised"] <= costs[pol] + 1e-3, (pol, costs)
+
+
+def test_day_with_negative_mean_price_is_bounded():
+    """Ending short may never earn money, or the solver has no finite optimum."""
+    from datetime import UTC, datetime, timedelta
+
+    import numpy as np
+
+    from nordgrid.domain.checker import check_schedule
+    from nordgrid.domain.models import Battery, GridConnection, Tariff
+    from nordgrid.domain.optimiser import optimise
+    from nordgrid.domain.problem import Problem
+
+    t0 = datetime(2026, 5, 1, 21, tzinfo=UTC)
+    p = Problem([t0 + timedelta(hours=k) for k in range(24)], 1.0, np.full(24, 0.5), np.zeros(24), np.full(24, -300.0),
+                Battery(initial_soc_kwh=6), GridConnection(), Tariff())  # fmt: skip
+    s = optimise(p)
+    assert check_schedule(p, s) == [] and p.terminal_value_eur_per_kwh == 0

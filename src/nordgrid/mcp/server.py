@@ -16,7 +16,22 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
-from ..services import auth, briefing, forecast, home, jobs, market, market_scene, scene, shares
+from ..services import (
+    alerts,
+    auth,
+    briefing,
+    community,
+    everyday,
+    forecast,
+    home,
+    jobs,
+    lab,
+    market,
+    market_scene,
+    profiles,
+    scene,
+    shares,
+)
 from ..services.common import NordgridError
 
 server = MCPServer(
@@ -89,6 +104,130 @@ def market_simulate(
 
 
 @server.tool(
+    name="market_household_impact",
+    description="Carry a market scenario through to a household: re-runs the Finland model, applies its hourly price "
+    "change to the published prices and re-optimises the battery. Same scenario inputs as market_simulate plus a "
+    "household profile. Returns the day's cost with and without a battery, before and after.",
+)
+def market_household_impact(
+    profile: dict | None = None,
+    day: str | None = None,
+    wind_scale: float = 1.0,
+    demand_scale: float = 1.0,
+    nuclear_outage_mw: float = 0.0,
+    capacity_scale: dict | None = None,
+) -> dict:
+    return _call(
+        market_scene.household_impact,
+        profile or {},
+        day,
+        wind_scale=wind_scale,
+        demand_scale=demand_scale,
+        nuclear_outage_mw=nuclear_outage_mw,
+        capacity_scale=capacity_scale,
+    )
+
+
+@server.tool(
+    name="market_compare",
+    description="Up to 4 market scenarios beside the measured day: mean and maximum price, generation by source, imports "
+    "per border, unserved energy, CO2 and one household's cost. Each scenario: {label?, wind_scale?, demand_scale?, "
+    "nuclear_outage_mw?, capacity_scale?}. Bounds as in market_simulate.",
+)
+def market_compare(scenarios: list[dict], day: str | None = None, profile: dict | None = None) -> dict:
+    return _call(market_scene.compare, day, scenarios, profile or {})
+
+
+@server.tool(
+    name="market_get_drivers",
+    description="What moved the Finnish price against a reference day (default a week earlier): sets one input at a time "
+    "back and re-solves the market model. Model attribution, not proof of cause.",
+)
+def market_get_drivers(day: str | None = None, reference_day: str | None = None) -> dict:
+    return _call(market_scene.get_drivers, day, reference_day)
+
+
+@server.tool(
+    name="everyday_plan_day",
+    description="For a home without solar or battery: the cheapest, usual and dearest time to run each appliance or charge "
+    "a car on a day, in euros. loads: FlexLoad objects {id, label, kind: appliance|ev, energy_kwh, duration_h, power_kw, "
+    "earliest_hour, latest_hour, usual_hour}; omit for typical ones.",
+)
+def everyday_plan_day(day: str, loads: list[dict] | None = None, tariff: dict | None = None) -> dict:
+    return _call(everyday.plan_day, day, loads, tariff)
+
+
+@server.tool(
+    name="everyday_compare_contracts",
+    description="Spot or fixed price? Replays the last 12 months for this yearly use. Returns the fixed price (c/kWh incl. "
+    "VAT) at which both cost the same, with and without moving loads, and the cost of a given fixed offer.",
+)
+def everyday_compare_contracts(
+    annual_kwh: float = 2000,
+    heating: str = "none",
+    fixed_c_per_kwh: float | None = None,
+    loads: list[dict] | None = None,
+) -> dict:
+    return _call(everyday.compare_contracts, annual_kwh, heating, loads, fixed_c_per_kwh)
+
+
+@server.tool(
+    name="community_simulate",
+    description="2-6 homes alone and behind one shared connection with identical equipment: costs, joint schedule and four "
+    "ways to split the gain (equal, consumption, contribution, marginal/Shapley), with the worst-off home. members: "
+    "[{preset: flat|student|family|solar|battery|car, label?, profile?}]. Not a legal settlement.",
+)
+def community_simulate(
+    day: str, members: list[dict], shared_battery: dict | None = None, shared_solar_kwp: float = 0.0
+) -> dict:
+    return _call(community.simulate, day, members, shared_battery, shared_solar_kwp)
+
+
+@server.tool(
+    name="alerts_preview",
+    description="Check an alert rule without creating anything: consent text, how many of the last 30 days would have "
+    "fired, an example message and a confirmation token. rule: {kind: price_below|price_above|cheapest_window, "
+    "limit_c_per_kwh?, window_hours?, label?}. channel: inbox | ntfy | email (target = topic or address).",
+)
+def alerts_preview(rule: dict, channel: str = "inbox", target: str | None = None) -> dict:
+    return _call(alerts.preview, rule, channel, target)
+
+
+@server.tool(
+    name="alerts_create",
+    description="Create the alert previewed by alerts_preview (same rule, channel and target). Set consent=true only after "
+    "the owner has read and accepted the consent text. Needs confirmation_token and idempotency_key.",
+)
+def alerts_create(
+    rule: dict,
+    confirmation_token: str,
+    idempotency_key: str,
+    consent: bool,
+    channel: str = "inbox",
+    target: str | None = None,
+) -> dict:
+    return _call(alerts.create, rule, confirmation_token, idempotency_key, consent, channel, target)
+
+
+@server.tool(name="alerts_delete", description="Stop an alert you own and erase its delivery address.")
+def alerts_delete(alert_id: str) -> dict:
+    return _call(alerts.delete, alert_id)
+
+
+@server.tool(name="alerts_list", description="Your alerts and their latest messages.")
+def alerts_list() -> dict:
+    return _call(alerts.list_mine)
+
+
+@server.tool(
+    name="lab_get_overview",
+    description="Research lab: models, experiments with their protocols, results and failures, and known limits.",
+)
+def lab_get_overview() -> dict:
+    return _call(lab.overview)
+
+
+@server.tool(
     name="eval_get_benchmarks",
     description="Continuous evaluation leaderboard (prospective and backtest "
     "tracks reported separately) and prediction hash-chain status.",
@@ -109,7 +248,9 @@ def home_validate_profile(profile: dict | None = None) -> dict:
     name="home_optimise",
     description="Advisory battery schedule for a local day (YYYY-MM-DD) on published "
     "prices; compares no battery, rule-based and MILP-optimised policies. Returns run_id, cost_eur, "
-    "baseline_cost_eur, savings_eur and per-interval schedule.",
+    "baseline_cost_eur, savings_eur and per-interval schedule. objective: min_cost | min_carbon | balanced. "
+    "price_basis='forecast' plans on the stored price forecast before prices are published. profile.flexible_loads adds "
+    "appliances and cars.",
 )
 def home_optimise(
     day: str,
@@ -118,8 +259,34 @@ def home_optimise(
     reserve_kwh: float | None = None,
     objective: str = "min_cost",
     dry_run: bool = True,
+    carbon_eur_per_kg: float = 0.1,
+    price_basis: str = "published",
 ) -> dict:
-    return _call(home.optimise, profile or {}, day, horizon_hours, reserve_kwh, objective, dry_run)
+    return _call(
+        home.optimise,
+        profile or {},
+        day,
+        horizon_hours,
+        reserve_kwh,
+        objective,
+        dry_run,
+        carbon_eur_per_kg=carbon_eur_per_kg,
+        price_basis=price_basis,
+    )
+
+
+@server.tool(
+    name="home_cost_carbon",
+    description="Cost against CO2 for one household day: nine schedules from cheapest to lowest-emission, on Fingrid's "
+    "average carbon intensity. The home needs a battery or a movable load.",
+)
+def home_cost_carbon(day: str, profile: dict | None = None) -> dict:
+    return _call(home.cost_carbon_frontier, profile or {}, day)
+
+
+@server.tool(name="home_get_profile", description="A saved private household profile by profile_id.")
+def home_get_profile(profile_id: str) -> dict:
+    return _call(profiles.get, profile_id)
 
 
 @server.tool(
@@ -289,6 +456,39 @@ def methodology() -> str:
     from ..data.store import ROOT
 
     return (ROOT / "docs" / "methodology.md").read_text(encoding="utf-8")
+
+
+@server.resource("nordgrid://model-cards", name="model-cards", mime_type="text/markdown")
+def model_cards() -> str:
+    from ..data.store import ROOT
+
+    return "\n\n---\n\n".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "docs" / "model_cards").glob("*.md")))
+
+
+@server.prompt(name="compare_batteries", description="Find out whether a home battery pays for itself.")
+def compare_batteries(annual_kwh: int = 6000, solar_kwp: float = 6) -> str:
+    return (
+        f"For a Finnish home using {annual_kwh} kWh a year with {solar_kwp} kWp of solar, call home_compare_investments "
+        "with 5, 10 and 15 kWh batteries. Ask me for the prices I was quoted; do not invent them. Report yearly saving, "
+        "payback and NPV for each, say plainly if none pays back, and state that savings are simulated."
+    )
+
+
+@server.prompt(name="cheap_hours_alert", description="Set up an alert for cheap electricity, with my consent.")
+def cheap_hours_alert(limit_c_per_kwh: float = 8) -> str:
+    return (
+        f"Call alerts_preview with kind price_below and limit_c_per_kwh {limit_c_per_kwh}. Show me the consent text, the "
+        "example and how often it would have fired. Create the alert only after I agree, with consent=true, the "
+        "confirmation token and a new idempotency key."
+    )
+
+
+@server.prompt(name="explain_price", description="Explain a day's electricity price in Finland.")
+def explain_price(day: str) -> str:
+    return (
+        f"Use market_get_drivers and market_get_scene for {day}. Explain in plain words what moved the price, say which "
+        "numbers are measured and which are modelled, and mention the interaction term."
+    )
 
 
 @server.resource("nordgrid://profile-schema", name="profile-schema", mime_type="application/json")

@@ -44,7 +44,20 @@ def check_schedule(p: Problem, s: Schedule) -> list[Violation]:
         v.append(Violation("shape", None, f"soc_kwh has shape {s.soc_kwh.shape}, expected ({n + 1},)"))
         return v
 
-    bal = s.import_kw + s.pv_used_kw + s.discharge_kw - p.load_kw - s.charge_kw - s.export_kw
+    if len(s.flex_kw) != len(p.flex):
+        v.append(Violation("shape", None, f"{len(s.flex_kw)} movable loads scheduled, expected {len(p.flex)}"))
+        return v
+    moved = np.zeros(n)
+    for j, kw in zip(p.flex, s.flex_kw, strict=True):
+        moved = moved + kw
+        each(f"flex_window_{j.load_id}", (kw > TOL_KW) & ~j.allowed, lambda t, nm=j.load_id: f"{nm} runs outside its window")
+        each(f"flex_power_{j.load_id}", (kw > j.power_kw + TOL_KW) | (kw < -TOL_KW), lambda t, a=kw: f"{a[t]:.4f} kW")
+        if abs(float(np.sum(kw)) * dt - j.energy_kwh) > 1e-3:
+            v.append(Violation("flex_energy", None, f"{j.load_id}: {float(np.sum(kw)) * dt:.4f} kWh, needs {j.energy_kwh}"))
+        on = np.nonzero(kw > TOL_KW)[0]
+        if j.run_steps and (len(on) != j.run_steps or on[-1] - on[0] + 1 != j.run_steps):
+            v.append(Violation("flex_unbroken_run", None, f"{j.load_id} is interrupted"))
+    bal = s.import_kw + s.pv_used_kw + s.discharge_kw - p.load_kw - moved - s.charge_kw - s.export_kw
     each("energy_balance", np.abs(bal) > 1e-4, lambda t: f"residual {bal[t]:.6f} kW")
     each(
         "solar_available",

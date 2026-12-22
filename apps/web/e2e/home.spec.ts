@@ -26,7 +26,7 @@ test('receipt shows exactly the numbers the API returns (UI/API parity)', async 
   const lines = page.locator('.receipt .lines dd')
   await expect(lines.nth(0)).toHaveText(eur(base))
   await expect(lines.nth(1)).toHaveText(eur(best))
-  await expect(page.locator('.receipt .total b')).toHaveText(eur(base - best))
+  await expect(page.locator('.receipt .total b')).toHaveText(eur(api.payload.savings_eur))
   expect(errors).toEqual([])
 })
 
@@ -118,9 +118,43 @@ test.describe('phone', () => {
 })
 
 test('market brief shows fact-checked text and its facts', async ({ page }) => {
-  await open(page)
+  await page.goto(`/?day=${DAY}#market`)
   await page.getByRole('button', { name: 'Market brief' }).click()
   const dialog = page.getByRole('dialog', { name: /Market brief/ })
   await dialog.getByRole('button', { name: 'Previous day' }).click()
   await expect(dialog.getByText(/structured facts behind this text/)).toBeVisible({ timeout: 15_000 })
+})
+
+test('the overview is the way in: one question per scale, answered from the same services', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1, name: 'Understand energy. Simulate decisions.' })).toBeVisible()
+  await expect(page.locator('.scales li')).toHaveCount(7)
+  await expect(page.locator('.masthead').getByText('Demo data', { exact: true })).toBeVisible() // this server's data is synthetic, and says so
+  await page.getByRole('link', { name: /How can I cut my electricity bill/ }).click()
+  await expect(page.getByRole('region', { name: 'Cost of this day' })).toBeVisible({ timeout: 20_000 })
+  expect(errors).toEqual([])
+})
+
+test('a sheet takes the keyboard, keeps it, and gives it back', async ({ page }) => {
+  await open(page)
+  const opener = page.getByRole('button', { name: 'Investment' })
+  await opener.press('Enter')
+  const sheet = page.getByRole('dialog')
+  await expect(sheet).toBeFocused()
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab')
+  expect(await sheet.evaluate((d) => d.contains(document.activeElement))).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+  await expect(opener).toBeFocused()
+})
+
+test.describe('phone, labels', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+  test('the data mode and the demo flag are on the first screen', async ({ page }) => {
+    await open(page)
+    await expect(page.locator('.mode-strip').getByText('Simulation')).toBeInViewport()
+    await expect(page.locator('.mode-strip').getByText('Demo data')).toBeInViewport()
+  })
 })

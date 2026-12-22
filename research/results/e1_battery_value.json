@@ -1,0 +1,473 @@
+{
+ "period": [
+  "2026-01-05",
+  "2026-12-20"
+ ],
+ "days": 350,
+ "battery": {
+  "capacity_kwh": 10.0,
+  "max_charge_kw": 5.0,
+  "max_discharge_kw": 5.0,
+  "eta_charge": 0.95,
+  "eta_discharge": 0.95,
+  "reserve_kwh": 1.0,
+  "initial_soc_kwh": null,
+  "wear_eur_per_kwh": 0.03,
+  "allow_grid_charging": true,
+  "allow_export_from_battery": false
+ },
+ "homes": {
+  "solar_house": {
+   "cost_without_battery_eur": 551.59,
+   "policies": {
+    "self_consumption": {
+     "saving_eur": 137.7,
+     "share_of_perfect": 0.666,
+     "saving_ci95_eur": [
+      115.7,
+      159.8
+     ],
+     "vs_daily_plan_eur_ci95": [
+      12.6,
+      48.8
+     ],
+     "discharged_kwh": 1640,
+     "peak_import_kw": 2.82,
+     "violations": 0,
+     "ms_per_solve": null
+    },
+    "fixed_window": {
+     "saving_eur": 7.32,
+     "share_of_perfect": 0.035,
+     "saving_ci95_eur": [
+      -5.4,
+      19.7
+     ],
+     "vs_daily_plan_eur_ci95": [
+      -116.1,
+      -83.4
+     ],
+     "discharged_kwh": 1172,
+     "peak_import_kw": 5.63,
+     "violations": 0,
+     "ms_per_solve": null
+    },
+    "cheapest_period": {
+     "saving_eur": 26.92,
+     "share_of_perfect": 0.13,
+     "saving_ci95_eur": [
+      19.3,
+      32.1
+     ],
+     "vs_daily_plan_eur_ci95": [
+      -94.2,
+      -68.1
+     ],
+     "discharged_kwh": 271,
+     "peak_import_kw": 5.59,
+     "violations": 0,
+     "ms_per_solve": null
+    },
+    "daily_plan": {
+     "saving_eur": 108.18,
+     "share_of_perfect": 0.523,
+     "saving_ci95_eur": [
+      91.3,
+      123.0
+     ],
+     "vs_daily_plan_eur_ci95": null,
+     "discharged_kwh": 1509,
+     "peak_import_kw": 5.8,
+     "violations": 0,
+     "ms_per_solve": 34.6
+    },
+    "mpc_known": {
+     "saving_eur": 150.99,
+     "share_of_perfect": 0.73,
+     "saving_ci95_eur": [
+      131.7,
+      169.7
+     ],
+     "vs_daily_plan_eur_ci95": [
+      30.7,
+      57.5
+     ],
+     "discharged_kwh": 1810,
+     "peak_import_kw": 6.95,
+     "violations": 0,
+     "ms_per_solve": 36.8
+    },
+    "mpc_extended": {
+     "saving_eur": 157.64,
+     "share_of_perfect": 0.762,
+     "saving_ci95_eur": [
+      137.7,
+      176.7
+     ],
+     "vs_daily_plan_eur_ci95": [
+      37.5,
+      64.0
+     ],
+     "discharged_kwh": 1942,
+     "peak_import_kw": 6.95,
+     "violations": 0,
+     "ms_per_solve": 47.2
+    },
+    "mpc_scenarios": {
+     "saving_eur": 136.99,
+     "share_of_perfect": 0.662,
+     "saving_ci95_eur": [
+      121.1,
+      152.9
+     ],
+     "vs_daily_plan_eur_ci95": [
+      18.0,
+      43.1
+     ],
+     "discharged_kwh": 1586,
+     "peak_import_kw": 6.95,
+     "violations": 0,
+     "ms_per_solve": 13.9
+    },
+    "perfect": {
+     "saving_eur": 206.89,
+     "share_of_perfect": 1.0,
+     "saving_ci95_eur": [
+      190.3,
+      224.8
+     ],
+     "vs_daily_plan_eur_ci95": [
+      90.6,
+      110.8
+     ],
+     "discharged_kwh": 2019,
+     "peak_import_kw": 6.95,
+     "violations": 0,
+     "ms_per_solve": 202.0
+    }
+   }
+  },
+  "heat_pump_house": {
+   "cost_without_battery_eur": 1539.56,
+   "policies": {
+    "self_consumption": {
+     "saving_eur": 0.0,
+     "share_of_perfect": 0.0,
+     "saving_ci95_eur": [
+      -0.0,
+      -0.0
+     ],
+     "vs_daily_plan_eur_ci95": [
+      -103.7,
+      -60.8
+     ],
+     "discharged_kwh": 0,
+     "peak_import_kw": 4.7,
+     "violations": 0,
+     "ms_per_solve": null
+    },
+    "fixed_window": {
+     "saving_eur": 3.11,
+     "share_of_perfect": 0.027,
+     "saving_ci95_eur": [
+      -14.1,
+      22.3
+     ],
+     "vs_daily_plan_eur_ci95": [
+      -91.6,
+      -66.5
+     ],
+     "discharged_kwh": 1828,
+     "peak_import_kw": 6.94,
+     "violations": 0,
+     "ms_per_solve": null
+    },
+    "cheapest_period": {
+     "saving_eur": 41.98,
+     "share_of_perfect": 0.362,
+     "saving_ci95_eur": [
+      31.0,
+      51.9
+     ],
+     "vs_daily_plan_eur_ci95": [
+      -54.5,
+      -27.8
+     ],
+     "discharged_kwh": 493,
+     "peak_import_kw": 7.39,
+     "violations": 0,
+     "ms_per_solve": null
+    },
+    "daily_plan": {
+     "saving_eur": 82.59,
+     "share_of_perfect": 0.712,
+     "saving_ci95_eur": [
+      60.8,
+      103.7
+     ],
+     "vs_daily_plan_eur_ci95": null,
+     "discharged_kwh": 1161,
+     "peak_import_kw": 7.33,
+     "violations": 0,
+     "ms_per_solve": 18.6
+    },
+    "mpc_known": {
+     "saving_eur": 108.95,
+     "share_of_perfect": 0.939,
+     "saving_ci95_eur": [
+      80.4,
+      139.7
+     ],
+     "vs_daily_plan_eur_ci95": [
+      9.6,
+      45.3
+     ],
+     "discharged_kwh": 1180,
+     "peak_import_kw": 7.9,
+     "violations": 0,
+     "ms_per_solve": 17.7
+    },
+    "mpc_extended": {
+     "saving_eur": 109.24,
+     "share_of_perfect": 0.941,
+     "saving_ci95_eur": [
+      80.9,
+      139.5
+     ],
+     "vs_daily_plan_eur_ci95": [
+      9.7,
+      45.2
+     ],
+     "discharged_kwh": 1209,
+     "peak_import_kw": 7.9,
+     "violations": 0,
+     "ms_per_solve": 20.2
+    },
+    "mpc_scenarios": {
+     "saving_eur": 96.61,
+     "share_of_perfect": 0.833,
+     "saving_ci95_eur": [
+      71.8,
+      123.6
+     ],
+     "vs_daily_plan_eur_ci95": [
+      0.0,
+      30.7
+     ],
+     "discharged_kwh": 1089,
+     "peak_import_kw": 7.9,
+     "violations": 0,
+     "ms_per_solve": 12.3
+    },
+    "perfect": {
+     "saving_eur": 116.04,
+     "share_of_perfect": 1.0,
+     "saving_ci95_eur": [
+      89.9,
+      145.2
+     ],
+     "vs_daily_plan_eur_ci95": [
+      25.2,
+      46.4
+     ],
+     "discharged_kwh": 1327,
+     "peak_import_kw": 7.9,
+     "violations": 0,
+     "ms_per_solve": 58.0
+    }
+   }
+  }
+ },
+ "seconds": 505,
+ "sensitivity_daily_plan_solar_house": [
+  {
+   "capacity_kwh": 5,
+   "round_trip": 0.8,
+   "wear_eur_per_kwh": 0.0,
+   "saving_eur": 120.3,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 5,
+   "round_trip": 0.8,
+   "wear_eur_per_kwh": 0.03,
+   "saving_eur": 75.7,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 5,
+   "round_trip": 0.8,
+   "wear_eur_per_kwh": 0.06,
+   "saving_eur": 37.24,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 5,
+   "round_trip": 0.9,
+   "wear_eur_per_kwh": 0.0,
+   "saving_eur": 143.97,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 5,
+   "round_trip": 0.9,
+   "wear_eur_per_kwh": 0.03,
+   "saving_eur": 93.04,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 5,
+   "round_trip": 0.9,
+   "wear_eur_per_kwh": 0.06,
+   "saving_eur": 49.7,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 5,
+   "round_trip": 0.95,
+   "wear_eur_per_kwh": 0.0,
+   "saving_eur": 154.29,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 5,
+   "round_trip": 0.95,
+   "wear_eur_per_kwh": 0.03,
+   "saving_eur": 101.98,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 5,
+   "round_trip": 0.95,
+   "wear_eur_per_kwh": 0.06,
+   "saving_eur": 57.67,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 10,
+   "round_trip": 0.8,
+   "wear_eur_per_kwh": 0.0,
+   "saving_eur": 150.86,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 10,
+   "round_trip": 0.8,
+   "wear_eur_per_kwh": 0.03,
+   "saving_eur": 87.25,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 10,
+   "round_trip": 0.8,
+   "wear_eur_per_kwh": 0.06,
+   "saving_eur": 41.39,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 10,
+   "round_trip": 0.9,
+   "wear_eur_per_kwh": 0.0,
+   "saving_eur": 186.64,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 10,
+   "round_trip": 0.9,
+   "wear_eur_per_kwh": 0.03,
+   "saving_eur": 107.64,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 10,
+   "round_trip": 0.9,
+   "wear_eur_per_kwh": 0.06,
+   "saving_eur": 55.09,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 10,
+   "round_trip": 0.95,
+   "wear_eur_per_kwh": 0.0,
+   "saving_eur": 202.36,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 10,
+   "round_trip": 0.95,
+   "wear_eur_per_kwh": 0.03,
+   "saving_eur": 117.94,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 10,
+   "round_trip": 0.95,
+   "wear_eur_per_kwh": 0.06,
+   "saving_eur": 63.77,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 15,
+   "round_trip": 0.8,
+   "wear_eur_per_kwh": 0.0,
+   "saving_eur": 152.26,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 15,
+   "round_trip": 0.8,
+   "wear_eur_per_kwh": 0.03,
+   "saving_eur": 87.82,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 15,
+   "round_trip": 0.8,
+   "wear_eur_per_kwh": 0.06,
+   "saving_eur": 42.99,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 15,
+   "round_trip": 0.9,
+   "wear_eur_per_kwh": 0.0,
+   "saving_eur": 187.06,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 15,
+   "round_trip": 0.9,
+   "wear_eur_per_kwh": 0.03,
+   "saving_eur": 108.73,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 15,
+   "round_trip": 0.9,
+   "wear_eur_per_kwh": 0.06,
+   "saving_eur": 56.07,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 15,
+   "round_trip": 0.95,
+   "wear_eur_per_kwh": 0.0,
+   "saving_eur": 203.82,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 15,
+   "round_trip": 0.95,
+   "wear_eur_per_kwh": 0.03,
+   "saving_eur": 118.63,
+   "violations": 0
+  },
+  {
+   "capacity_kwh": 15,
+   "round_trip": 0.95,
+   "wear_eur_per_kwh": 0.06,
+   "saving_eur": 64.4,
+   "violations": 0
+  }
+ ]
+}

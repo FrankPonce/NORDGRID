@@ -100,6 +100,21 @@ def seed_fi_day(store: Store, day: date) -> None:
                     "ingested_at": iso(h),
                 }
             )
+    for h in hours:  # SYNTHETIC carbon intensity, highest in the evening
+        rows.append(
+            {
+                "source_id": "fingrid",
+                "metric": "co2_consumed_g_per_kwh",
+                "zone": "FI",
+                "interval_start_utc": iso(h),
+                "interval_end_utc": iso(h + timedelta(hours=1)),
+                "value": 40.0 + 20 * math.sin(2 * math.pi * (h.hour - 12) / 24),
+                "unit": "gCO2/kWh",
+                "published_at": iso(h),
+                "published_at_basis": "test",
+                "ingested_at": iso(h),
+            }
+        )
     store.upsert_observations(rows)
     with store.connect() as c:
         c.execute("UPDATE observations SET source_id='energy_charts' WHERE metric='da_price' AND zone='FI'")

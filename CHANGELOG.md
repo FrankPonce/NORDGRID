@@ -1,5 +1,50 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Public demo on Vercel (`api/index.py`, `vercel.json`) that runs only on made-up data (`deploy/demo_data.zip`, rebuilt with
+  `tools/build_demo_data.py`). Demo servers now credit "synthetic demo data", never a real provider, in every response.
+- Saved forecast models run without LightGBM installed: a numpy tree reader with identical output.
+- Scenario comparison page: the measured day beside up to four scenarios (price, generation, trade, CO2, household cost), and
+  what drove the price against a week earlier. `POST /v1/market/compare`, `GET /v1/market/drivers`.
+- Research lab as a full page built from the result files: eight questions with method, limits and command. `GET /v1/lab`.
+- Everyday page for homes without solar or a battery: when to run appliances, spot against fixed price, price alerts.
+- Community page: homes alone and together, four ways to split the gain, and who would do better by leaving.
+- CO2: Fingrid's intensity series, lowest-CO2 planning, cost against CO2 for a day.
+- Alerts with preview, consent, confirmation and retried delivery (app, ntfy, email).
+- T19: GRU and closed-form continuous-time networks tested against boosted trees (no clear difference, not used).
+- E1: battery value under uncertainty, including hourly replanning.
+- Finnish for the overview, everyday and community pages. Automated WCAG 2.1 AA scans of every page.
+- Python client (`nordgrid.sdk`), `llms.txt`, model cards, `docs/results.md`.
+- Overview page: one question per scale (market, household, investment, forecast, research), each with its current finding.
+- Market scenario presets, and what a scenario does to the household's bill: `POST /v1/market/household-impact`, MCP
+  `market_household_impact`. No bill is shown when the model runs out of supply, because prices then sit at its ceiling.
+- Market map on real terrain (NOAA ETOPO 2022, built by `tools/terrain/build_market_terrain.py`), heights x35.
+- Data mode shown on every surface (Replay, Simulation, Forecast, Forecast replay; "Not live"), and a "Demo data" flag from `/v1/health` `synthetic_prices`.
+- Research lab shows the demand benchmark (B03); the lead over Fingrid is stated as not statistically clear.
+
+### Changed
+- Demand ranges are calibrated: they held 65 % of the time at a nominal 80 %, now 81 %.
+- Household savings say that they assume perfect knowledge, and how much of them a real battery kept in our test.
+- Anonymous compute limit is 90 units a minute (was 30). Secondary text is brighter, and larger on phones.
+- Control-room redesign of every surface with own Blender models; larger findings, secondary controls under "More settings".
+- Opening the site without a hash or day shows the Overview; `Tomorrow` is now `Forecast` (the `#tomorrow` link still works).
+
+### Security
+- The web app route could serve files outside the build through an encoded `../` (present since 0.1; the server binds to
+  127.0.0.1 by default). Paths are now confined to the build.
+
+### Fixed
+- A day whose mean price is negative no longer makes the optimiser unbounded.
+- Price source is asked only when a new day can exist, which stops its HTTP 429 refusals.
+- Browsers recheck the page after a rebuild instead of showing the previous version.
+- Hours without grid data read "no data" instead of 0 MW, averages skip them, and scenarios are held back on such days.
+- Every screen opens on the latest day with complete grid data (prices can arrive days before flows).
+- Scenario labels compare model with model, and state how far the model is from the published average.
+- Sheets take keyboard focus, keep it, close on Escape and return it.
+- The receipt's saving uses the service's own figure, so it cannot differ by a cent from the headline.
+
 ## 0.9.0 — 2026-12-17 — Day-ahead demand and solar forecasts (T18), benchmark B03, Tomorrow view
 
 ### Added

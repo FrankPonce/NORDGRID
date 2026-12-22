@@ -2,10 +2,13 @@
 // each adjust kWh, kW and the quoted price; the card explains the selected option. The table view holds every number
 // as text (accessible equivalent, and the fallback when WebGL is unavailable or the user prefers it).
 import { ChevronLeft, ChevronRight, Minus, Plus, Table2, X } from 'lucide-react'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react'
 import { api, type InvestResult, type Profile } from '../api'
-import { eur } from '../format'
+import { eur, fmtDate, num } from '../format'
+import { useDialog } from '../components/useDialog'
+import { DemoData } from '../demo'
 import { DEFAULT_OPTS, towerOf, type Opt } from './options'
+import { Insight, investInsight } from '../insight'
 
 const Invest3D = lazy(() => import('./Invest3D'))
 
@@ -20,16 +23,17 @@ function Step({ label, value, unit, onLess, onMore }: { label: string; value: st
 }
 
 export default function InvestSheet({ profile, onClose, reducedMotion }: { profile: Partial<Profile>; onClose: () => void; reducedMotion: boolean }) {
+  const demo = useContext(DemoData)
   const [opts, setOpts] = useState<Opt[]>(DEFAULT_OPTS)
   const [res, setRes] = useState<InvestResult | null>(null)
   const [resFor, setResFor] = useState<string>('')
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [job, setJob] = useState<{ id: string; progress: number } | null>(null)
-  // Phones show one battery at a time (arrows step between them); wider screens show all three.
-  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 760px)').matches)
+  // Up to small laptop windows, one battery at a time (arrows step between them); wider windows show all three.
+  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 1100px)').matches)
   useEffect(() => {
-    const m = window.matchMedia('(max-width: 760px)')
+    const m = window.matchMedia('(max-width: 1100px)')
     const on = () => setNarrow(m.matches)
     m.addEventListener('change', on)
     return () => m.removeEventListener('change', on)
@@ -39,11 +43,7 @@ export default function InvestSheet({ profile, onClose, reducedMotion }: { profi
   const [table, setTable] = useState(() => !('WebGLRenderingContext' in window))
   const poll = useRef<number | null>(null)
   useEffect(() => () => { if (poll.current) window.clearInterval(poll.current) }, [])
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [onClose])
+  const box = useDialog<HTMLDivElement>(onClose)
 
   const key = JSON.stringify(opts)
   const stale = res != null && resFor !== key // results describe other options than the ones on the table
@@ -106,14 +106,14 @@ export default function InvestSheet({ profile, onClose, reducedMotion }: { profi
           onLess={() => edit(i, { capacity: Math.max(2.5, o.capacity - 2.5) })} onMore={() => edit(i, { capacity: Math.min(30, o.capacity + 2.5) })} />
         <Step label={`power of option ${i + 1}`} value={`${o.power}`} unit="kW"
           onLess={() => edit(i, { power: Math.max(1, o.power - 1) })} onMore={() => edit(i, { power: Math.min(15, o.power + 1) })} />
-        <Step label={`installed price of option ${i + 1}`} value={o.capex.toLocaleString('fi-FI')} unit="€"
+        <Step label={`installed price of option ${i + 1}`} value={num(o.capex)} unit="€"
           onLess={() => edit(i, { capex: Math.max(500, o.capex - 250) })} onMore={() => edit(i, { capex: Math.min(30000, o.capex + 250) })} />
       </div>
     )
   }
 
   return (
-    <div className="showroom" role="dialog" aria-modal="true" aria-labelledby="inv-h">
+    <div className="showroom" ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Is a battery worth it for this house?">
       {!table && (
         <div className="showroom-stage">
           <Suspense fallback={<p className="stage-loading">Setting up the showroom…</p>}>
@@ -122,10 +122,7 @@ export default function InvestSheet({ profile, onClose, reducedMotion }: { profi
         </div>
       )}
 
-      <header className="showroom-head">
-        <h2 id="inv-h">Is a battery worth it for this house?</h2>
-        <p>Set each battery's size, power and the installed price you were quoted. Compare, and each year's savings pile up next to it. If the pile passes the coral price line, the battery pays for itself.</p>
-      </header>
+      <Insight question="Is a battery worth buying?" mode={`Simulation${demo ? ', demo data' : ''}`} insight={investInsight(live, stale)} />
       <div className="showroom-tools">
         <button className="tok" onClick={() => setTable(!table)} aria-pressed={table} aria-label="Table view"><Table2 size={16} /></button>
         <button className="tok" onClick={onClose} aria-label="Close"><X size={16} /></button>
@@ -134,7 +131,7 @@ export default function InvestSheet({ profile, onClose, reducedMotion }: { profi
       <aside className="receipt invest-card" aria-label="Result for the selected battery">
         {!live && <>
           <h3>{stale ? 'Options changed' : 'Not compared yet'}</h3>
-          <p className="small">{stale ? 'The piles describe the previous options. Compare again to update them.' : 'NORDGRID replays real Finnish prices from the last 12 months for this house, with and without each battery.'}</p>
+          <p className="small">{stale ? 'The piles describe the previous options. Compare again to update them.' : `NORDGRID replays ${demo ? 'synthetic demo' : 'real Finnish'} prices from the last 12 months for this house, with and without each battery.`}</p>
         </>}
         {selRow && (() => {
           const f = selRow.by_policy.optimised
@@ -165,6 +162,7 @@ export default function InvestSheet({ profile, onClose, reducedMotion }: { profi
           </div>
         )}
         <button className="verdict-btn" onClick={run} disabled={busy}>{busy ? 'Replaying 36 sampled days per option…' : stale ? 'Compare again' : 'Compare options'}</button>
+        <p className="small">Installed prices are assumptions; change them to the quotes you were given.</p>
         {err && <p className="warn" role="alert">{err}</p>}
         {live && !job && live.method.id !== 'full_year_v1' && (
           <p className="small">Sampled from 36 days. <button className="linklike" onClick={fullYear}>Replay every day of the last year</button> for the exact figure (about a minute per option).</p>
@@ -216,7 +214,7 @@ export default function InvestSheet({ profile, onClose, reducedMotion }: { profi
         </section>
       )}
       {live && (
-        <p className="showroom-fine"><b>{live.method.id === 'full_year_v1' ? 'Full-year replay.' : 'Sampled estimate.'}</b> {live.disclaimer} Sample {live.method.sample_period.join(' to ')}.
+        <p className="showroom-fine"><b>{live.method.id === 'full_year_v1' ? 'Full-year replay.' : 'Sampled estimate.'}</b> {live.disclaimer} Sample {live.method.sample_period.map(fmtDate).join(' to ')}.
           {live.method.skipped_days_missing_prices.length > 0 && ` ${live.method.skipped_days_missing_prices.length} days skipped for missing prices.`}</p>
       )}
     </div>

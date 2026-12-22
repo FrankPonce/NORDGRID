@@ -1,31 +1,26 @@
-// Shared palette (spec-pinned: deep navy, forest, ivory, electric turquoise) + semantic flow colours.
+// Data colours, one meaning each. CSS mirrors them as --charge, --discharge, --import, --export, --solar (index.css).
 export const C = {
-  navy: '#0D1B2A',
-  navyDeep: '#08121D',
-  plinth: '#13263A',
-  forest: '#1E4A38',
-  moss: '#4F7A5A',
-  ivory: '#F2ECDC',
-  paper: '#F4EFE2',
-  turquoise: '#22E1CF',
-  teal: '#0E8F84',
-  amber: '#F0A43A',
-  lilac: '#B39DF5',
-  sun: '#FFD27A',
-  moon: '#C9D6E8',
-  roof: '#1F2D3D',
-  snow: '#EEF2F3',
-  slate: '#55667A',
+  turquoise: '#22E1CF', // charge, selection
+  lime: '#A4E04A',      // discharge: battery energy used by the home
+  amber: '#F0A43A',     // import
+  lilac: '#B39DF5',     // export
+  sun: '#FFD27A',       // solar
 }
 
-/** Price ramp for the market map (one source for the 3D tiles, the flat map and the legend).
- *  Turquoise (cheap) -> ivory (~60 €/MWh) -> amber -> coral (200 €+); negative prices are lilac. */
+/** Generation mix. Always shown next to its labels; keeps clear of the flow colours above. */
+export const MIX_COLOR: Record<string, string> = {
+  nuclear: '#D5DDE6', hydro: '#3F62C4', wind: '#6E9BE8', chp_district_heat: '#B9786A', chp_industry: '#855148', reserve_small: '#7F8B98',
+}
+
+/** Price as light: one steel-blue luminance ramp (dim = cheap, bright = dear), so it never borrows a flow colour
+ *  (turquoise charge, amber import, lilac export, sun solar). Negative prices are pink. One source for the 3D
+ *  zones, the flat map and the legend. */
 export const PRICE_STOPS: [number, [number, number, number]][] = [
-  [0, [127, 216, 203]], [60, [242, 236, 220]], [120, [240, 164, 58]], [200, [224, 96, 60]],
+  [0, [42, 64, 86]], [60, [92, 138, 178]], [120, [168, 204, 232]], [200, [240, 248, 255]],
 ]
 export function priceFill(p: number | null | undefined): string {
-  if (p == null) return '#2A3A4C'
-  if (p < 0) return C.lilac
+  if (p == null) return '#1A2530'
+  if (p < 0) return '#E25D8A'
   const v = Math.min(p, 200)
   let i = 0
   while (i < PRICE_STOPS.length - 2 && v > PRICE_STOPS[i + 1][0]) i++

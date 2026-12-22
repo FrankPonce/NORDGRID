@@ -10,6 +10,7 @@ import csv
 import io
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dtime
 from zoneinfo import ZoneInfo
@@ -18,10 +19,11 @@ import numpy as np
 from pydantic import ValidationError
 
 from ..data.store import iso, parse_iso, utcnow
+from ..domain import flex
 from ..domain.evaluate import PolicyResult, evaluate
 from ..domain.models import Battery, HouseholdProfile
 from ..domain.optimiser import InfeasibleError
-from ..domain.policies import POLICIES, POLICY_LABELS, run_policy
+from ..domain.policies import POLICIES, POLICY_LABELS, SHIFT_ONLY, run_policy
 from ..domain.problem import Problem
 from ..domain.synthetic import SYNTHETIC_CLEARNESS, load_profile_kw, solar_profile_kw
 from .common import NordgridError, can_see, envelope, get_store, new_id, owner, source_refs
@@ -37,6 +39,16 @@ UNITS = {
     "price_eur_mwh": "EUR/MWh (wholesale, excl. VAT)",
     "buy_sell": "EUR/kWh",
 }
+OBJECTIVES = ("min_cost", "min_carbon", "balanced")
+FLEX_ASSUMPTIONS = [
+    "Movable loads run once every day inside their window; a window that crosses midnight is split over one "
+    "typical day. 'Usual' times are assumptions you can change.",
+]
+CO2_ASSUMPTIONS = [
+    "Emissions = grid import x Fingrid's estimate of the average intensity of electricity consumed in Finland "
+    "(direct combustion only). Average is not marginal: moving a load may displace a different plant.",
+    "Exported solar earns no emission credit.",
+]
 BASE_ASSUMPTIONS = [
     "Household load and solar are SYNTHETIC unless a CSV series is supplied; results are simulations, not measured savings.",
     "Optimiser has perfect foresight of the synthetic load and published day-ahead prices within the horizon "
@@ -195,9 +207,17 @@ def build_problem(
     end: datetime,
     as_of: datetime | None = None,
     e0_kwh: float | None = None,
+    extra_prices: list[dict] | None = None,
 ) -> tuple[Problem, list[str]]:
+    """extra_prices: committed forecasts for intervals without a published price (Forecast mode only)."""
     store = get_store()
     rows = store.observations("da_price", "FI", start, end, as_of=as_of)
+    if extra_prices:
+        have = {r["interval_start_utc"] for r in rows}
+        rows = sorted(
+            [*rows, *(x for x in extra_prices if x["interval_start_utc"] not in have)],
+            key=lambda r: r["interval_start_utc"],
+        )
     if not rows:
         raise NordgridError(
             "UNAVAILABLE",
@@ -234,8 +254,26 @@ def build_problem(
     else:
         load = load_profile_kw(grid, dt_h, p.consumption)
     pv = solar_profile_kw(grid, dt_h, p.solar, p.location)
-    prob = Problem(grid, dt_h, load, pv, price, p.battery, p.grid, p.tariff, e0_kwh=e0_kwh)
+    try:
+        movable = flex.jobs(p.flexible_loads, grid, dt_h)
+    except ValueError as e:
+        raise NordgridError(
+            "INVALID_INPUT", str(e), hint="Widen the window, or lower the energy or running time."
+        ) from e
+    prob = Problem(grid, dt_h, load, pv, price, p.battery, p.grid, p.tariff, e0_kwh=e0_kwh, flex=movable)
     return prob, sorted({r["source_id"] for r in rows})
+
+
+def grid_co2(starts: list[datetime]) -> np.ndarray | None:
+    """Fingrid's hourly gCO2/kWh of consumed electricity on this grid, or None if any hour is missing."""
+    from ..domain.fi_market import hourly
+
+    a = starts[0].replace(minute=0, second=0, microsecond=0)
+    b = starts[-1].replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    v = hourly(get_store(), "co2_consumed_g_per_kwh", "FI", a, b, "fingrid")
+    if np.isnan(v).any():
+        return None
+    return np.array([v[int((t - a).total_seconds() // 3600)] for t in starts])
 
 
 def _policy_summary(r: PolicyResult) -> dict:
@@ -254,8 +292,10 @@ def _policy_summary(r: PolicyResult) -> dict:
 
 def run_all_policies(prob: Problem, policies=POLICIES) -> dict[str, PolicyResult]:
     out = {}
+    if prob.flex and "no_battery" in policies and "optimised" in policies:
+        policies = (*policies, SHIFT_ONLY)
     for pol in policies:
-        if pol != "no_battery" and not prob.has_battery:
+        if pol not in ("no_battery", SHIFT_ONLY) and not prob.has_battery:
             continue
         try:
             sched = run_policy(prob, pol)
@@ -314,13 +354,15 @@ def optimise(
     objective: str = "min_cost",
     dry_run: bool = True,
     scenario: tuple[str, int] | None = None,
+    carbon_eur_per_kg: float = 0.1,
+    price_basis: str = "published",
 ) -> dict:
-    if objective != "min_cost":
-        raise NordgridError(
-            "INVALID_INPUT",
-            "Only objective 'min_cost' is implemented in this release",
-            {"objective": objective},
-        )
+    if objective not in OBJECTIVES:
+        raise NordgridError("INVALID_INPUT", f"objective must be one of {OBJECTIVES}", {"objective": objective})
+    if not 0 <= carbon_eur_per_kg <= 10:
+        raise NordgridError("INVALID_INPUT", "carbon_eur_per_kg must be within 0..10")
+    if price_basis not in ("published", "forecast"):
+        raise NordgridError("INVALID_INPUT", "price_basis must be 'published' or 'forecast'")
     if not 1 <= horizon_hours <= MAX_HORIZON_H:
         raise NordgridError("INVALID_INPUT", f"horizon_hours must be within 1..{MAX_HORIZON_H}")
     p = _validate(profile)
@@ -342,13 +384,30 @@ def optimise(
     except ValueError as e:
         raise NordgridError("INVALID_INPUT", "day must be YYYY-MM-DD (local Europe/Helsinki date)") from e
     start, end = _day_bounds(d, horizon_hours)
-    prob, src_ids = build_problem(p, start, end)
+    issued = None
+    if price_basis == "forecast":
+        extra, issued = _forecast_prices(start, end)
+        prob, src_ids = build_problem(p, start, end, extra_prices=extra)
+        issued = issued if "forecast" in src_ids else None  # everything was published after all
+    else:
+        prob, src_ids = build_problem(p, start, end)
+    prob.co2_g_per_kwh = grid_co2(prob.starts_utc)
+    if objective != "min_cost":
+        if prob.co2_g_per_kwh is None:
+            raise NordgridError(
+                "UNAVAILABLE",
+                "No measured carbon intensity for part of this day, so emissions cannot be minimised",
+                hint="Use objective 'min_cost' or pick an earlier day.",
+            )
+        prob.objective, prob.carbon_eur_per_kg = objective, carbon_eur_per_kg
     results = run_all_policies(prob)
-    opt = results.get("optimised")
+    opt = results.get("optimised") or results.get(SHIFT_ONLY)
     base = results["no_battery"]
     best = opt or base
     s = best.schedule
     buy, sell = prob.buy, prob.sell
+    moved = s.flex_kw or [np.zeros(prob.n) for _ in prob.flex]
+    total_load = prob.load_kw + sum(moved, np.zeros(prob.n))
     intervals = []
     for i, t in enumerate(prob.starts_utc):
         intervals.append(
@@ -359,7 +418,7 @@ def optimise(
                 "price_eur_mwh": round(float(prob.spot_eur_mwh[i]), 4),
                 "buy_eur_kwh": round(float(buy[i]), 6),
                 "sell_eur_kwh": round(float(sell[i]), 6),
-                "load_kw": round(float(prob.load_kw[i]), 5),
+                "load_kw": round(float(total_load[i]), 5),
                 "pv_available_kw": round(float(prob.pv_kw[i]), 5),
                 "pv_used_kw": round(float(s.pv_used_kw[i]), 5),
                 "import_kw": round(float(s.import_kw[i]), 5),
@@ -381,7 +440,12 @@ def optimise(
     savings = base.ledger.total_eur - best.ledger.total_eur
     payload = {
         "feasible": True,
-        "mode": "simulate",
+        "mode": "forecast" if issued else "simulate",
+        "price_basis": price_basis,
+        "price_forecast": issued,
+        "objective": objective,
+        "flexible_loads": _flex_plan(p, prob, s.flex_kw),
+        "co2": _co2_summary(prob, base, best),
         "day_local": d.isoformat(),
         "horizon_hours": horizon_hours,
         "interval_minutes": round(prob.dt_h * 60),
@@ -397,7 +461,7 @@ def optimise(
         "binding_constraints": s.binding,
         "profile": p.model_dump(),
         "dry_run": dry_run,
-        "price_source_ids": sorted(set(src_ids)),  # licence check for anything that republishes these prices
+        "price_source_ids": sorted(set(src_ids) - {"forecast"}),  # licence check for anything that republishes these prices
     }
     if savings < 0:
         payload["note"] = "The battery does not save money in this horizon after losses and wear."
@@ -411,11 +475,145 @@ def optimise(
         payload,
         as_of=iso(utcnow()),
         units=UNITS,
-        sources=source_refs(store, src_ids + ["synthetic"]),
-        assumptions=BASE_ASSUMPTIONS,
+        sources=source_refs(store, src_ids + ["synthetic"] + (["fingrid"] if payload["co2"] else [])),
+        assumptions=BASE_ASSUMPTIONS
+        + (FLEX_ASSUMPTIONS if p.flexible_loads else [])
+        + (CO2_ASSUMPTIONS if payload["co2"] else [])
+        + (
+            [f"Prices from {issued['first_hour_utc']} are FORECASTS by {issued['model']}, not published prices."]
+            if issued
+            else []
+        ),
         freshness=price_freshness(),
+        data_status="synthetic_load+forecast_prices" if issued else "synthetic_load+published_prices",
+        warnings=(["Synthetic household profile."] if p.synthetic else [])
+        + (["This plan uses forecast prices; the bill will differ."] if issued else []),
+    )
+
+
+def _flex_plan(p: HouseholdProfile, prob: Problem, planned: list[np.ndarray]) -> list[dict]:
+    """When each movable load runs with and without planning, and what each choice costs at grid prices."""
+    labels = {f.id: f.label for f in p.flexible_loads}
+    out = []
+    for j, kw in zip(prob.flex, planned, strict=False):
+
+        def run(a: np.ndarray) -> dict:
+            on = np.nonzero(a > 1e-6)[0]
+            return {
+                "start_utc": iso(prob.starts_utc[on[0]]),
+                "end_utc": iso(prob.starts_utc[on[-1]] + timedelta(hours=prob.dt_h)),
+                "grid_cost_eur": round(float(np.sum(a * prob.buy) * prob.dt_h), 4),
+            }
+
+        out.append(
+            {
+                "id": j.load_id,
+                "label": labels[j.load_id],
+                "energy_kwh": j.energy_kwh,
+                "usual": run(j.default_kw),
+                "planned": run(kw),
+                "planned_kw": [round(float(x), 4) for x in kw],
+            }
+        )
+    return out
+
+
+def _co2_summary(prob: Problem, base: PolicyResult, best: PolicyResult) -> dict | None:
+    if prob.co2_g_per_kwh is None:
+        return None
+    a, b = base.kpis["co2_kg"], best.kpis["co2_kg"]
+    return {
+        "baseline_kg": round(a, 4),
+        "planned_kg": round(b, 4),
+        "change_kg": round(b - a, 4),
+        "mean_intensity_g_per_kwh": round(float(np.mean(prob.co2_g_per_kwh)), 2),
+        "basis": "average intensity of Finnish consumption (Fingrid 265); not marginal emissions",
+    }
+
+
+def _forecast_prices(start: datetime, end: datetime) -> tuple[list[dict], dict]:
+    """Committed day-ahead forecasts for this window. Prefers the model with the best live record, else the
+    fundamental model, which had the lowest error on its locked test year."""
+    from ..eval import engine
+
+    with get_store().connect() as c:
+        rows = c.execute(
+            "SELECT model, origin_utc, target_start_utc, target_end_utc, value FROM predictions WHERE benchmark=? "
+            "AND track='prospective' AND target_start_utc>=? AND target_start_utc<? ORDER BY target_start_utc",
+            (engine.B01, iso(start), iso(end)),
+        ).fetchall()
+    by: dict[str, list] = {}
+    for r in rows:
+        by.setdefault(r["model"], []).append(r)
+    if not by:
+        raise NordgridError(
+            "UNAVAILABLE",
+            "No price forecast has been stored for this day",
+            hint="Forecasts are stored on the morning before delivery; published prices arrive about 14:00 Helsinki.",
+        )
+    pick = next((m for m in ("fundamental_v2", "mean_7d", "naive_1d") if m in by), sorted(by)[0])
+    sel = by[pick]
+    return (
+        [
+            {
+                "interval_start_utc": r["target_start_utc"],
+                "interval_end_utc": r["target_end_utc"],
+                "value": r["value"],
+                "source_id": "forecast",
+            }
+            for r in sel
+        ],
+        {"model": pick, "origin_utc": sel[0]["origin_utc"], "first_hour_utc": sel[0]["target_start_utc"]},
+    )
+
+
+PARETO_WEIGHTS = (0.0, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0)
+
+
+def cost_carbon_frontier(profile: dict | HouseholdProfile, day: str) -> dict:
+    """What each kilogram of avoided CO2 costs this household on one day (research E4)."""
+    p = _validate(profile)
+    try:
+        d = date.fromisoformat(day)
+    except ValueError as e:
+        raise NordgridError("INVALID_INPUT", "day must be YYYY-MM-DD (local Europe/Helsinki date)") from e
+    prob, src_ids = build_problem(p, *_day_bounds(d, 24))
+    prob.co2_g_per_kwh = grid_co2(prob.starts_utc)
+    if prob.co2_g_per_kwh is None:
+        raise NordgridError("UNAVAILABLE", "No measured carbon intensity for part of this day")
+    if not prob.has_battery and not prob.flex:
+        raise NordgridError("INVALID_INPUT", "The home has nothing to schedule: add a battery or a movable load")
+    pol = "optimised" if prob.has_battery else SHIFT_ONLY
+    base = run_all_policies(prob, ("no_battery",))["no_battery"]
+    points = []
+    for w in (*PARETO_WEIGHTS, None):
+        q = replace(
+            prob,
+            objective="min_carbon" if w is None else "balanced" if w else "min_cost",
+            carbon_eur_per_kg=w or 0.0,
+        )
+        r = run_all_policies(q, (pol,))[pol]
+        points.append(
+            {
+                "carbon_weight_eur_per_kg": w,
+                "label": "Lowest emissions" if w is None else "Lowest cost" if not w else f"{w:g} EUR/kg",
+                "cost_eur": round(r.ledger.total_eur, 4),
+                "co2_kg": round(r.kpis["co2_kg"], 4),
+                "battery_losses_kwh": round(r.kpis["battery_losses_kwh"], 4),
+            }
+        )
+    return envelope(
+        {
+            "day": d.isoformat(),
+            "unplanned": {"cost_eur": round(base.ledger.total_eur, 4), "co2_kg": round(base.kpis["co2_kg"], 4)},
+            "points": points,
+            "mean_intensity_g_per_kwh": round(float(np.mean(prob.co2_g_per_kwh)), 2),
+            "costs_are": "simulated",
+        },
+        units={"cost": "EUR/day", "co2": "kg/day", "weight": "EUR per kg CO2"},
+        sources=source_refs(get_store(), sorted({*src_ids, "fingrid", "synthetic"})),
+        assumptions=BASE_ASSUMPTIONS + CO2_ASSUMPTIONS,
         data_status="synthetic_load+published_prices",
-        warnings=["Synthetic household profile."] if p.synthetic else [],
     )
 
 
@@ -445,17 +643,7 @@ def _rolling(
         for pol in policies:
             if pol != "no_battery" and not prob0.has_battery:
                 continue
-            prob = Problem(
-                prob0.starts_utc,
-                prob0.dt_h,
-                prob0.load_kw,
-                prob0.pv_kw,
-                prob0.spot_eur_mwh,
-                prob0.battery,
-                prob0.grid,
-                prob0.tariff,
-                e0_kwh=soc[pol] if carry_soc else None,
-            )
+            prob = replace(prob0, e0_kwh=soc[pol] if carry_soc else None)
             r = run_all_policies(prob, (pol,))[pol]
             if carry_soc and prob.has_battery:
                 soc[pol] = float(r.schedule.soc_kwh[-1])

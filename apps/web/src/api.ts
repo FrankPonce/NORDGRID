@@ -100,10 +100,14 @@ export class ApiError extends Error {
   }
 }
 
+/** Access token for private actions (alerts). Kept in memory only: it is gone when the tab closes. */
+let accessToken = ''
+export const setAccessToken = (t: string) => { accessToken = t.trim() }
+
 async function call<T>(path: string, init?: RequestInit): Promise<Envelope<T>> {
   let res: Response
   try {
-    res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...init })
+    res = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}), ...init?.headers } })
   } catch {
     throw new ApiError('UNAVAILABLE', 'The NORDGRID API is not reachable.', 'Start it with: uv run nordgrid-api')
   }
@@ -119,6 +123,9 @@ export const api = {
   gridForecast: (task: 'demand' | 'solar', day?: string) =>
     call<GridForecast>(`/v1/grid/forecast?task=${task}${day ? `&day=${day}` : ''}`),
   shared: (token: string) => call<SharedResult>(`/v1/shared/${encodeURIComponent(token)}`),
+  /** Last Helsinki day with a full set of published prices in the archive, or null if unknown. */
+  lastPriceDay: (): Promise<string | null> => fetch('/v1/health').then((r) => r.json())
+    .then((h) => (h.price_freshness?.last_interval_end_utc as string | undefined)?.slice(0, 10) ?? null).catch(() => null),
   health: () => fetch('/v1/health').then((r) => r.json()),
   createScene: (profile: Partial<Profile>, day: string) =>
     call<OptimiseResult>('/v1/scenes', { method: 'POST', body: JSON.stringify({ profile, day, run: true }) }),
@@ -138,10 +145,30 @@ export const api = {
   benchmarks: () => call<BenchResult>('/v1/benchmarks'),
   marketScene: (day?: string) => call<MarketScene>(`/v1/market/scene${day ? `?day=${day}` : ''}`),
   simulate: (body: SimulateBody) => call<SimResult>('/v1/market/simulate', { method: 'POST', body: JSON.stringify(body) }),
+  householdImpact: (body: SimulateBody & { profile: Partial<Profile> }) =>
+    call<HouseholdImpact>('/v1/market/household-impact', { method: 'POST', body: JSON.stringify(body) }),
   briefing: (day?: string) => call<Briefing>(`/v1/market/briefing${day ? `?day=${day}` : ''}`),
   startFullYear: (profile: Partial<Profile>, options: object[]) =>
     call<Job>('/v1/jobs/investments', { method: 'POST', body: JSON.stringify({ profile, options }) }),
   job: (id: string) => call<Job>(`/v1/jobs/${id}`),
+  lab: () => call<LabResult>('/v1/lab'),
+  compare: (day: string, scenarios: ScenarioIn[], profile: Partial<Profile>) =>
+    call<CompareResult>('/v1/market/compare', { method: 'POST', body: JSON.stringify({ day, scenarios, profile }) }),
+  drivers: (day: string) => call<DriversResult>(`/v1/market/drivers?day=${day}`),
+  everydayPresets: () => call<{ flexible_loads: FlexLoad[] }>('/v1/everyday/presets'),
+  everydayPlan: (day: string, loads: FlexLoad[]) => call<DayPlan>('/v1/everyday/plan', { method: 'POST', body: JSON.stringify({ day, loads }) }),
+  contracts: (body: { annual_kwh: number; heating: string; loads: FlexLoad[]; fixed_c_per_kwh: number | null }) =>
+    call<ContractResult>('/v1/everyday/contracts', { method: 'POST', body: JSON.stringify(body) }),
+  communityPresets: () => call<{ homes: { id: string; label: string }[]; members: [number, number] }>('/v1/community/presets'),
+  community: (body: { day: string; members: { preset: string; label?: string }[]; shared_battery: object | null; shared_solar_kwp: number }) =>
+    call<CommunityResult>('/v1/community/simulate', { method: 'POST', body: JSON.stringify(body) }),
+  costCarbon: (profile: Partial<Profile>, day: string) =>
+    call<Frontier>('/v1/home/cost-carbon', { method: 'POST', body: JSON.stringify({ profile, day }) }),
+  alerts: (key?: string) => call<{ alerts: AlertRow[]; messages: AlertMessage[]; email_available: boolean }>('/v1/alerts', key ? { headers: { Authorization: `Bearer ${key.trim()}` } } : undefined),
+  alertPreview: (b: AlertIn) => call<AlertPreview>('/v1/alerts/preview', { method: 'POST', body: JSON.stringify(b) }),
+  alertCreate: (b: AlertIn & { consent: boolean; confirmation_token: string }, key: string) =>
+    call<{ alert_id: string }>('/v1/alerts', { method: 'POST', body: JSON.stringify(b), headers: { 'Idempotency-Key': key } }),
+  alertDelete: (id: string) => call<{ deleted: boolean }>(`/v1/alerts/${id}`, { method: 'DELETE' }),
   cancelJob: (id: string) => call<Job>(`/v1/jobs/${id}/cancel`, { method: 'POST' }),
 }
 
@@ -182,9 +209,11 @@ export type BoardRow = {
   last_target: string
 }
 
+export type Board = { models: BoardRow[]; pending_predictions: number; missed_origins: number }
 export type BenchResult = {
   benchmarks: Record<string, { title: string; status: string }>
-  B01: Record<'prospective' | 'backtest', { models: BoardRow[]; pending_predictions: number; missed_origins: number }>
+  B01: Record<'prospective' | 'backtest', Board>
+  B03?: Record<'prospective' | 'backtest', Board>
   chain: { ok: boolean; checked: number }
 }
 
@@ -205,6 +234,9 @@ export type SimResult = {
   scenario_result: { fi_price: number[]; net_import_mw: number[]; unserved_mw: number[] }
   summary: Record<string, number>
 }
+
+type DayCost = { no_battery: number; optimised?: number }
+export type HouseholdImpact = { day: string; household: { base_cost_eur: DayCost; scenario_cost_eur: DayCost; change_eur: DayCost } }
 
 export type SharedSnapshot = {
   kind: string
@@ -243,5 +275,65 @@ export type GridForecast = {
   fingrid_forecast: (number | null)[] | null
   drivers: { temp_c: (number | null)[]; ghi_wm2: (number | null)[]; cloud_pct: (number | null)[] }
   inputs_missing: string[]
-  test_record: null | { test_period: string[]; scope: string; reference: string; deployed: string | null; mae: Record<string, number>; coverage_80: Record<string, number | null> }
+  test_record: null | { test_period: string[]; scope: string; reference: string; deployed: string | null; mae: Record<string, number>; mae_vs_reference_ci95?: [number, number] | null; coverage_80: Record<string, number | null> }
 }
+
+export type LabRow = { model: string; value: number; rmse?: number | null; ci95?: [number, number] | null; seeds?: number[] | null; parameters?: number | null }
+export type RangeRow = { model: string; raw: number; validation: number; rolling: number; width_raw: number; width_validation: number; width_rolling: number }
+export type BatteryPolicy = { saving_eur: number; share_of_perfect: number; saving_ci95_eur: [number, number]; vs_daily_plan_eur_ci95: [number, number] | null; peak_import_kw: number; violations: number; ms_per_solve: number | null }
+export type LabExperiment = {
+  id: string; question: string; metric: string; period: string; protocol: string; caveats: string[]; file: string; command: string
+  verdict?: 'better' | 'worse' | 'undecided' | 'unknown'
+  rows?: (LabRow | RangeRow)[]
+  difference?: { against: string; model?: string; mean: number; ci95: [number, number] }
+  deployed?: string
+  by_month?: Record<string, Record<string, number>>
+  check?: Record<string, number>
+  homes?: Record<string, { cost_without_battery_eur: number; policies: Record<string, BatteryPolicy> }>
+  sensitivity?: { capacity_kwh: number; round_trip: number; wear_eur_per_kwh: number; saving_eur: number }[]
+  days?: number
+}
+export type LabResult = {
+  models: { id: string; name: string; task: string; role: 'in use' | 'tested' | 'baseline'; structure: string; inputs: string }[]
+  experiments: LabExperiment[]; limits: string[]; rules: string[]
+}
+export type ScenarioIn = { label: string; wind_scale: number; demand_scale: number; nuclear_outage_mw: number; capacity_scale: Record<string, number> }
+export type CompareColumn = {
+  label: string; scenario: ScenarioIn | null; price_mean: number; price_max: number; price: number[]
+  generation_gwh: Record<string, number>; imports_gwh: Record<string, number>; net_import_gwh: number; unserved_mwh: number
+  co2_g_per_kwh_anchored: number | null; co2_t_change: number
+  household_cost_eur: { no_battery: number; optimised?: number } | null; household_change_eur: { no_battery: number; optimised?: number } | null
+}
+export type CompareResult = { day: string; hours_local: string[]; columns: CompareColumn[]; measured_co2_g_per_kwh: number | null }
+export type DriversResult = {
+  day: string; reference_day: string; published_change_eur_mwh: number; model_change_eur_mwh: number; interaction_eur_mwh: number
+  drivers: { driver: string; effect_eur_mwh: number; day_mean: number; reference_mean: number; unit: string }[]
+}
+export type FlexLoad = { id: string; label: string; kind: string; energy_kwh: number; power_kw?: number | null; duration_h?: number | null; earliest_hour: number; latest_hour: number; usual_hour?: number | null }
+type PlanSlot = { windows: { start_utc: string; end_utc: string }[]; cost_eur: number }
+export type DayPlan = {
+  day: string; interval_minutes: number; intervals: { start_utc: string; price_c_per_kwh: number }[]
+  loads: { id: string; label: string; energy_kwh: number; best: PlanSlot; usual: PlanSlot; worst: PlanSlot; saving_eur: number }[]
+  usual_cost_eur: number; best_cost_eur: number; saving_eur: number
+}
+export type ContractResult = {
+  period: [string, string]; days_used: number; kwh: number; spot_eur: number; spot_shifted_eur: number; shifting_saves_eur: number
+  break_even_fixed_c_per_kwh: number; break_even_fixed_shifted_c_per_kwh: number; fixed_c_per_kwh: number | null; fixed_eur: number | null
+  months: { month: string; spot_eur: number; spot_shifted_eur: number; fixed_eur: number | null; spot_c_per_kwh: number }[]
+}
+export type CommunityResult = {
+  day: string
+  homes: { label: string; load_kwh: number; solar_kwh: number; battery_kwh: number; cost_plain_eur: number; cost_alone_eur: number }[]
+  cost_alone_eur: number; cost_together_eur: number; saving_eur: number; peak_import_kw: { alone: number; together: number }
+  methods: Record<string, { label: string; saving_eur: number[]; worst_off: { home: number; saving_eur: number }; groups_better_apart: number[][] }>
+  intervals: { start_utc: string; import_kw: number; export_kw: number; solar_kw: number; battery_kw: number; load_kw: number }[]
+}
+export type Frontier = {
+  day: string; unplanned: { cost_eur: number; co2_kg: number }
+  points: { carbon_weight_eur_per_kg: number; label: string; cost_eur: number; co2_kg: number }[]; mean_intensity_g_per_kwh: number
+}
+export type AlertRule = { kind: 'price_below' | 'price_above' | 'cheapest_window'; limit_c_per_kwh?: number | null; window_hours?: number }
+export type AlertIn = { rule: AlertRule; channel: 'inbox' | 'ntfy' | 'email'; target?: string | null }
+export type AlertPreview = { consent_text: string; would_have_fired_days: number; of_days: number; example: { title: string; body: string } | null; confirmation_token: string }
+export type AlertRow = { alert_id: string; rule: AlertRule; channel: string; target: string | null }
+export type AlertMessage = { id: number; title: string; body: string; created_at: string; status: string }

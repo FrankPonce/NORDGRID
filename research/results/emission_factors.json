@@ -1,0 +1,27 @@
+{
+ "fit": "2025",
+ "check": "2026-01-01..2026-12-19",
+ "n_fit": 7110,
+ "n_check": 8177,
+ "production": {
+  "factors_g_per_kwh": {
+   "chp_district_heat_mw": 265.1,
+   "chp_industry_mw": 111.1,
+   "reserve_small_mw": 326.6,
+   "other_mw": 2.7
+  },
+  "r2_check": 0.983,
+  "published_mean_check": 26.04,
+  "estimate_mean_check": 27.93,
+  "mae_g_per_kwh_check": 2.06
+ },
+ "imports": {
+  "factors_g_per_kwh": {
+   "se1": 15.1,
+   "se3": 11.3,
+   "ee": 427.6,
+   "no": 7.8
+  },
+  "r2_check": 0.823
+ }
+}

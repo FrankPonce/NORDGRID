@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 from ..data.sources import da_publication_time
 from ..data.store import iso, parse_iso, utcnow
 from ..eval import engine
-from .common import NordgridError, envelope, get_store, source_refs
+from .common import NordgridError, envelope, get_store, source_refs, synthetic_server
 
 HEL = ZoneInfo("Europe/Helsinki")
 BRU = ZoneInfo("Europe/Brussels")
@@ -128,6 +128,10 @@ def get_forecast(target_day: str | None = None, model: str | None = None) -> dic
         data_status="predicted",
         assumptions=["Baseline statistical forecasts; no learned model registered yet."],
     )
+
+
+def prices_are_synthetic() -> bool:
+    return synthetic_server()
 
 
 def get_benchmarks() -> dict:

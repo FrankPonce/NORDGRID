@@ -34,30 +34,58 @@ async def main(day: str) -> None:
         tools = [t.name for t in (await s.list_tools()).tools]
         print(f"{len(tools)} tools:", ", ".join(tools))
 
-        prices = _json(await s.call_tool("market_get_prices", {"start": f"{day}T00:00:00+02:00", "end": f"{day}T23:59:00+02:00"}))
+        prices = _json(
+            await s.call_tool(
+                "market_get_prices", {"start": f"{day}T00:00:00+02:00", "end": f"{day}T23:59:00+02:00"}
+            )
+        )
         vals = [i["value"] for i in prices["payload"]["intervals"]]
-        print(f"\n{day}: {len(vals)} published intervals, {min(vals):.2f}..{max(vals):.2f} EUR/MWh; warnings: {prices['warnings']}")
+        print(
+            f"\n{day}: {len(vals)} published intervals, {min(vals):.2f}..{max(vals):.2f} EUR/MWh; warnings: {prices['warnings']}"
+        )
 
-        profile = {"solar": {"capacity_kwp": 6}, "battery": {"capacity_kwh": 10, "max_charge_kw": 5, "max_discharge_kw": 5}}
+        profile = {
+            "solar": {"capacity_kwp": 6},
+            "battery": {"capacity_kwh": 10, "max_charge_kw": 5, "max_discharge_kw": 5},
+        }
         a = _json(await s.call_tool("scene_create", {"profile": profile, "day": day, "run": True}))
         if a["status"] != "ok":
             raise SystemExit(a["error"])
         scene = a["payload"]["scene"]
-        b = _json(await s.call_tool("scene_configure_asset", {"scene_id": scene["scene_id"], "asset_id": "battery",
-                                                              "parameters": {"capacity_kwh": 5, "max_charge_kw": 3,
-                                                                             "max_discharge_kw": 3},
-                                                              "expected_revision": scene["revision"]}))
+        b = _json(
+            await s.call_tool(
+                "scene_configure_asset",
+                {
+                    "scene_id": scene["scene_id"],
+                    "asset_id": "battery",
+                    "parameters": {"capacity_kwh": 5, "max_charge_kw": 3, "max_discharge_kw": 3},
+                    "expected_revision": scene["revision"],
+                },
+            )
+        )
         print("after configure:", b["payload"]["scene"]["result_status"], "| warnings:", b["warnings"])
         c = _json(await s.call_tool("scene_run", {"scene_id": scene["scene_id"]}))
 
         for label, res in (("10 kWh", a["payload"]), ("5 kWh", c["payload"])):
-            print(f"  {label}: cost {res['cost_eur']:.3f} EUR vs no battery {res['baseline_cost_eur']:.3f} "
-                  f"-> simulated saving {res['savings_eur']:.3f} EUR (run {res['run_id']})")
+            print(
+                f"  {label}: cost {res['cost_eur']:.3f} EUR vs no battery {res['baseline_cost_eur']:.3f} "
+                f"-> simulated saving {res['savings_eur']:.3f} EUR (run {res['run_id']})"
+            )
 
-        peak = max(range(len(c["payload"]["intervals"])), key=lambda i: c["payload"]["intervals"][i]["buy_eur_kwh"])
-        t = _json(await s.call_tool("scene_set_time", {"scene_id": scene["scene_id"], "interval_index": peak}))
-        ex = _json(await s.call_tool("home_explain_schedule", {"run_id": c["payload"]["run_id"], "interval_index": peak}))
-        print(f"\nMost expensive interval {t['payload']['interval']['start_utc']}: {ex['payload']['explanations'][0]['reason']}")
+        peak = max(
+            range(len(c["payload"]["intervals"])), key=lambda i: c["payload"]["intervals"][i]["buy_eur_kwh"]
+        )
+        t = _json(
+            await s.call_tool("scene_set_time", {"scene_id": scene["scene_id"], "interval_index": peak})
+        )
+        ex = _json(
+            await s.call_tool(
+                "home_explain_schedule", {"run_id": c["payload"]["run_id"], "interval_index": peak}
+            )
+        )
+        print(
+            f"\nMost expensive interval {t['payload']['interval']['start_utc']}: {ex['payload']['explanations'][0]['reason']}"
+        )
 
 
 if __name__ == "__main__":

@@ -47,19 +47,39 @@ def _model(task: str) -> tuple[M.GBM, str]:
     )
 
 
+def _range_offsets(task: str) -> tuple[float, float]:
+    """How far to widen the 10 % and 90 % edges (conformal calibration on January-June 2026, research/t19_residual.py)."""
+    c = _calibration(task)
+    return tuple(c["offsets_mw"]) if c else (0.0, 0.0)
+
+
+def _calibration(task: str) -> dict | None:
+    p = ROOT / "research" / "results" / "t19_demand.json"
+    if task != "demand" or not p.exists():
+        return None
+    return json.loads(p.read_text(encoding="utf-8"))["calibration"]["lightgbm"]
+
+
 def _record(task: str) -> dict | None:
     p = ROOT / "research" / "results" / f"t18_{task}_test.json"
     if not p.exists():
         return None
     r = json.loads(p.read_text(encoding="utf-8"))
+    cal, dep = _calibration(task), r.get("deployed_variant")
+    coverage = {k: v.get("coverage_80") for k, v in r["metrics"].items() if "coverage_80" in v}
+    if cal and dep:  # the ranges shown are the calibrated ones, so their record is the calibrated one too
+        coverage[dep] = cal["validation"]["coverage_80"]
     return {
+        "range_calibration": cal and {"offsets_mw": cal["offsets_mw"], "coverage_before": cal["raw"]["coverage_80"]},
         "test_period": r["test_period"],
         "scope": r["primary_scope"],
         "reference": r["reference"],
         "deployed": r.get("deployed_variant"),
-        "mae_vs_reference_ci95": r["metrics"].get(r.get("deployed_variant") or "", {}).get(f"ci95_vs_{r['reference']}"),
+        "mae_vs_reference_ci95": r["metrics"]
+        .get(r.get("deployed_variant") or "", {})
+        .get(f"ci95_vs_{r['reference']}"),
         "mae": {k: round(v["mae"], 4) for k, v in r["metrics"].items() if not k.startswith("_")},
-        "coverage_80": {k: v.get("coverage_80") for k, v in r["metrics"].items() if "coverage_80" in v},
+        "coverage_80": coverage,
     }
 
 
@@ -78,6 +98,8 @@ def forecast_day(task: str, day: date, now: datetime | None = None) -> dict:
     s = F.series_as_of(get_store(), day) if as_of == origin else _series_until(day, as_of)
     rows = F.rows_for_day(s, day, task)
     p = gbm.predict(rows)
+    lo_mw, hi_mw = _range_offsets(task)
+    p["q10"], p["q90"] = p["q10"] - lo_mw, p["q90"] + hi_mw
     if task == "solar":  # surplus cannot be negative; quantile models can dip slightly below zero at night
         p = {k: v.clip(min=0) for k, v in p.items()}
     bench = "tso" if task == "demand" else "solar_da"
@@ -100,8 +122,11 @@ def forecast_day(task: str, day: date, now: datetime | None = None) -> dict:
         "p90": [_clean(v) for v in p["q90"]],
         "naive": [_clean(v) for v in M.naive(rows, task)],
         # the weather forecasts the model used (Open-Meteo previous_day2, population-weighted): shown as drivers
-        "drivers": {"temp_c": [_clean(r["temp"]) for r in rows], "ghi_wm2": [_clean(r["ghi"]) for r in rows],
-                    "cloud_pct": [_clean(r["cloud"]) for r in rows]},
+        "drivers": {
+            "temp_c": [_clean(r["temp"]) for r in rows],
+            "ghi_wm2": [_clean(r["ghi"]) for r in rows],
+            "cloud_pct": [_clean(r["cloud"]) for r in rows],
+        },
         "fingrid_forecast": [_clean(r.get(bench)) for r in rows] if task == "demand" else None,
         "inputs_missing": sorted(
             {
@@ -140,7 +165,7 @@ def get_forecast(task: str = "demand", day: str | None = None) -> dict:
         units={"value": out["unit"]},
         assumptions=[
             "Weather inputs are Open-Meteo forecasts issued ~48 h before each hour (previous_day2), never observations.",
-            "p10/p90 form an 80 % interval from LightGBM quantile models; check test_record.coverage_80.",
+            "p10/p90 form an 80 % interval from LightGBM quantile models (demand: widened by conformal calibration); check test_record.coverage_80.",
             "Solar target counts only energy fed to the grid (surplus), not self-consumed production."
             if task == "solar"
             else "Fingrid's day-ahead forecast (dataset 165) is a model input and the benchmark.",

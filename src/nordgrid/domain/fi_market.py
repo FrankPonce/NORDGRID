@@ -20,7 +20,7 @@ Not modelled: bid curves, block orders, unit commitment, ramping, intraday, flow
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -141,6 +141,8 @@ class DayResult:
     unserved_mw: np.ndarray
     skipped_hours: int
     capacity_basis: dict
+    generation_mw: dict[str, np.ndarray] = field(default_factory=dict)  # modelled FI output by source
+    imports_mw: dict[str, np.ndarray] = field(default_factory=dict)  # modelled net import per border, + = into FI
 
 
 def load_day(store: Store, day: date) -> dict:
@@ -347,7 +349,26 @@ def solve_prepared(d: dict, a: dict = ASSUMPTIONS) -> DayResult | None:
         r.unserved["FI"],
         len(d["hours"]) - T,
         cap_basis,
+        {
+            "nuclear": r.dispatch["nuclear"],
+            "hydro": r.dispatch["hydro"],
+            "wind": r.dispatch["wind"],
+            # CHP, reserve and other output is must-run in this model; a flexible CHP share is split pro rata
+            "chp_district_heat": g["chp_district_heat_mw"] - chp_flex_part(g, chp_flex, r.dispatch["chp_flexible"]),
+            "chp_industry": g["chp_industry_mw"],
+            "reserve_small": g["reserve_small_mw"],
+            "other": other,
+            **{n: r.dispatch[n] for n, _, _ in a["scarcity_blocks"]},
+        },
+        {ln.to: -r.flows[ln.name] for ln in lines},
     )
+
+
+def chp_flex_part(g: dict, flex: np.ndarray, used: np.ndarray) -> np.ndarray:
+    """How far modelled flexible CHP stays below (+) its available output; zero when CHP is fully must-run."""
+    if "chp_flex_mw" in g:  # ex ante: must-run and flexible parts are separate inputs
+        return -used
+    return flex - used
 
 
 # ------------------------------------------------------------------ ex-ante (forecast) stage
