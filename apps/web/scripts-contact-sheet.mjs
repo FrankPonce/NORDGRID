@@ -26,23 +26,22 @@ const village = async (p) => {
   await p.waitForTimeout(1000)
   await p.locator('.community[aria-busy=false] .village .detail').waitFor({ timeout: 40000 })
 }
-const evening = async (p) => {
-  await village(p)
-  const clock = p.getByRole('slider', { name: 'Quarter-hour of the day' })
-  for (let i = 0; i < 8; i++) await clock.press('PageUp')
-  await clock.blur()
+const closeup = async (p) => {
+  await p.waitForTimeout(3000)
+  await p.locator('.zone-note', { hasText: 'Finland' }).click()
 }
-const VILLAGE = '/?day=2026-04-02#simulate/community'
+const VILLAGE = (t) => `/?day=2026-04-02&t=${t}#simulate/community`
 const desk = { width: 1280, height: 800 }, phone = { width: 390, height: 844 }
 const VIEWS = [
+  { id: 'closeup', label: 'Finland at night', note: 'Power stations sized by output, towns and roads lit as from space, and the village the next scale zooms into', url: '/?day=2026-04-02&t=21:00#simulate/market', size: { width: 1600, height: 900 }, act: closeup },
   { id: 'overview', label: 'Explore', note: 'Three guided experiments, each with its finding', url: '/?day=2026-04-02#explore', size: desk },
   { id: 'market', label: 'Market', note: 'Zone prices and interconnector flows on real terrain', url: MARKET, size: desk },
   { id: 'scenario', label: 'Market scenario', note: 'Twice the wind, followed through to one house’s bill', url: MARKET, size: desk, act: scenario },
   { id: 'home', label: 'Household', note: 'When to charge the battery, and what it saves', url: HOME, size: desk },
   { id: 'showroom', label: 'Investment', note: 'Which battery size pays for itself, if any', url: '/?day=2026-03-10#simulate/household/investment', size: desk, act: compare },
   { id: 'tomorrow', label: 'Forecast', note: 'Day-ahead demand and solar, with the track record', url: TOMORROW, size: desk },
-  { id: 'village', label: 'Community, noon', note: 'Homes sharing solar, a battery and car chargers', url: VILLAGE, size: desk, act: village },
-  { id: 'village-evening', label: 'Community, evening', note: 'Windows follow use, beads follow power', url: VILLAGE, size: desk, act: evening },
+  { id: 'village', label: 'Community, noon', note: 'Homes sharing solar, a battery and car chargers', url: VILLAGE('12:00'), size: desk, act: village },
+  { id: 'village-evening', label: 'Community, evening', note: 'Windows follow use, beads follow power', url: VILLAGE('21:00'), size: desk, act: village },
   { id: 'compare', label: 'Compare scenarios', note: 'A measured day beside what-if days', url: '/?day=2026-04-02#simulate/market/compare', size: desk },
   { id: 'everyday', label: 'Appliances', note: 'When to run appliances, for homes without equipment', url: '/?day=2026-04-02#simulate/household/appliances', size: desk },
   { id: 'lab', label: 'Research', note: 'What was tested, and how far to trust it', url: '/#research', size: desk },
@@ -84,14 +83,15 @@ const html = `<style>
 * { box-sizing: border-box; margin: 0 } body { width: 1920px; padding: 72px; background: #070b10; color: #e8eef3; font: 400 20px/1.4 SG }
 header { display: flex; justify-content: space-between; align-items: end; margin-bottom: 44px } h1 { font-size: 40px; letter-spacing: .24em; line-height: 1 }
 header p, footer, span { color: #a3b4c3 } .main { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 32px }
-.more { display: grid; grid-template-columns: repeat(5, 1fr); gap: 32px } h2 { margin: 56px 0 24px; font-size: 26px }
+.hero { margin-bottom: 40px } .more { display: grid; grid-template-columns: repeat(5, 1fr); gap: 32px } h2 { margin: 56px 0 24px; font-size: 26px }
  img { display: block; width: 100%; border: 1px solid rgba(150,190,220,.28); border-radius: 8px }
 figcaption { display: flex; gap: 14px; margin-top: 12px } footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid rgba(150,190,220,.2); font-size: 17px }
 </style><header><h1>NORDGRID</h1><p>Understand energy. Simulate decisions.</p></header>
+<div class="hero">${await figs('closeup')}</div>
 <div class="main">${await figs('overview', 'market', 'scenario', 'home', 'showroom', 'village', 'village-evening', 'tomorrow', 'compare', 'everyday', 'lab', 'home-table')}</div>
 <h2>On a phone</h2>
 <div class="more">${await figs('phone-overview', 'phone-market', 'phone-home', 'phone-village', 'phone-everyday')}</div>
-<footer>Work in progress. Prices, flows, forecasts and savings shown here are synthetic demo data. Terrain: NOAA ETOPO 2022. Real results: the locked-test line on Forecast and everything in Research, scored on Fingrid data (CC BY 4.0) and published prices.</footer>`
+<footer>Live at nord-grid.vercel.app. Prices, flows, forecasts and savings shown here are synthetic demo data. Terrain: NOAA ETOPO 2022. Real results: the locked-test line on Forecast and everything in Research, scored on Fingrid data (CC BY 4.0) and published prices.</footer>`
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1.5 })
 await page.setContent(html)
 await page.evaluate(() => document.fonts.ready)
