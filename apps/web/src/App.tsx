@@ -136,8 +136,14 @@ export default function App() {
       if (!prev || JSON.stringify(prev.consumption) !== JSON.stringify(p.consumption)) ops.push(['house', p.consumption!])
       if (!prev || JSON.stringify(prev.solar) !== JSON.stringify(p.solar)) ops.push(['solar', p.solar!])
       if (!prev || JSON.stringify(prev.battery) !== JSON.stringify(p.battery)) ops.push(['battery', p.battery ?? null])
-      for (const [asset, params] of ops) m = (await api.configureAsset(m.scene_id, asset, params, m.revision)).payload.scene
-      accept(await api.runScene(m.scene_id, d.day), d)
+      try {
+        for (const [asset, params] of ops) m = (await api.configureAsset(m.scene_id, asset, params, m.revision)).payload.scene
+        accept(await api.runScene(m.scene_id, d.day), d)
+      } catch (e) {
+        // the server no longer has this scene (restarted, or another demo instance answered): build it again
+        if (!(e instanceof ApiError) || e.code !== 'NOT_FOUND') throw e
+        accept(await api.createScene(toProfile(d), d.day), d)
+      }
     } catch (e) {
       setError(e instanceof ApiError ? e : new ApiError('UNAVAILABLE', String(e)))
     } finally { setBusy(false) }

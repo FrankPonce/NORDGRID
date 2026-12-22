@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextvars
 import json
+import os
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -95,7 +96,9 @@ def submit_investment(owner: str, request: dict) -> dict:
     # run inside a copy of the submitter's context so results are owned by the same principal
     ctx = contextvars.copy_context()
     ctx.run(_store_override.set, get_store())  # the job keeps using the store it was submitted against
-    _pool.submit(ctx.run, _run, job_id, request)
+    done = _pool.submit(ctx.run, _run, job_id, request)
+    if os.environ.get("NORDGRID_JOBS_INLINE") == "1":  # serverless: work after the response may be frozen
+        done.result()
     return get(job_id, owner)
 
 

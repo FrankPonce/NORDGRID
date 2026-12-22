@@ -21,20 +21,26 @@ def main() -> None:
     os.environ["NORDGRID_LOG_DIR"] = str(tmp / "logs")
     os.environ["NORDGRID_SYNTHETIC_DATA"] = "1"
     os.environ.setdefault("NORDGRID_COMPUTE_PER_MIN", "1000")
-    from ..data.store import Store
     from ..services import common
+
+    common.set_store(seed_demo(tmp))
+    import uvicorn
+
+    from ..api.app import app
+
+    uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning", access_log=False)
+
+
+def seed_demo(tmp: Path):
+    """The whole made-up data set: also what the public demo ships (tools/build_demo_data.py)."""
+    from ..data.store import Store
     from .fixtures import seed_fi_day, seed_prices
 
     store = Store(tmp)
     seed_prices(store, date(2026, 3, 1), date(2026, 4, 3))
     seed_fi_day(store, date(2026, 4, 2))  # synthetic Fingrid + neighbour series for the market map
     _train_tiny_forecaster(store, tmp)  # synthetic T18 inputs + a small model, so the Tomorrow view has data
-    common.set_store(store)
-    import uvicorn
-
-    from ..api.app import app
-
-    uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning", access_log=False)
+    return store
 
 
 def _train_tiny_forecaster(store, tmp: Path) -> None:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from datetime import UTC, datetime, timedelta
 from datetime import time as dtime
 from zoneinfo import ZoneInfo
@@ -10,7 +9,7 @@ from zoneinfo import ZoneInfo
 from ..data.sources import da_publication_time
 from ..data.store import iso, parse_iso, utcnow
 from ..eval import engine
-from .common import NordgridError, envelope, get_store, source_refs
+from .common import NordgridError, envelope, get_store, source_refs, synthetic_server
 
 HEL = ZoneInfo("Europe/Helsinki")
 BRU = ZoneInfo("Europe/Brussels")
@@ -132,9 +131,7 @@ def get_forecast(target_day: str | None = None, model: str | None = None) -> dic
 
 
 def prices_are_synthetic() -> bool:
-    """True on demo and test servers, so the UI can say that nothing on screen is market data. Declared by the server
-    (devtools/e2e_server.py): the fixtures imitate the real sources, so the rows themselves cannot tell."""
-    return os.environ.get("NORDGRID_SYNTHETIC_DATA") == "1"
+    return synthetic_server()
 
 
 def get_benchmarks() -> dict:

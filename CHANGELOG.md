@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- Public demo on Vercel (`api/index.py`, `vercel.json`) that runs only on made-up data (`deploy/demo_data.zip`, rebuilt with
+  `tools/build_demo_data.py`). Demo servers now credit "synthetic demo data", never a real provider, in every response.
+- Saved forecast models run without LightGBM installed: a numpy tree reader with identical output.
 - Scenario comparison page: the measured day beside up to four scenarios (price, generation, trade, CO2, household cost), and
   what drove the price against a week earlier. `POST /v1/market/compare`, `GET /v1/market/drivers`.
 - Research lab as a full page built from the result files: eight questions with method, limits and command. `GET /v1/lab`.
