@@ -131,6 +131,24 @@ def export(path):
     print("wrote", path)
 
 
+def merge(root, group):
+    """Join meshes that share a group and a material, so a model costs a handful of draw calls."""
+    bpy.context.view_layer.update()
+    deps = bpy.context.evaluated_depsgraph_get()
+    parts: dict[tuple[str, str], list] = {}
+    for o in [o for o in bpy.context.scene.objects if o.type == "MESH"]:
+        me = bpy.data.meshes.new_from_object(o.evaluated_get(deps))
+        me.transform(o.matrix_world)
+        parts.setdefault((group(o.name), o.data.materials[0].name), []).append(me)
+    for o in [o for o in bpy.context.scene.objects if o is not root]:
+        bpy.data.objects.remove(o)
+    for (g, m), meshes in parts.items():
+        bm = bmesh.new()
+        for me in meshes:
+            bm.from_mesh(me)
+        obj_from_bm(f"{g}__{m}", bm, MATS[m], root)
+
+
 # ---------------------------------------------------------------- models (metres, Z up; exported Y up)
 def house():
     reset()
@@ -213,6 +231,9 @@ def house():
     empty("anchor_grid", (bx + 0.2, -1.6, 1.3), root)
     empty("anchor_house", (0, D / 2 + 0.5, 3.0), root)
     export(os.path.join(OUT, "house.glb"))
+    # the same house for the village, where six stand side by side: one mesh per part and material
+    merge(root, lambda n: "pv" if n.startswith("pv_") else "battery" if n.startswith(("battery", "inverter")) else "lights" if n.startswith("window_light") else "body")
+    export(os.path.join(OUT, "house_village.glb"))
 
 
 def battery_module():
@@ -363,5 +384,150 @@ def dam():
     export(os.path.join(OUT, "dam.glb"))
 
 
-for build in (house, battery_module, turbine, nuclear, chp, dam):
-    build()
+def apartment():
+    """Four floors: a common ground floor and six flats, each with its own named lights (`flat_0` to `flat_5`)."""
+    reset()
+    P = palette()
+    root = empty("apartment")
+    W, D, F, N = 15.0, 9.0, 2.9, 4
+    H = F * N
+    box("walls", (W, D, H), (0, 0, H / 2), P["graphite"], root, bevel=0.05)
+    box("plinth", (W + 0.4, D + 0.4, 0.4), (0, 0, 0.2), P["concrete"], root, bevel=0.03)
+    for f in range(1, N):
+        box(f"band_{f}", (W + 0.08, D + 0.08, 0.1), (0, 0, f * F), P["graphite_dark"], root)
+    box("parapet", (W + 0.3, D + 0.3, 0.5), (0, 0, H + 0.15), P["graphite_dark"], root, bevel=0.04)
+    box("roof_deck", (W - 0.5, D - 0.5, 0.06), (0, 0, H + 0.41), P["frame"], root)
+    box("lift_house", (3.0, 2.6, 1.6), (-3.5, 1.8, H + 1.2), P["graphite"], root, bevel=0.05)
+    for k in range(3):
+        cylinder(f"vent_{k}", 0.2, 0.2, 0.7, (1.5 + k * 1.3, 2.4, H + 0.4), P["metal"], root, segs=12)
+
+    def pane(name, x, z, w, h, side):
+        if side == "s":
+            box(f"{name}_frame", (w + 0.16, 0.12, h + 0.16), (x, -D / 2 - 0.02, z), P["frame"], root)
+            box(name, (w, 0.05, h), (x, -D / 2 - 0.075, z), P["emit_warm"], root)
+        else:
+            box(f"{name}_frame", (0.12, w + 0.16, h + 0.16), (W / 2 + 0.02, x, z), P["frame"], root)
+            box(name, (0.05, w, h), (W / 2 + 0.075, x, z), P["emit_warm"], root)
+
+    for f in range(1, N):
+        z = f * F + 1.45
+        for c, sx in enumerate((-1, 1)):
+            k = (f - 1) * 2 + c
+            pane(f"flat_{k}_a", sx * 5.6, z, 1.5, 1.5, "s")
+            pane(f"flat_{k}_b", sx * 2.6, z - 0.1, 2.6, 2.0, "s")
+            box(f"slab_{k}", (3.5, 1.5, 0.16), (sx * 2.6, -D / 2 - 0.75, f * F + 0.12), P["concrete"], root, bevel=0.02)
+            box(f"rail_{k}", (3.5, 0.06, 0.95), (sx * 2.6, -D / 2 - 1.46, f * F + 0.65), P["glass"], root)
+            box(f"rail_top_{k}", (3.56, 0.09, 0.06), (sx * 2.6, -D / 2 - 1.46, f * F + 1.15), P["metal"], root)
+            if sx > 0:
+                pane(f"flat_{k}_c", -1.9, z, 1.4, 1.5, "e")
+                pane(f"flat_{k}_d", 1.9, z, 1.4, 1.5, "e")
+    pane("common_door", 0, 1.35, 1.8, 2.1, "s")
+    box("canopy", (3.2, 1.6, 0.14), (0, -D / 2 - 0.8, 2.75), P["concrete"], root, bevel=0.03)
+    for x in (-5.6, -3.2, 3.2, 5.6):
+        pane(f"common_{x}", x, 1.6, 1.5, 1.0, "s")
+    pv = empty("pv_array", parent=root)
+    for r in range(2):
+        for c in range(6):
+            m = box(f"pv_{r}_{c}", (1.55, 1.05, 0.05), (0, 0, 0), P["pv"], pv, bevel=0.01)
+            m.rotation_euler = (0.3, 0, 0)
+            m.location = (-1.0 + c * 1.62, -2.9 + r * 1.9, H + 0.85)
+            box(f"pv_leg_{r}_{c}", (1.4, 0.06, 0.5), (-1.0 + c * 1.62, -2.55 + r * 1.9, H + 0.65), P["frame"], pv)
+    merge(root, lambda n: "pv" if n.startswith("pv_") else n[:6] if n.startswith("flat_") and not n.endswith("frame")
+          else "common" if n.startswith("common_") and not n.endswith("frame") else "body")
+    export(os.path.join(OUT, "apartment.glb"))
+
+
+def carport():
+    """Shared solar over four parking bays with charging posts."""
+    reset()
+    P = palette()
+    root = empty("carport")
+    for x in (-5.4, 0, 5.4):
+        for y, h in ((-2.4, 2.7), (2.4, 3.5)):
+            box(f"post_{x}_{y}", (0.16, 0.16, h), (x, y, h / 2), P["metal"], root)
+    tilt = math.atan2(0.8, 4.8)
+    deck = box("deck", (11.6, 6.0, 0.12), (0, 0, 0), P["frame"], root, bevel=0.02)
+    deck.rotation_euler, deck.location = (tilt, 0, 0), (0, 0, 3.15)
+    for r in range(3):
+        for c in range(7):
+            t = -1.9 + r * 1.9
+            m = box(f"pv_{r}_{c}", (1.55, 1.8, 0.05), (0, 0, 0), P["pv"], root, bevel=0.01)
+            m.rotation_euler = (tilt, 0, 0)
+            m.location = (-4.86 + c * 1.62, t * math.cos(tilt), 3.27 + t * math.sin(tilt))
+    merge(root, lambda n: "pv" if n.startswith("pv_") else "body")
+    export(os.path.join(OUT, "carport.glb"))
+
+
+def charger():
+    reset()
+    P = palette()
+    root = empty("charger")
+    box("foot", (0.6, 0.5, 0.12), (0, 0, 0.06), P["concrete"], root, bevel=0.02)
+    box("post", (0.34, 0.24, 1.5), (0, 0, 0.85), P["graphite_dark"], root, bevel=0.05, segs=3)
+    box("charger_led", (0.2, 0.03, 0.5), (0, -0.125, 1.2), P["emit_data"], root)
+    merge(root, lambda n: "led" if n.endswith("led") else "body")
+    export(os.path.join(OUT, "charger.glb"))
+
+
+def car():
+    reset()
+    P = palette()
+    paint = mat("Twin_Paint", (0.30, 0.34, 0.38), 0.35, 0.4)
+    root = empty("car")
+    box("hull", (4.3, 1.8, 0.62), (0, 0, 0.62), paint, root, bevel=0.2, segs=4)
+    bm = bmesh.new()
+    base, top = [(-1.75, 0.8), (1.25, 0.8)], [(-1.2, 0.66), (0.45, 0.66)]
+    lo = [bm.verts.new((x, s * w, 0.9)) for x, w in base for s in (-1, 1)]
+    hi = [bm.verts.new((x, s * w, 1.48)) for x, w in top for s in (-1, 1)]
+    for f in ((0, 1, 3, 2),):
+        bm.faces.new([hi[i] for i in f])
+        bm.faces.new([lo[i] for i in reversed(f)])
+    for a, b in ((0, 1), (1, 3), (3, 2), (2, 0)):
+        bm.faces.new((lo[a], lo[b], hi[b], hi[a]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    cabin = obj_from_bm("cabin", bm, P["glass"], root)
+    cabin.modifiers.new("bevel", "BEVEL").width = 0.08
+    box("roof", (1.5, 1.24, 0.06), (-0.38, 0, 1.49), paint, root, bevel=0.03)
+    for x in (-1.35, 1.35):
+        for y in (-0.82, 0.82):
+            w = cylinder(f"wheel_{x}_{y}", 0.34, 0.34, 0.22, (0, 0, -0.11), P["graphite_dark"], root, segs=20)
+            w.rotation_euler, w.location = (math.pi / 2, 0, 0), (x, y, 0.34)
+    merge(root, lambda n: "body")
+    export(os.path.join(OUT, "car.glb"))
+
+
+def battery_container():
+    """Shared battery: a ten-foot container with one light bar per door."""
+    reset()
+    P = palette()
+    root = empty("battery_container")
+    box("pad", (3.8, 3.0, 0.2), (0, 0, 0.1), P["concrete"], root, bevel=0.03)
+    box("shell", (3.0, 2.2, 2.4), (0, 0, 1.42), P["graphite"], root, bevel=0.05)
+    for k in range(3):
+        box(f"door_{k}", (0.9, 0.05, 2.1), (-0.96 + k * 0.96, -1.12, 1.42), P["graphite_dark"], root, bevel=0.02)
+        box(f"bar_{k}", (0.07, 0.03, 1.5), (-0.66 + k * 0.96, -1.155, 1.42), P["emit_data"], root)
+    for k in range(6):
+        box(f"fin_{k}", (0.03, 1.6, 0.09), (1.52, 0, 0.8 + k * 0.24), P["metal"], root)
+    box("cooler", (1.6, 1.2, 0.35), (0, 0.2, 2.78), P["frame"], root, bevel=0.04)
+    merge(root, lambda n: "led" if n.startswith("bar") else "body")
+    export(os.path.join(OUT, "battery_container.glb"))
+
+
+def pine():
+    reset()
+    P = palette()
+    needles = mat("Twin_Pine", (0.045, 0.105, 0.085), 0.95)
+    root = empty("pine")
+    cylinder("trunk", 0.16, 0.11, 1.2, (0, 0, 0), P["graphite_dark"], root, segs=7, smooth=False)
+    for k, (r, z, h) in enumerate(((1.35, 0.8, 2.0), (1.08, 1.9, 1.8), (0.76, 2.95, 1.7))):
+        cylinder(f"tier_{k}", r, 0.05, h, (0, 0, z), needles, root, segs=8, smooth=False)
+    merge(root, lambda n: "body")
+    export(os.path.join(OUT, "pine.glb"))
+
+
+
+
+ONLY = sys.argv[sys.argv.index("--") + 2 :] if "--" in sys.argv else []  # e.g. "-- <out> house car": just these
+for build in (house, battery_module, turbine, nuclear, chp, dam, apartment, carport, charger, car, battery_container, pine):
+    if not ONLY or build.__name__ in ONLY:
+        build()

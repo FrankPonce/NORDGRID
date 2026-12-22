@@ -151,7 +151,7 @@ export function PartsTray({ draft, setDraft, stale, busy, onRun, minDay, maxDay 
 }
 
 // ---------------------------------------------------------------- track
-export type Mark = { from: number; to: number; kind: 'charge' | 'use' | 'note' | 'key' }
+export type Mark = { from: number; to: number; kind: 'charge' | 'use' | 'note' | 'key' | 'local' }
 
 /** The day as a strip with the insight's hours marked. Click or drag to move; the clock face is its keyboard handle. */
 export function Track({ n, value, marks, onPick, label }: { n: number; value: number; marks: Mark[]; onPick: (i: number) => void; label: string }) {

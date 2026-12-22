@@ -9,6 +9,9 @@ All 3D models are NORDGRID's own work, authored procedurally in Blender 5.3 and 
 - `twin/house.glb` — two-storey Nordic house: board-and-batten cladding, standing-seam roof, 14-module PV array,
   wall battery with status LED, inverter, meter.
 - `twin/battery_module.glb` — 2.5 kWh home battery module (showroom stacks).
+- `twin/house_village.glb` — the same house with its parts merged, for the community village; `twin/apartment.glb` (four floors,
+  six flats with their own lights), `twin/carport.glb`, `twin/charger.glb`, `twin/car.glb`, `twin/battery_container.glb`,
+  `twin/pine.glb`.
 - `twin/turbine.glb`, `twin/nuclear.glb`, `twin/chp.glb`, `twin/dam.glb` — generation fleet for the market map.
 
 Parts that light up carry names (`battery_led`, `pv_*`, `window_light_*`, `rotor`) and `Emit_*` materials; the web

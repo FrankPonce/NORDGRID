@@ -50,11 +50,37 @@ test('everyday: the saving on screen is the API’s, and leaving an appliance ou
 
 test('community: homes can be added, and every split adds up to the same gain', async ({ page }) => {
   await page.goto(`/?day=${DAY}#community`)
+  await page.locator('summary', { hasText: 'Add a home' }).click()
   await page.getByRole('group', { name: 'Add a home' }).getByRole('button', { name: 'House with solar', exact: true }).click()
   const res = await page.waitForResponse((r) => r.url().endsWith('/v1/community/simulate') && r.ok() && r.request().postDataJSON().members.length === 5)
   const p = (await res.json()).payload
   for (const m of Object.values(p.methods) as { saving_eur: number[] }[]) expect(m.saving_eur.reduce((a, b) => a + b, 0)).toBeCloseTo(p.saving_eur, 2)
   await expect(page.locator('.split tbody tr')).toHaveCount(6)
+})
+
+test('community: a home and the square can be changed in the village, alone and together', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto(`/?day=${DAY}#community`)
+  await expect(page.locator('.village canvas')).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('.village-tag')).toHaveCount(5) // four homes and the grid
+  const panel = page.getByRole('complementary', { name: 'Build the community' })
+  await panel.getByRole('button', { name: 'House with solar and battery', exact: true }).click()
+  const changed = page.waitForResponse((r) => r.url().endsWith('/v1/community/simulate') && r.ok() && r.request().postDataJSON().members[3].profile?.battery?.capacity_kwh === 12.5)
+  await panel.getByRole('button', { name: 'More: Own battery' }).click()
+  await changed
+  const shared = page.waitForResponse((r) => r.url().endsWith('/v1/community/simulate') && r.ok() && r.request().postDataJSON().shared_chargers === 1)
+  await panel.getByRole('button', { name: 'More: Car chargers' }).click()
+  const p = (await (await shared).json()).payload
+  // energy is conserved in every quarter-hour: what all homes and the square take, net, is what crosses the grid connection
+  const c = p.series.together
+  c.import_kw.forEach((x: number, i: number) => expect(c.homes.reduce((s: number, h: { net_kw: number[] }) => s + h.net_kw[i], 0) + c.common.net_kw[i]).toBeCloseTo(x - c.export_kw[i], 1))
+  await page.getByRole('button', { name: 'Each alone' }).click()
+  await expect(page.locator('.village .detail')).toContainText('by itself')
+  await page.getByRole('button', { name: 'Table', exact: true }).click()
+  await expect(page.locator('.village-table tbody tr')).toHaveCount(5) // four homes and the square
+  await expect(page.locator('.village canvas')).toHaveCount(0)
+  expect(errors).toEqual([])
 })
 
 test('alerts: a wrong key is refused in words', async ({ page }) => {
@@ -79,7 +105,7 @@ test('Finnish: the pages switch language and the choice survives a reload', asyn
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
 })
 
-for (const [hash, width] of [['overview', 1440], ['market', 1440], ['home', 1440], ['tomorrow', 1440], ['compare', 1440], ['lab', 1440], ['everyday', 390], ['community', 390], ['home', 390]] as const) {
+for (const [hash, width] of [['overview', 1440], ['market', 1440], ['home', 1440], ['tomorrow', 1440], ['compare', 1440], ['lab', 1440], ['everyday', 390], ['community', 1440], ['community', 768], ['everyday', 1000], ['community', 390], ['home', 390]] as const) {
   test(`accessibility: ${hash} at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`/?day=${DAY}#${hash}`)

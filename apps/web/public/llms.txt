@@ -16,7 +16,7 @@ Every response has `data_status` (published, forecast, simulated, synthetic), `w
 - Schedule a home battery, car or appliances: POST /v1/home/optimise, then GET /v1/runs/{run_id}/explain
 - Cheapest time for the washing machine: POST /v1/everyday/plan
 - Spot or fixed contract: POST /v1/everyday/contracts
-- Homes sharing solar and a battery: POST /v1/community/simulate
+- Homes sharing solar, a battery or car chargers: POST /v1/community/simulate (`series: true` adds every home's power per quarter-hour)
 - Price alerts: POST /v1/alerts/preview, show the consent text to the owner, then POST /v1/alerts. Needs a token with the write scope.
 
 ## Rules

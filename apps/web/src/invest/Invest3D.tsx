@@ -3,7 +3,8 @@
 // (same yearly cash flows the payback figure uses: capacity fade included, undiscounted); slabs above the ribbon are
 // profit and glow green. If the pile never reaches the ribbon, the battery does not pay back within its lifetime.
 // Camera: drei CameraControls glides to the selected option (Cinemachine-style framing).
-import { CameraControls, Html, RoundedBox, SoftShadows, useGLTF } from '@react-three/drei'
+import { CameraControls, RoundedBox, SoftShadows, useGLTF } from '@react-three/drei'
+import { Html } from '../scene/Html'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { EffectComposer, Vignette } from '@react-three/postprocessing'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
@@ -160,8 +161,6 @@ export default function Invest3D({ opts, towers, focus, onFocus, reducedMotion, 
       <directionalLight position={[-5, 11, 7]} intensity={1.2} color="#E6EEF5" castShadow shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-9} shadow-camera-right={9} shadow-camera-top={9} shadow-camera-bottom={-9} />
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[60, 60]} /><meshStandardMaterial color="#080D12" roughness={1} /></mesh>
-      {/* drei Html drops the first portal root it mounts; this empty one absorbs that (see HouseScene). */}
-      <Html><span /></Html>
       {opts.map((o, i) => {
         if (narrow && i !== focus) return null // narrow screens show one battery; the arrows step through them
         const tw = towers[i]

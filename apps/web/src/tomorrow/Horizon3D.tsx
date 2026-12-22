@@ -3,7 +3,8 @@
 //   the value axis starts at a stated floor with labelled gridlines, so the three separate visibly
 // Neutral whites only: the flow colours (turquoise, amber, lilac, sun) keep their single meanings elsewhere.
 // Hover or drag across the scene (or use the hour slider) to move through the day; a beam marks the hour.
-import { Html, Line } from '@react-three/drei'
+import { Line } from '@react-three/drei'
+import { Html } from '../scene/Html'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
@@ -123,8 +124,6 @@ export default function Horizon3D({ f, hour, onHour, reducedMotion }: { f: GridF
       <hemisphereLight args={['#C9D8E6', '#070B10', 0.45]} />
       <directionalLight position={[-6, 10, 9]} intensity={0.9} color="#E6EEF5" castShadow shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={8} shadow-camera-bottom={-3} />
-      {/* drei Html drops the first portal root it mounts; this empty one absorbs that (see HouseScene). */}
-      <Html><span /></Html>
       <mesh position={[0, 2.5, 0.4]} onPointerMove={(e) => pick(e.point.x)} onClick={(e) => pick(e.point.x)} visible={false}>
         <planeGeometry args={[W + 1, HH + 2]} />
       </mesh>

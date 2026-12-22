@@ -8,6 +8,10 @@ Status: accepted, 2026-12-22
   model's change, because the model's own level is biased by its Estonian imports.
 * **A community is solved as one problem and compared with the same equipment used alone.** The gain is therefore cooperation
   only. Four ways to split it are shown side by side with who loses; none is recommended. It is not a settlement.
+* **The village draws the solver's result, not an animation of its own.** Beads, lit windows, panels and battery columns follow
+  each quarter-hour of the run. Where power comes from inside the village is an even split: every home that takes power gets
+  the same share from its neighbours, because electricity behind one connection cannot be traced to a sender.
+* **Alone, shared equipment is divided equally between the homes.** The plots are schematic; no real place is shown.
 * **Alerts need a person's consent.** Preview, confirmation token, idempotency key, then create. Messages are stored before
   sending, sent at least once, and never contain market prices, because the price licence forbids passing them on.
   Deleting an alert erases its address.

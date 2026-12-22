@@ -18,6 +18,21 @@ const scenario = async (p) => {
   await p.locator('.impact dd').first().waitFor({ timeout: 30000 })
   await p.mouse.move(640, 60)
 }
+const village = async (p) => {
+  await p.locator('summary', { hasText: 'Add a home' }).click()
+  await p.locator('.adders').getByRole('button', { name: 'Apartment building, 12 flats' }).click()
+  await p.locator('.adders').getByRole('button', { name: 'House with an electric car' }).click()
+  for (const x of ['Shared battery', 'Shared battery', 'Shared battery', 'Shared solar', 'Shared solar', 'Shared solar', 'Car chargers', 'Car chargers', 'Car chargers']) await p.getByRole('button', { name: `More: ${x}` }).click()
+  await p.waitForTimeout(1000)
+  await p.locator('.community[aria-busy=false] .village .detail').waitFor({ timeout: 40000 })
+}
+const evening = async (p) => {
+  await village(p)
+  const clock = p.getByRole('slider', { name: 'Quarter-hour of the day' })
+  for (let i = 0; i < 8; i++) await clock.press('PageUp')
+  await clock.blur()
+}
+const VILLAGE = '/?day=2026-04-02#community'
 const desk = { width: 1280, height: 800 }, phone = { width: 390, height: 844 }
 const VIEWS = [
   { id: 'overview', label: 'Overview', note: 'One question per scale, each with its current finding', url: '/?day=2026-03-10#overview', size: desk },
@@ -26,28 +41,36 @@ const VIEWS = [
   { id: 'home', label: 'Household', note: 'When to charge the battery, and what it saves', url: HOME, size: desk },
   { id: 'showroom', label: 'Investment', note: 'Which battery size pays for itself, if any', url: `${HOME}&sheet=invest`, size: desk, act: compare },
   { id: 'tomorrow', label: 'Forecast', note: 'Day-ahead demand and solar, with the track record', url: TOMORROW, size: desk },
-  { id: 'home-table', label: 'Household, table view', url: HOME, size: desk, act: (p) => p.getByRole('button', { name: 'Table' }).click() },
-  { id: 'phone-overview', label: 'Overview, phone', url: '/?day=2026-03-10#overview', size: phone },
-  { id: 'phone-market', label: 'Market, phone', url: MARKET, size: phone },
-  { id: 'phone-home', label: 'Household, phone', url: HOME, size: phone },
+  { id: 'village', label: 'Community, noon', note: 'Homes sharing solar, a battery and car chargers', url: VILLAGE, size: desk, act: village },
+  { id: 'village-evening', label: 'Community, evening', note: 'Windows follow use, beads follow power', url: VILLAGE, size: desk, act: evening },
+  { id: 'compare', label: 'Compare scenarios', note: 'A measured day beside what-if days', url: '/?day=2026-04-02#compare', size: desk },
+  { id: 'everyday', label: 'Everyday', note: 'When to run appliances, for homes without equipment', url: '/?day=2026-04-02#everyday', size: desk },
+  { id: 'lab', label: 'Research lab', note: 'What was tested, and what did not work', url: '/#lab', size: desk },
+  { id: 'home-table', label: 'Household, table view', note: 'The same numbers without 3D', url: HOME, size: desk, act: (p) => p.getByRole('button', { name: 'Table' }).click() },
+  { id: 'phone-overview', label: 'Overview', url: '/?day=2026-03-10#overview', size: phone },
+  { id: 'phone-market', label: 'Market', url: MARKET, size: phone },
+  { id: 'phone-home', label: 'Household', url: HOME, size: phone },
+  { id: 'phone-village', label: 'Community, Finnish', url: '/?day=2026-04-02&lang=fi#community', size: phone },
+  { id: 'phone-everyday', label: 'Everyday, Finnish', url: '/?day=2026-04-02&lang=fi#everyday', size: phone },
 ]
 
-const browser = await chromium.launch({ channel: 'msedge' })
+const browser = await chromium.launch({ channel: 'msedge', args: process.platform === 'win32' ? ['--use-angle=d3d11', '--ignore-gpu-blocklist'] : [] }) // a real GPU: without one the village drops its blur
 const shoot = async (v) => {
   const page = await browser.newPage({ viewport: v.size, deviceScaleFactor: 1.5 })
   page.on('pageerror', (e) => console.error(v.id, e.message))
   await page.goto(base + v.url)
-  await page.locator('canvas:visible').first().waitFor({ timeout: 15000 }) // Home's canvas stays mounted but hidden elsewhere
-  await page.locator('.insight h1, .overview h1').first().waitFor({ timeout: 15000 })
+  if (!/#(compare|everyday|lab)$/.test(v.url)) await page.locator('canvas:visible').first().waitFor({ timeout: 25000 }) // Home's canvas stays mounted but hidden elsewhere
+  await page.locator('.insight h1:visible, .overview h1:visible, .page h1:visible').first().waitFor({ timeout: 25000 })
   if (v.act) await v.act(page)
   await page.waitForTimeout(6000) // let the models load and the camera settle
   await page.screenshot({ path: join(shots, `${v.id}.png`) })
   await page.close()
   console.log('captured', v.id)
 }
-// three at a time: quick, without starving the WebGL scenes of GPU time
-const queue = [...VIEWS]
-await Promise.all([0, 1, 2].map(async () => { while (queue.length) await shoot(queue.shift()) }))
+// two at a time: more would starve the WebGL scenes of GPU time
+const heavy = (v) => v.id.startsWith('village'), queue = VIEWS.filter((v) => !heavy(v))
+await Promise.all([0, 1].map(async () => { while (queue.length) await shoot(queue.shift()) }))
+for (const v of VIEWS.filter(heavy)) await shoot(v)
 
 const fig = async (id) => {
   const v = VIEWS.find((x) => x.id === id)
@@ -61,13 +84,14 @@ const html = `<style>
 * { box-sizing: border-box; margin: 0 } body { width: 1920px; padding: 72px; background: #070b10; color: #e8eef3; font: 400 20px/1.4 SG }
 header { display: flex; justify-content: space-between; align-items: end; margin-bottom: 44px } h1 { font-size: 40px; letter-spacing: .24em; line-height: 1 }
 header p, footer, span { color: #a3b4c3 } .main { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 32px }
-.more { display: grid; grid-template-columns: 1fr 1fr 1fr 2.85fr; gap: 32px; margin-top: 40px } .side { display: grid; gap: 28px; align-content: space-between }
-.side { grid-template-columns: 1fr } img { display: block; width: 100%; border: 1px solid rgba(150,190,220,.28); border-radius: 8px }
+.more { display: grid; grid-template-columns: repeat(5, 1fr); gap: 32px } h2 { margin: 56px 0 24px; font-size: 26px }
+ img { display: block; width: 100%; border: 1px solid rgba(150,190,220,.28); border-radius: 8px }
 figcaption { display: flex; gap: 14px; margin-top: 12px } footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid rgba(150,190,220,.2); font-size: 17px }
 </style><header><h1>NORDGRID</h1><p>Understand energy. Simulate decisions.</p></header>
-<div class="main">${await figs('overview', 'market', 'scenario', 'home', 'showroom', 'tomorrow')}</div>
-<div class="more">${await figs('phone-overview', 'phone-market', 'phone-home')}<div class="side">${await figs('home-table')}</div></div>
-<footer>Work in progress. Prices, flows, forecasts and savings shown here are synthetic demo data. Terrain: NOAA ETOPO 2022. The locked-test line on Forecast is the forecast model’s actual record, scored on Fingrid data (CC BY 4.0).</footer>`
+<div class="main">${await figs('overview', 'market', 'scenario', 'home', 'showroom', 'village', 'village-evening', 'tomorrow', 'compare', 'everyday', 'lab', 'home-table')}</div>
+<h2>On a phone</h2>
+<div class="more">${await figs('phone-overview', 'phone-market', 'phone-home', 'phone-village', 'phone-everyday')}</div>
+<footer>Work in progress. Prices, flows, forecasts and savings shown here are synthetic demo data. Terrain: NOAA ETOPO 2022. Real results: the locked-test line on Forecast and everything in the Research lab, scored on Fingrid data (CC BY 4.0) and published prices.</footer>`
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1.5 })
 await page.setContent(html)
 await page.evaluate(() => document.fonts.ready)

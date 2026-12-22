@@ -2,7 +2,8 @@
 // day-ahead price: one luminance ramp for the ground tint, the 100 m contours and the outline. Interconnectors carry
 // particle streams (density ∝ measured MW; amber = into Finland, lilac = out). Finland's generation fleet is Blender
 // models sized by MW; exact shares are in the panel. Camera: drei CameraControls (eased framing of the selected zone).
-import { CameraControls, Environment, Grid, Html, Lightformer, Line, useGLTF } from '@react-three/drei'
+import { CameraControls, Environment, Grid, Lightformer, Line, useGLTF } from '@react-three/drei'
+import { Html } from '../scene/Html'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { EffectComposer, Vignette } from '@react-three/postprocessing'
 import { Suspense, use, useEffect, useMemo, useRef } from 'react'
@@ -380,8 +381,6 @@ export default function Market3D({ resetKey = 0, ...props }: Props & { resetKey?
       <directionalLight position={[-6, 14, -8]} intensity={1.4} color="#E6EEF5" castShadow />
       <Grid position={[0, -0.03, 0]} args={[60, 60]} cellSize={0.5} cellThickness={0.3} cellColor="#101922" sectionSize={2.5}
         sectionThickness={0.7} sectionColor="#1B2C3B" fadeDistance={40} fadeStrength={1.5} infiniteGrid={false} />
-      {/* drei Html drops the first portal root it mounts (seen on Home too); this empty one absorbs that. */}
-      <Html><span /></Html>
       <Suspense fallback={null}><World {...props} /></Suspense>
       <Camera focus={props.focus} resetKey={resetKey} bare={props.bare} />
       <EffectComposer multisampling={4}>
