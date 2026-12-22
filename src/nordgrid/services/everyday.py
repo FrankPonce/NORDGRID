@@ -17,7 +17,7 @@ from ..domain import flex
 from ..domain.models import FlexLoad, HouseholdProfile
 from ..domain.synthetic import load_profile_kw
 from ..domain.tariff import buy_price_eur_per_kwh
-from . import home
+from . import home, scenario
 from .common import NordgridError, envelope, get_store, source_refs
 
 # Typical values to start from; every field can be changed by the user. Assumptions, not measurements.
@@ -88,7 +88,9 @@ def _windows(kw: np.ndarray, starts: list[datetime], dt: float) -> list[dict]:
     return out
 
 
-def plan_day(day: str, loads: list[dict] | None = None, tariff: dict | None = None) -> dict:
+def plan_day(
+    day: str, loads: list[dict] | None = None, tariff: dict | None = None, market_scenario: dict | None = None
+) -> dict:
     p = _home(2000, "none", PRESETS if loads is None else loads, tariff)
     if not p.flexible_loads:
         raise NordgridError("INVALID_INPUT", "Give at least one appliance or car")
@@ -97,6 +99,10 @@ def plan_day(day: str, loads: list[dict] | None = None, tariff: dict | None = No
     except ValueError as e:
         raise NordgridError("INVALID_INPUT", "day must be YYYY-MM-DD (local Europe/Helsinki date)") from e
     prob, src = home.build_problem(p, *home._day_bounds(d, 24))
+    real, m = prob, None
+    if market_scenario is not None:
+        m = scenario.price_change(d, market_scenario)
+        prob = scenario.apply(prob, m["change"])
     buy, dt = prob.buy, prob.dt_h
     labels = {f.id: f.label for f in p.flexible_loads}
     rows, usual_total, best_total = [], 0.0, 0.0
@@ -119,9 +125,22 @@ def plan_day(day: str, loads: list[dict] | None = None, tariff: dict | None = No
                 "saving_eur": round(eur(j.default_kw) - eur(lo), 4),
             }
         )
+    before = None
+    if m:
+        lows = [_run_cost(j, real.buy, dt)[0] for j in real.flex]
+        usual, best = (float(sum(np.sum(a * real.buy) for a in xs) * dt) for xs in ([j.default_kw for j in real.flex], lows))
+        before = {
+            "usual_cost_eur": round(usual, 4),
+            "best_cost_eur": round(best, 4),
+            "saving_eur": round(usual - best, 4),
+            "best_windows": {j.load_id: _windows(a, real.starts_utc, dt) for j, a in zip(real.flex, lows, strict=True)},
+            "price_c_per_kwh": [round(float(b) * 100, 3) for b in real.buy],
+        }
     return envelope(
         {
             "day": d.isoformat(),
+            **scenario.simulation_id("appliances", p.model_dump(exclude={"label", "profile_id"}), [prob], m and m["scenario_id"]),
+            "market_scenario": m and scenario.describe(m, before),
             "intervals": [
                 {"start_utc": iso(t), "price_c_per_kwh": round(float(b) * 100, 3)}
                 for t, b in zip(prob.starts_utc, buy, strict=True)
@@ -139,8 +158,9 @@ def plan_day(day: str, loads: list[dict] | None = None, tariff: dict | None = No
             home.FLEX_ASSUMPTIONS[0],
             "Transfer, margin and tax are illustrative defaults unless you give your own tariff.",
             "'Usual' is the time you say it runs without planning; the saving is the difference to it.",
+            *(scenario.ASSUMPTIONS if m else []),
         ],
-        data_status="published",
+        data_status="scenario_prices" if m else "published",
     )
 
 

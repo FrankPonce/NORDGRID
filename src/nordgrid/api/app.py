@@ -102,6 +102,7 @@ class OptimiseReq(BaseModel):
     price_basis: str = Field("published", description="published | forecast (stored price forecast)")
     reserve_kwh: float | None = None
     dry_run: bool = True
+    market_scenario: dict | None = Field(None, description="Run under a changed market: {wind_scale, demand_scale, nuclear_outage_mw, capacity_scale}. Omit for published prices")
 
 
 class BacktestReq(BaseModel):
@@ -125,6 +126,7 @@ class SceneCreateReq(BaseModel):
     profile: dict = Field(default_factory=dict)
     day: str | None = None
     run: bool = False
+    market_scenario: dict | None = Field(None, description="Run under a changed market: {wind_scale, demand_scale, nuclear_outage_mw, capacity_scale}. Omit for published prices")
 
 
 class SceneAssetReq(BaseModel):
@@ -229,6 +231,7 @@ class PlanDayReq(BaseModel):
     day: str
     loads: list[dict] | None = Field(None, description="FlexLoad list; omit for typical appliances")
     tariff: dict | None = None
+    market_scenario: dict | None = Field(None, description="Run under a changed market: {wind_scale, demand_scale, nuclear_outage_mw, capacity_scale}. Omit for published prices")
 
 
 @app.get("/v1/everyday/presets")
@@ -240,7 +243,7 @@ def everyday_presets() -> dict:
 def everyday_plan(req: PlanDayReq, request: Request) -> dict:
     """When to run appliances or charge a car on one day, without solar or a battery."""
     _limit(request)
-    return everyday.plan_day(req.day, req.loads, req.tariff)
+    return everyday.plan_day(req.day, req.loads, req.tariff, req.market_scenario)
 
 
 class ContractsReq(BaseModel):
@@ -265,6 +268,7 @@ class CommunityReq(BaseModel):
     shared_solar_kwp: float = 0.0
     shared_chargers: int = Field(0, description="Cars charged at common chargers every night, 0 to 6")
     series: bool = Field(False, description="Add each home's power per interval, alone and together")
+    market_scenario: dict | None = Field(None, description="Run under a changed market: {wind_scale, demand_scale, nuclear_outage_mw, capacity_scale}. Omit for published prices")
 
 
 @app.get("/v1/community/presets")
@@ -276,7 +280,7 @@ def community_presets() -> dict:
 def community_simulate(req: CommunityReq, request: Request) -> dict:
     """The same homes alone and together, and four ways to split the gain."""
     _limit(request, 5)
-    return community.simulate(req.day, req.members, req.shared_battery, req.shared_solar_kwp, req.shared_chargers, req.series)
+    return community.simulate(req.day, req.members, req.shared_battery, req.shared_solar_kwp, req.shared_chargers, req.series, req.market_scenario)
 
 
 class AlertReq(BaseModel):
@@ -351,6 +355,7 @@ def optimise(req: OptimiseReq, request: Request) -> dict:
         req.dry_run,
         carbon_eur_per_kg=req.carbon_eur_per_kg,
         price_basis=req.price_basis,
+        market_scenario=req.market_scenario,
     )
 
 
@@ -444,7 +449,7 @@ def explain(run_id: str, interval_index: int | None = Query(None)) -> dict:
 def scene_create(req: SceneCreateReq, request: Request) -> dict:
     if req.run:
         _limit(request)
-    return scene.create(req.profile, req.day, req.run)
+    return scene.create(req.profile, req.day, req.run, req.market_scenario)
 
 
 @app.get("/v1/scenes/{scene_id}")
@@ -458,9 +463,15 @@ def scene_asset(scene_id: str, asset_id: str, req: SceneAssetReq) -> dict:
 
 
 @app.post("/v1/scenes/{scene_id}/run")
-def scene_run(scene_id: str, request: Request, day: str | None = None, horizon_hours: int = 24) -> dict:
+def scene_run(
+    scene_id: str,
+    request: Request,
+    day: str | None = None,
+    horizon_hours: int = 24,
+    market_scenario: dict | None = Body(None, embed=True),
+) -> dict:
     _limit(request)
-    return scene.run_scene(scene_id, day, horizon_hours)
+    return scene.run_scene(scene_id, day, horizon_hours, market_scenario)
 
 
 @app.post("/v1/scenes/{scene_id}/time")

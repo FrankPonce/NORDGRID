@@ -10,7 +10,6 @@ response only; this limitation is reported with every result.
 
 from __future__ import annotations
 
-from dataclasses import replace
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 from zoneinfo import ZoneInfo
@@ -27,6 +26,7 @@ from ..domain.fi_market import (
     prepare_day,
     solve_prepared,
 )
+from . import scenario
 from .common import NordgridError, envelope, get_store, source_refs
 
 HEL = ZoneInfo("Europe/Helsinki")
@@ -157,6 +157,11 @@ def _solve_scenario(
     return base, alt, caps
 
 
+def identify(d: date, params: dict, caps: dict) -> dict:
+    """Reproducible id of a scenario (see services/scenario.py): day, inputs, data, model settings and solver."""
+    return scenario.market_identity(d, _prepared(d, id(get_store())), params, caps)
+
+
 def simulate(
     day: str | None = None,
     wind_scale: float = 1.0,
@@ -170,8 +175,13 @@ def simulate(
     def imp(r):
         return r.net_import_model
 
+    params = {"wind_scale": wind_scale, "demand_scale": demand_scale, "nuclear_outage_mw": nuclear_outage_mw}
+    ident = identify(d, params, caps)
     payload = {
         "day": d.isoformat(),
+        "scenario_id": ident["scenario_id"],
+        "baseline_id": identify(d, {}, {b: 1.0 for b in BORDERS})["scenario_id"],
+        "scenario_basis": ident["basis"],
         "scenario": {
             "wind_scale": wind_scale,
             "demand_scale": demand_scale,
@@ -227,14 +237,7 @@ def _household(profile: dict, d: date, hours_utc: list[str], base_price, alt_pri
 
     p = home._validate(profile)
     prob, src_ids = home.build_problem(p, *home._day_bounds(d, 24))
-    delta = {h: b - a for h, a, b in zip(hours_utc, base_price, alt_price, strict=True)}
-    hours = [iso(t.replace(minute=0, second=0, microsecond=0)) for t in prob.starts_utc]
-    missing = sorted({h for h in hours if h not in delta})
-    if missing:
-        raise NordgridError(
-            "UNAVAILABLE", "The market model does not cover this whole day", {"missing": missing}
-        )
-    changed = replace(prob, spot_eur_mwh=prob.spot_eur_mwh + np.array([delta[h] for h in hours]))
+    changed = scenario.apply(prob, {h: b - a for h, a, b in zip(hours_utc, base_price, alt_price, strict=True)})
 
     def costs(q) -> dict:
         r = home.run_all_policies(q, ("no_battery", "optimised"))
@@ -243,13 +246,13 @@ def _household(profile: dict, d: date, hours_utc: list[str], base_price, alt_pri
     return costs(prob), costs(changed), src_ids
 
 
-def household_impact(profile: dict, day: str | None = None, **scenario) -> dict:
+def household_impact(profile: dict, day: str | None = None, **inputs) -> dict:
     """What a market scenario does to one household's cost for that day.
 
     The model's hourly price change (scenario minus model base) is added to the published prices, so the model's own
     level error does not leak into the household's bill. The battery is re-optimised against the changed prices.
     """
-    sim = simulate(day, **scenario)
+    sim = simulate(day, **inputs)
     s = sim["payload"]
     h = _household(
         profile, date.fromisoformat(s["day"]), s["hours_utc"], s["base"]["fi_price"], s["scenario_result"]["fi_price"]
@@ -258,6 +261,8 @@ def household_impact(profile: dict, day: str | None = None, **scenario) -> dict:
     return envelope(
         {
             "day": s["day"],
+            "scenario_id": s["scenario_id"],
+            "baseline_id": s["baseline_id"],
             "scenario": s["scenario"],
             "summary": s["summary"],
             "household": {
@@ -272,7 +277,7 @@ def household_impact(profile: dict, day: str | None = None, **scenario) -> dict:
         assumptions=[
             *LIMITATIONS,
             "Scenario household prices = published prices plus the model's hourly price change.",
-            "The household's consumption does not react to the price change; only its battery schedule does.",
+            *scenario.ASSUMPTIONS,
         ],
         warnings=sim["warnings"],
         data_status="simulated",
@@ -304,8 +309,8 @@ def compare(day: str | None, scenarios: list[dict], profile: dict | None = None)
         cb, ca, ids = _household(profile or {}, d, hours, bp, ap)
         src_ids |= set(ids)
         if not cols:
-            cols.append({"label": "The day as it was (model)", "scenario": None, **_column(base, cb, cb)})
-        col = {"label": label, "scenario": {**params, "capacity_scale": caps}, **_column(alt, cb, ca)}
+            cols.append({"label": "The day as it was (model)", "scenario": None, "scenario_id": identify(d, {}, {b: 1.0 for b in BORDERS})["scenario_id"], **_column(base, cb, cb)})
+        col = {"label": label, "scenario_id": identify(d, params, caps)["scenario_id"], "scenario": {**params, "capacity_scale": caps}, **_column(alt, cb, ca)}
         if col["unserved_mwh"] > 0:
             col["short_of_power"] = True
             warnings.append(

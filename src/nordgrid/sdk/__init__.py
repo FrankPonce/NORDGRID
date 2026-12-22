@@ -91,8 +91,8 @@ class Client:
         return self.request("GET", f"/v1/runs/{run_id}/explain", params=params)
 
     # everyday and community
-    def plan_day(self, day: str, loads: list[dict] | None = None) -> Result:
-        return self.request("POST", "/v1/everyday/plan", json={"day": day, "loads": loads})
+    def plan_day(self, day: str, loads: list[dict] | None = None, market_scenario: dict | None = None) -> Result:
+        return self.request("POST", "/v1/everyday/plan", json={"day": day, "loads": loads, "market_scenario": market_scenario})
 
     def contracts(self, annual_kwh: float, fixed_c_per_kwh: float | None = None, **kw: Any) -> Result:
         return self.request(

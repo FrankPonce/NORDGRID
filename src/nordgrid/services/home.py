@@ -26,6 +26,7 @@ from ..domain.optimiser import InfeasibleError
 from ..domain.policies import POLICIES, POLICY_LABELS, SHIFT_ONLY, run_policy
 from ..domain.problem import Problem
 from ..domain.synthetic import SYNTHETIC_CLEARNESS, load_profile_kw, solar_profile_kw
+from . import scenario as scenario_link
 from .common import NordgridError, can_see, envelope, get_store, new_id, owner, source_refs
 
 HEL = ZoneInfo("Europe/Helsinki")
@@ -356,6 +357,7 @@ def optimise(
     scenario: tuple[str, int] | None = None,
     carbon_eur_per_kg: float = 0.1,
     price_basis: str = "published",
+    market_scenario: dict | None = None,
 ) -> dict:
     if objective not in OBJECTIVES:
         raise NordgridError("INVALID_INPUT", f"objective must be one of {OBJECTIVES}", {"objective": objective})
@@ -365,6 +367,15 @@ def optimise(
         raise NordgridError("INVALID_INPUT", "price_basis must be 'published' or 'forecast'")
     if not 1 <= horizon_hours <= MAX_HORIZON_H:
         raise NordgridError("INVALID_INPUT", f"horizon_hours must be within 1..{MAX_HORIZON_H}")
+    if market_scenario is not None:
+        if price_basis != "published":
+            raise NordgridError("INVALID_INPUT", "A market scenario needs a past day with published prices")
+        if objective != "min_cost":
+            raise NordgridError(
+                "INVALID_INPUT",
+                "Emissions cannot be planned under a market scenario: only the real day's carbon intensity is known",
+                hint="Use objective 'min_cost'.",
+            )
     p = _validate(profile)
     if reserve_kwh is not None:
         if p.battery is None:
@@ -391,7 +402,12 @@ def optimise(
         issued = issued if "forecast" in src_ids else None  # everything was published after all
     else:
         prob, src_ids = build_problem(p, start, end)
-    prob.co2_g_per_kwh = grid_co2(prob.starts_utc)
+    m = prob0 = None
+    if market_scenario is not None:
+        m = scenario_link.price_change(d, market_scenario)
+        prob0, prob = prob, scenario_link.apply(prob, m["change"])
+    else:
+        prob.co2_g_per_kwh = grid_co2(prob.starts_utc)
     if objective != "min_cost":
         if prob.co2_g_per_kwh is None:
             raise NordgridError(
@@ -441,6 +457,11 @@ def optimise(
     payload = {
         "feasible": True,
         "mode": "forecast" if issued else "simulate",
+        **scenario_link.simulation_id(
+            "household", [p.model_dump(exclude={"label", "profile_id"}), objective, carbon_eur_per_kg, horizon_hours],
+            [prob], m and m["scenario_id"],
+        ),
+        "market_scenario": m and scenario_link.describe(m, _baseline(prob0)),
         "price_basis": price_basis,
         "price_forecast": issued,
         "objective": objective,
@@ -466,7 +487,10 @@ def optimise(
     if savings < 0:
         payload["note"] = "The battery does not save money in this horizon after losses and wear."
     payload["run_id"] = _save_run(
-        "optimise", {"day": day, "horizon_hours": horizon_hours, "profile": p.model_dump()}, payload, scenario
+        "optimise",
+        {"day": day, "horizon_hours": horizon_hours, "profile": p.model_dump(), "market_scenario": market_scenario},
+        payload,
+        scenario,
     )
     store = get_store()
     from .market import price_freshness
@@ -483,12 +507,33 @@ def optimise(
             [f"Prices from {issued['first_hour_utc']} are FORECASTS by {issued['model']}, not published prices."]
             if issued
             else []
-        ),
+        )
+        + (scenario_link.ASSUMPTIONS if m else []),
         freshness=price_freshness(),
-        data_status="synthetic_load+forecast_prices" if issued else "synthetic_load+published_prices",
+        data_status="synthetic_load+scenario_prices"
+        if m
+        else "synthetic_load+forecast_prices"
+        if issued
+        else "synthetic_load+published_prices",
         warnings=(["Synthetic household profile."] if p.synthetic else [])
         + (["This plan uses forecast prices; the bill will differ."] if issued else []),
     )
+
+
+def _baseline(prob: Problem) -> dict:
+    """The same home on the same day with nothing changed in the market: what a scenario result is compared with."""
+    r = run_all_policies(prob)
+    base = r["no_battery"]
+    best = r.get("optimised") or r.get(SHIFT_ONLY) or base
+    s = best.schedule
+    return {
+        "cost_eur": round(best.ledger.total_eur, 4),
+        "baseline_cost_eur": round(base.ledger.total_eur, 4),
+        "savings_eur": round(base.ledger.total_eur - best.ledger.total_eur, 4),
+        "price_eur_mwh": [round(float(x), 4) for x in prob.spot_eur_mwh],
+        "charge_kw": [round(float(x), 5) for x in s.charge_kw],
+        "discharge_kw": [round(float(x), 5) for x in s.discharge_kw],
+    }
 
 
 def _flex_plan(p: HouseholdProfile, prob: Problem, planned: list[np.ndarray]) -> list[dict]:
