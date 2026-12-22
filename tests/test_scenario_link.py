@@ -63,7 +63,7 @@ def test_prices_downstream_are_published_plus_the_hourly_change(seeded):
     before = run["market_scenario"]["baseline"]["price_eur_mwh"]
     per_hour = len(before) // 24
     got = np.subtract([i["price_eur_mwh"] for i in run["intervals"]], before)
-    assert got == pytest.approx(np.repeat(change, per_hour), abs=1e-3)
+    assert got == pytest.approx(np.repeat(change, per_hour), abs=0.0101)  # the market's answer is rounded to cents, twice
 
 
 def test_market_ids_follow_inputs_and_data_and_differ_from_simulation_ids(seeded):

@@ -1,5 +1,5 @@
 /* Reading pages: comparison, lab, everyday, community. Same instruments and colours as the scenes, set for reading. */
-.page { position: absolute; inset: 46px 0 0; overflow: auto; padding: 28px max(24px, calc((100% - 1120px) / 2)) 64px; }
+.page { position: absolute; inset: calc(46px + var(--bar)) 0 0; overflow: auto; padding: 28px max(24px, calc((100% - 1120px) / 2)) 64px; }
 .page-head { margin-bottom: 22px; }
 .page .question { margin: 0 0 8px; color: var(--text-2); font-size: 1rem; }
 .page h1 { margin: 0; max-width: 26ch; font-size: clamp(1.6rem, 3vw, 2.5rem); line-height: 1.14; font-weight: 500; letter-spacing: -0.02em; text-wrap: balance; }
@@ -124,6 +124,11 @@
 .key .best { background: var(--charge); }
 .key .usual { border: 1.5px dashed var(--text-2); }
 .ds-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 0.82rem; color: var(--text-2); }
+.page-aside { margin: 44px 0 -22px; padding: 10px 0; color: var(--text); font-size: 0.94rem; }
+.ds-price { position: relative; }
+.ds-was { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ds-was path { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.coupling .yes { color: var(--good); }
 .fields { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-end; margin: 18px 0; }
 .page .fields > p { flex-basis: 100%; max-width: none; margin: 0; }
 .fields label { display: grid; gap: 6px; font-size: 0.9rem; color: var(--text-2); }
@@ -137,13 +142,12 @@
 .alert-list { list-style: none; padding: 0; }
 .alert-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 480px; border-bottom: 1px solid var(--hair); padding: 6px 0; margin: 0; }
 
-/* community */
 
 /* language */
 .lang { display: inline-flex; gap: 2px; margin-left: 4px; }
 .lang button { min-width: 30px; min-height: 26px; padding: 2px 6px; border: 0; border-radius: 3px; background: none; color: var(--text-2); font-size: 0.82rem; }
 .lang button[aria-pressed='true'] { color: var(--text); background: var(--raise); box-shadow: inset 0 0 0 1px var(--hair-2); }
-.only-en { position: absolute; z-index: 9; top: 46px; left: 50%; transform: translateX(-50%); margin: 0; padding: 3px 12px; background: var(--panel-solid); border: 1px solid var(--hair); border-top: 0; border-radius: 0 0 4px 4px; font-size: 0.84rem; color: var(--text-2); }
+.only-en { position: absolute; z-index: 9; top: calc(46px + var(--bar)); left: 50%; transform: translateX(-50%); margin: 0; padding: 3px 12px; background: var(--panel-solid); border: 1px solid var(--hair); border-top: 0; border-radius: 0 0 4px 4px; font-size: 0.84rem; color: var(--text-2); }
 
 @media (max-width: 900px) {
   .experiment, .page-section.two { grid-template-columns: 1fr; }
@@ -171,8 +175,8 @@
 /* community: the village fills the first screen, the tables follow */
 .community { padding: 0 0 64px; }
 .community .inner { padding: 0 max(24px, calc((100% - 1120px) / 2)); }
-.village { position: relative; height: calc(100vh - 46px); min-height: 640px; border-bottom: 1px solid var(--hair); }
-.village .insight { top: 22px; max-width: 460px; }
+.village { position: relative; height: calc(100vh - 46px - var(--bar)); min-height: 640px; border-bottom: 1px solid var(--hair); }
+.village .insight { top: 22px; /* inside the page, which already starts under the bar */ max-width: 460px; }
 .village .insight::before { content: ''; position: absolute; inset: -30px -90px -40px -20px; z-index: -1; background: radial-gradient(closest-side at 35% 50%, rgba(7, 11, 16, 0.82) 45%, transparent); pointer-events: none; }
 .village .insight h1 { max-width: none; font-size: clamp(1.35rem, 2.1vw, 1.95rem); line-height: 1.18; }
 .village .view-tools { top: 16px; }
@@ -194,7 +198,7 @@
 .builder .adders .chip { min-height: 30px; padding: 3px 10px; font-size: 0.82rem; }
 .builder .check input { margin: 0; }
 .builder h2 { margin: 12px 0 4px; font-size: 0.95rem; }
-.village-table { position: absolute; inset: 322px 340px 130px 20px; overflow: auto; }
+.village-table { position: absolute; inset: 322px 340px 172px 20px; overflow: auto; }
 .village-table table { width: 100%; max-width: 860px; }
 .village-tag { display: grid; gap: 1px; color: var(--text); text-align: left; font: inherit; }
 .village-tag.is-on { border-color: var(--charge); }

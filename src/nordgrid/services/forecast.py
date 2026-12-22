@@ -14,6 +14,8 @@ from datetime import date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 
+import numpy as np
+
 from ..data.store import ROOT, iso, utcnow
 from ..forecast import features as F
 from ..forecast import models as M
@@ -87,6 +89,14 @@ def _clean(x: float) -> float | None:
     return None if x is None or (isinstance(x, float) and math.isnan(x)) else round(float(x), 3)
 
 
+# known for any day without data: from the date and the sun alone
+CALENDAR = {"hour", "dow", "holiday", "offday", "doy_sin", "doy_cos", "elev"}
+
+
+def _missing(x) -> bool:
+    return x is None or (isinstance(x, float) and math.isnan(x))
+
+
 def forecast_day(task: str, day: date, now: datetime | None = None) -> dict:
     """Compute (not store) the forecast for `day` with the data visible at min(origin, now)."""
     if task not in TASKS:
@@ -102,6 +112,9 @@ def forecast_day(task: str, day: date, now: datetime | None = None) -> dict:
     p["q10"], p["q90"] = p["q10"] - lo_mw, p["q90"] + hi_mw
     if task == "solar":  # surplus cannot be negative; quantile models can dip slightly below zero at night
         p = {k: v.clip(min=0) for k, v in p.items()}
+    # trees answer even when every input is missing; with only the calendar to go on that is not a forecast, so none is given
+    blind = np.array([all(_missing(r.get(k)) for k in gbm.cols if k not in CALENDAR) for r in rows])
+    p = {k: np.where(blind, np.nan, v) for k, v in p.items()}
     bench = "tso" if task == "demand" else "solar_da"
     return {
         "task": task,
@@ -133,7 +146,7 @@ def forecast_day(task: str, day: date, now: datetime | None = None) -> dict:
                 k
                 for r in rows
                 for k in gbm.cols
-                if r.get(k) is None or (isinstance(r.get(k), float) and math.isnan(r[k]))
+                if _missing(r.get(k))
             }
         ),
     }

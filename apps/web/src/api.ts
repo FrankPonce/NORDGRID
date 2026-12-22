@@ -1,4 +1,5 @@
 // Thin client for the NORDGRID /v1 API. The UI uses exactly the same endpoints as agents.
+import type { MarketScenario } from './experiment'
 
 export type Interval = {
   index: number
@@ -66,6 +67,8 @@ export type OptimiseResult = {
   binding_constraints: { constraint: string; intervals: number[]; limit: number; unit: string }[]
   profile: Profile
   scene?: SceneManifest
+  simulation_id: string
+  market_scenario: MarketLink<{ cost_eur: number; baseline_cost_eur: number; savings_eur: number; price_eur_mwh: number[] }> | null
 }
 
 export type SceneManifest = {
@@ -78,6 +81,10 @@ export type SceneManifest = {
   interval_index: number
   assets: { id: string; type: string }[]
 }
+
+/** What a result under a changed market carries: its ids and the same day with nothing changed. */
+export type MarketLink<B> = { scenario_id: string; mean_change_eur_mwh: number; coupling: { method: string; direction: string; status: string }; baseline: B }
+type Ms = MarketScenario | null
 
 export type Envelope<T> = {
   status: 'ok' | 'error'
@@ -127,15 +134,15 @@ export const api = {
   lastPriceDay: (): Promise<string | null> => fetch('/v1/health').then((r) => r.json())
     .then((h) => (h.price_freshness?.last_interval_end_utc as string | undefined)?.slice(0, 10) ?? null).catch(() => null),
   health: () => fetch('/v1/health').then((r) => r.json()),
-  createScene: (profile: Partial<Profile>, day: string) =>
-    call<OptimiseResult>('/v1/scenes', { method: 'POST', body: JSON.stringify({ profile, day, run: true }) }),
+  createScene: (profile: Partial<Profile>, day: string, market_scenario: Ms = null) =>
+    call<OptimiseResult>('/v1/scenes', { method: 'POST', body: JSON.stringify({ profile, day, run: true, market_scenario }) }),
   configureAsset: (sceneId: string, assetId: string, parameters: object | null, expectedRevision: number) =>
     call<{ scene: SceneManifest }>(`/v1/scenes/${sceneId}/assets/${assetId}`, {
       method: 'PATCH',
       body: JSON.stringify({ parameters, expected_revision: expectedRevision }),
     }),
-  runScene: (sceneId: string, day: string) =>
-    call<OptimiseResult>(`/v1/scenes/${sceneId}/run?day=${day}`, { method: 'POST' }),
+  runScene: (sceneId: string, day: string, market_scenario: Ms = null) =>
+    call<OptimiseResult>(`/v1/scenes/${sceneId}/run?day=${day}`, { method: 'POST', body: JSON.stringify({ market_scenario }) }),
   explain: (runId: string, index: number) =>
     call<{ explanations: { action: string; reason: string; binding_constraints: string[] }[] }>(
       `/v1/runs/${runId}/explain?interval_index=${index}`,
@@ -156,11 +163,11 @@ export const api = {
     call<CompareResult>('/v1/market/compare', { method: 'POST', body: JSON.stringify({ day, scenarios, profile }) }),
   drivers: (day: string) => call<DriversResult>(`/v1/market/drivers?day=${day}`),
   everydayPresets: () => call<{ flexible_loads: FlexLoad[] }>('/v1/everyday/presets'),
-  everydayPlan: (day: string, loads: FlexLoad[]) => call<DayPlan>('/v1/everyday/plan', { method: 'POST', body: JSON.stringify({ day, loads }) }),
+  everydayPlan: (day: string, loads: FlexLoad[], market_scenario: Ms = null) => call<DayPlan>('/v1/everyday/plan', { method: 'POST', body: JSON.stringify({ day, loads, market_scenario }) }),
   contracts: (body: { annual_kwh: number; heating: string; loads: FlexLoad[]; fixed_c_per_kwh: number | null }) =>
     call<ContractResult>('/v1/everyday/contracts', { method: 'POST', body: JSON.stringify(body) }),
   communityPresets: () => call<{ homes: { id: string; label: string; profile: Partial<Profile> }[]; members: [number, number]; car: object }>('/v1/community/presets'),
-  community: (body: { day: string; members: { preset: string; label?: string; profile?: object }[]; shared_battery: object | null; shared_solar_kwp: number; shared_chargers?: number; series?: boolean }) =>
+  community: (body: { day: string; members: { preset?: string; label?: string; profile?: object }[]; shared_battery: object | null; shared_solar_kwp: number; shared_chargers?: number; series?: boolean; market_scenario?: Ms }) =>
     call<CommunityResult>('/v1/community/simulate', { method: 'POST', body: JSON.stringify(body) }),
   costCarbon: (profile: Partial<Profile>, day: string) =>
     call<Frontier>('/v1/home/cost-carbon', { method: 'POST', body: JSON.stringify({ profile, day }) }),
@@ -230,13 +237,15 @@ export type MarketScene = {
 }
 export type SimulateBody = { day: string; wind_scale: number; demand_scale: number; nuclear_outage_mw: number; capacity_scale: Record<string, number> }
 export type SimResult = {
+  day: string; scenario_id: string; baseline_id: string
+  scenario_basis: { dataset: string; model: string; model_settings: string; solver: string }
   base: { fi_price: number[]; net_import_mw: number[]; unserved_mw: number[] }
   scenario_result: { fi_price: number[]; net_import_mw: number[]; unserved_mw: number[] }
   summary: Record<string, number>
 }
 
 type DayCost = { no_battery: number; optimised?: number }
-export type HouseholdImpact = { day: string; household: { base_cost_eur: DayCost; scenario_cost_eur: DayCost; change_eur: DayCost } }
+export type HouseholdImpact = { day: string; scenario_id: string; summary: Record<string, number>; household: { base_cost_eur: DayCost; scenario_cost_eur: DayCost; change_eur: DayCost } }
 
 export type SharedSnapshot = {
   kind: string
@@ -295,6 +304,7 @@ export type LabExperiment = {
 }
 export type LabResult = {
   models: { id: string; name: string; task: string; role: 'in use' | 'tested' | 'baseline'; structure: string; inputs: string }[]
+  coupling: { from: string; to: string; status: 'connected' | 'not connected' | 'not modelled'; how: string }[]
   experiments: LabExperiment[]; limits: string[]; rules: string[]
 }
 export type ScenarioIn = { label: string; wind_scale: number; demand_scale: number; nuclear_outage_mw: number; capacity_scale: Record<string, number> }
@@ -315,6 +325,7 @@ export type DayPlan = {
   day: string; interval_minutes: number; intervals: { start_utc: string; price_c_per_kwh: number }[]
   loads: { id: string; label: string; energy_kwh: number; best: PlanSlot; usual: PlanSlot; worst: PlanSlot; saving_eur: number }[]
   usual_cost_eur: number; best_cost_eur: number; saving_eur: number
+  simulation_id: string; market_scenario: MarketLink<{ usual_cost_eur: number; best_cost_eur: number; saving_eur: number; price_c_per_kwh: number[] }> | null
 }
 export type ContractResult = {
   period: [string, string]; days_used: number; kwh: number; spot_eur: number; spot_shifted_eur: number; shifting_saves_eur: number
@@ -326,7 +337,8 @@ export type CommunityResult = {
   homes: { label: string; load_kwh: number; solar_kwh: number; battery_kwh: number; cost_plain_eur: number; cost_alone_eur: number }[]
   cost_alone_eur: number; cost_together_eur: number; saving_eur: number; peak_import_kw: { alone: number; together: number }
   methods: Record<string, { label: string; saving_eur: number[]; worst_off: { home: number; saving_eur: number }; groups_better_apart: number[][] }>
-  intervals: { start_utc: string; import_kw: number; export_kw: number; solar_kw: number; battery_kw: number; load_kw: number }[]
+  simulation_id: string; market_scenario: MarketLink<{ cost_alone_eur: number; cost_together_eur: number; saving_eur: number; price_eur_mwh: number[] }> | null
+  intervals: { start_utc: string; price_eur_mwh: number; import_kw: number; export_kw: number; solar_kw: number; battery_kw: number; load_kw: number }[]
   shared: { battery_kwh: number; solar_kwp: number; chargers: number }
   series?: { alone: CommunityCase; together: CommunityCase }
 }

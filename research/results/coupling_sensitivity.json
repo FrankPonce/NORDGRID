@@ -1,0 +1,218 @@
+{
+ "question": "Does the split of an hourly price change inside the hour matter for homes?",
+ "method_in_use": "hourly-change-flat-1",
+ "days_tried": 120,
+ "days_used": 113,
+ "period": [
+  "2025-10-02",
+  "2026-09-30"
+ ],
+ "cases_left_out_short_of_power": 0,
+ "scenarios": {
+  "wind_25": {
+   "wind_scale": 0.25
+  },
+  "wind_200": {
+   "wind_scale": 2.0
+  },
+  "nuclear_minus_900": {
+   "nuclear_outage_mw": 900
+  },
+  "demand_110": {
+   "demand_scale": 1.1
+  }
+ },
+ "units": "EUR per day, absolute difference from the flat split",
+ "by_shape": {
+  "ramp": {
+   "cases": 452,
+   "effect_bill": {
+    "median": 0.0385,
+    "p95": 0.607,
+    "max": 2.1893
+   },
+   "bill": {
+    "median": 0.0013,
+    "p95": 0.0157,
+    "max": 0.0596
+   },
+   "bill_plain": {
+    "median": 0.0006,
+    "p95": 0.0057,
+    "max": 0.0139
+   },
+   "saving": {
+    "median": 0.002,
+    "p95": 0.0191,
+    "max": 0.0627
+   },
+   "regret": {
+    "median": 0.0005,
+    "p95": 0.0166,
+    "max": 0.0637
+   },
+   "sharing": {
+    "median": 0.0038,
+    "p95": 0.0289,
+    "max": 0.1092
+   },
+   "appliance_regret": {
+    "median": 0.0012,
+    "p95": 0.0209,
+    "max": 0.077
+   }
+  },
+  "stretch": {
+   "cases": 452,
+   "effect_bill": {
+    "median": 0.0385,
+    "p95": 0.607,
+    "max": 2.1893
+   },
+   "bill": {
+    "median": 0.0009,
+    "p95": 0.0246,
+    "max": 0.1004
+   },
+   "bill_plain": {
+    "median": 0.0005,
+    "p95": 0.0064,
+    "max": 0.0248
+   },
+   "saving": {
+    "median": 0.0016,
+    "p95": 0.0241,
+    "max": 0.1223
+   },
+   "regret": {
+    "median": 0.0,
+    "p95": 0.0076,
+    "max": 0.1083
+   },
+   "sharing": {
+    "median": 0.0045,
+    "p95": 0.0631,
+    "max": 0.3255
+   },
+   "appliance_regret": {
+    "median": 0.0,
+    "p95": 0.0122,
+    "max": 0.1469
+   }
+  },
+  "front": {
+   "cases": 452,
+   "effect_bill": {
+    "median": 0.0385,
+    "p95": 0.607,
+    "max": 2.1893
+   },
+   "bill": {
+    "median": 0.0032,
+    "p95": 0.2186,
+    "max": 1.5447
+   },
+   "bill_plain": {
+    "median": 0.0014,
+    "p95": 0.0108,
+    "max": 0.027
+   },
+   "saving": {
+    "median": 0.0049,
+    "p95": 0.2177,
+    "max": 1.5411
+   },
+   "regret": {
+    "median": 0.003,
+    "p95": 0.2417,
+    "max": 1.3564
+   },
+   "sharing": {
+    "median": 0.0145,
+    "p95": 0.7186,
+    "max": 2.5196
+   },
+   "appliance_regret": {
+    "median": 0.0041,
+    "p95": 0.3462,
+    "max": 1.2054
+   }
+  },
+  "back": {
+   "cases": 452,
+   "effect_bill": {
+    "median": 0.0385,
+    "p95": 0.607,
+    "max": 2.1893
+   },
+   "bill": {
+    "median": 0.0045,
+    "p95": 0.2196,
+    "max": 1.5255
+   },
+   "bill_plain": {
+    "median": 0.0014,
+    "p95": 0.0108,
+    "max": 0.027
+   },
+   "saving": {
+    "median": 0.0046,
+    "p95": 0.2234,
+    "max": 1.5291
+   },
+   "regret": {
+    "median": 0.0029,
+    "p95": 0.2257,
+    "max": 1.8173
+   },
+   "sharing": {
+    "median": 0.0156,
+    "p95": 0.626,
+    "max": 2.4833
+   },
+   "appliance_regret": {
+    "median": 0.0037,
+    "p95": 0.3003,
+    "max": 1.1117
+   }
+  }
+ },
+ "all": {
+  "cases": 1808,
+  "effect_bill": {
+   "median": 0.0385,
+   "p95": 0.6132,
+   "max": 2.1893
+  },
+  "bill": {
+   "median": 0.0019,
+   "p95": 0.1119,
+   "max": 1.5447
+  },
+  "bill_plain": {
+   "median": 0.0009,
+   "p95": 0.0086,
+   "max": 0.027
+  },
+  "saving": {
+   "median": 0.0028,
+   "p95": 0.1126,
+   "max": 1.5411
+  },
+  "regret": {
+   "median": 0.0006,
+   "p95": 0.1159,
+   "max": 1.8173
+  },
+  "sharing": {
+   "median": 0.0069,
+   "p95": 0.2856,
+   "max": 2.5196
+  },
+  "appliance_regret": {
+   "median": 0.0009,
+   "p95": 0.1737,
+   "max": 1.2054
+  }
+ }
+}

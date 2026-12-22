@@ -7,7 +7,7 @@ the same hourly mean (domain/coupling.py) and measures what changes for a home, 
 * the bill or saving itself, against the size of the scenario's own effect;
 * the regret: what the plan made with the flat split costs extra if another split had been the true one.
 
-This tests ONLY the split inside the hour. It says nothing about errors of the market model itself, which are larger.
+This tests ONLY the split inside the hour. It says nothing about errors of the market model itself.
 
     uv run python research/coupling_sensitivity.py            # 60 days, 4 processes, about two minutes
 """

@@ -320,22 +320,76 @@ def _emissions() -> dict | None:
     }
 
 
+SHAPE_NAMES = {
+    "ramp": "the change slides from hour to hour",
+    "stretch": "differences inside the hour grow with the price",
+    "front": "three quarters of it in the first half-hour",
+    "back": "three quarters of it in the second half-hour",
+}
+
+
+def _coupling() -> dict | None:
+    c = _load("coupling_sensitivity.json")
+    if not c:
+        return None
+    return {
+        "id": "coupling",
+        "question": "Does it matter that an hourly price change is spread evenly over the quarter-hours?",
+        "metric": "Error in the home's daily bill in 19 of 20 cases, EUR",
+        "rows": [{"model": SHAPE_NAMES[k], "value": round(v["bill"]["p95"], 3)} for k, v in c["by_shape"].items()],
+        "check": {
+            "effect_median_eur": c["all"]["effect_bill"]["median"],
+            "effect_p95_eur": c["all"]["effect_bill"]["p95"],
+            "gentle_p95_eur": max(c["by_shape"][k]["bill"]["p95"] for k in ("ramp", "stretch")),
+            "harsh_p95_eur": max(c["by_shape"][k]["bill"]["p95"] for k in ("front", "back")),
+            "gentle_sharing_p95_eur": max(c["by_shape"][k]["sharing"]["p95"] for k in ("ramp", "stretch")),
+            "harsh_sharing_p95_eur": max(c["by_shape"][k]["sharing"]["p95"] for k in ("front", "back")),
+            "gentle_appliance_p95_eur": max(c["by_shape"][k]["appliance_regret"]["p95"] for k in ("ramp", "stretch")),
+        },
+        "days": c["days_used"],
+        "period": " to ".join(c["period"]),
+        "protocol": f"{c['days_used']} days, four scenarios, one house with solar and a battery, four homes that share, five appliances. "
+        "The even split is replaced by four others with the same hourly average, and everything is planned again.",
+        "caveats": [
+            "This is an approximation, not coupled market clearing: nobody has cleared the changed day quarter by quarter.",
+            "It tests the split inside the hour only. Errors of the market model itself come on top and are not measured here.",
+        ],
+        "file": "research/results/coupling_sensitivity.json",
+        "command": "uv run python research/coupling_sensitivity.py --days 120",
+    }
+
+
+# What is connected to what. Shown in Research and read by agents; the tests in test_scenario_link.py hold it to the code.
+COUPLING = [
+    {"from": "Market", "to": "Household", "status": "connected", "how": "Published price plus the model's hourly change. The battery is planned again."},
+    {"from": "Market", "to": "Community", "status": "connected", "how": "The same price change for every home. All batteries and cars are planned again."},
+    {"from": "Market", "to": "Appliances", "status": "connected", "how": "The same price change. The cheapest times are found again."},
+    {"from": "Household", "to": "Community", "status": "connected", "how": "Your house can join as one of the homes, with the same tariff as the rest."},
+    {"from": "Market", "to": "Investment", "status": "not connected", "how": "One changed day cannot stand for a year of prices."},
+    {"from": "Market", "to": "Spot or fixed contract", "status": "not connected", "how": "It replays twelve months of past prices."},
+    {"from": "Market", "to": "Forecasts", "status": "not connected", "how": "A scenario needs a past day with measured demand and generation."},
+    {"from": "Homes and communities", "to": "Market", "status": "not modelled", "how": "A few homes are too small to move the price. There is no feedback."},
+    {"from": "Finland", "to": "Neighbouring countries", "status": "not modelled", "how": "Their prices stay as published, whatever changes in Finland."},
+]  # fmt: skip
+
 LIMITS = [
     "Homes are synthetic unless you upload a meter file. Every saving is simulated.",
     "Published prices come from Energy-Charts for private use. A public site may only show made-up data until a licence exists.",
     "Scenarios keep neighbours' prices fixed, so they show Finland's response only.",
+    "The scales are linked one way, from market to homes, and by an approximation. They are not one coupled system.",
     "Weather forecasts are stamped with a rule for their issue time, not with the true issue time.",
     "No interviews or usability tests with people have been done yet.",
 ]
 
 
 def overview() -> dict:
-    ex = [f() for f in (_price, _demand, _neural, _ranges, _battery, _market, _solar, _emissions)]
+    ex = [f() for f in (_price, _demand, _neural, _ranges, _battery, _market, _coupling, _solar, _emissions)]
     ex = [{**e, "caveats": [c for c in e["caveats"] if c]} for e in ex if e]
     return envelope(
         {
             "models": MODELS,
             "experiments": ex,
+            "coupling": COUPLING,
             "limits": LIMITS,
             "rules": [
                 "Split by time, never at random. Nothing published after the forecast moment is used.",

@@ -195,6 +195,7 @@ def simulate(
             "intervals": [
                 {
                     "start_utc": iso(t),
+                    "price_eur_mwh": round(float(p0.spot_eur_mwh[i]), 4),
                     "import_kw": round(float(joint.import_kw[i]), 4),
                     "export_kw": round(float(joint.export_kw[i]), 4),
                     "solar_kw": round(float(joint.pv_used_kw[i]), 4),

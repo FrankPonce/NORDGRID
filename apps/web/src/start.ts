@@ -1,11 +1,9 @@
 // Which day a screen opens on. One answer for the whole app, so the Overview and the screen behind it never disagree.
 import { api, type MarketScene } from './api'
 
-/** ?day=YYYY-MM-DD, or null. */
-export const askedDay = (): string | null => {
-  const q = new URLSearchParams(location.search).get('day')
-  return q && /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : null
-}
+const inAddress = new URLSearchParams(location.search).get('day')
+/** The ?day=YYYY-MM-DD the page was opened with, or null. Days chosen later also go into the address, but nobody asked for them. */
+export const askedDay = (): string | null => (inAddress && /^\d{4}-\d{2}-\d{2}$/.test(inAddress) ? inAddress : null)
 
 export const helsinkiDay = (offsetDays = 0) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Helsinki' }).format(new Date(Date.now() + offsetDays * 86400000))
