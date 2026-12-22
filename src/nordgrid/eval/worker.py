@@ -20,6 +20,7 @@ import sys
 import time
 import traceback
 from datetime import UTC, date, datetime, timedelta
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from ..data import sources as src
@@ -59,20 +60,37 @@ def _last_ok(store: Store, job: str) -> datetime | None:
     return parse_iso(r) if r else None
 
 
+def _resume(store: Store, metric: str, zone: str, default: datetime, max_back: timedelta) -> datetime:
+    """Where to fetch from: the usual short look-back, or the end of what is archived if the worker was off longer.
+
+    Without this a machine that sleeps over a weekend leaves a permanent hole. Capped so one cycle stays bounded;
+    a longer gap closes over the following cycles only up to the cap (use `backfill*` beyond it).
+    """
+    last = store.coverage(metric, zone)["last_interval_end_utc"]
+    if last is None:
+        return default
+    return max(min(default, parse_iso(last)), utcnow() - max_back)
+
+
 def tick(store: Store) -> dict:
     today = datetime.now(src.BRU).date()
+
+    def price_from(zone: str, days: int) -> date:
+        usual = datetime.combine(today - timedelta(days=days), datetime.min.time(), src.BRU).astimezone(UTC)
+        return _resume(store, "da_price", zone, usual, timedelta(days=30)).astimezone(src.BRU).date()
+
     out: dict = {}
     out["prices_energy_charts"] = _job(
         store,
         "prices_energy_charts",
-        lambda: src.fetch_energy_charts_prices(store, today - timedelta(days=2), today + timedelta(days=1)),
+        lambda: src.fetch_energy_charts_prices(store, price_from("FI", 2), today + timedelta(days=1)),
     )
     for zone in src.NEIGHBOUR_ZONES:
         out[f"prices_{zone}"] = _job(
             store,
             f"prices_{zone}",
             lambda z=zone: src.fetch_energy_charts_prices(
-                store, today - timedelta(days=1), today + timedelta(days=1), zone=z
+                store, price_from(z, 1), today + timedelta(days=1), zone=z
             ),
         )
     out["prices_entsoe"] = _job(
@@ -87,12 +105,19 @@ def tick(store: Store) -> dict:
         )
     if os.environ.get("FINGRID_API_KEY"):
         fg_http = src._Http(min_interval_s=2.5)
-        for metric in src.FINGRID_DATASETS:
+        for metric, (_, _, kind) in src.FINGRID_DATASETS.items():
+            usual = utcnow() - timedelta(hours=6)
+            # "forecast" datasets return only the latest revision, so fetching their past would leak hindsight
+            start = (
+                usual
+                if kind == "forecast"
+                else _resume(store, metric, "FI", usual, timedelta(days=13 if kind == "realtime" else 31))
+            )
             out[f"fingrid_{metric}"] = _job(
                 store,
                 f"fingrid_{metric}",
-                lambda m=metric: src.fetch_fingrid(
-                    store, m, utcnow() - timedelta(hours=6), utcnow() + timedelta(hours=48), fg_http
+                lambda m=metric, a=start: src.fetch_fingrid(
+                    store, m, a, utcnow() + timedelta(hours=48), fg_http
                 ),
             )
     out["forecast_b01"] = _job(store, "forecast_b01", lambda: {"committed": engine.run_prospective(store)})
@@ -264,7 +289,16 @@ def write_daily_report(store: Store, day: date) -> Path:
 
 
 def main(argv: list[str] | None = None) -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    fmt = "%(asctime)s %(levelname)s %(message)s"
+    if sys.stdout is None:  # started by the scheduled task through pythonw: no console, so log to a file
+        logs = Path(os.environ.get("NORDGRID_LOG_DIR", ROOT / "data" / "logs"))
+        logs.mkdir(parents=True, exist_ok=True)
+        rotating = RotatingFileHandler(
+            logs / "worker.log", maxBytes=5_000_000, backupCount=3, encoding="utf-8"
+        )
+        logging.basicConfig(level=logging.INFO, format=fmt, handlers=[rotating])
+    else:
+        logging.basicConfig(level=logging.INFO, format=fmt)
     ap = argparse.ArgumentParser(prog="nordgrid-worker")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("tick")
@@ -320,7 +354,8 @@ def main(argv: list[str] | None = None) -> None:
         print(export_all(store))
     elif a.cmd == "verify":
         print(engine.verify_chain(store))
-    sys.stdout.flush()
+    if sys.stdout is not None:
+        sys.stdout.flush()
 
 
 if __name__ == "__main__":

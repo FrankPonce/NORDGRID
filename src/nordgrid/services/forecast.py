@@ -57,7 +57,9 @@ def _record(task: str) -> dict | None:
         "scope": r["primary_scope"],
         "reference": r["reference"],
         "deployed": r.get("deployed_variant"),
-        "mae_vs_reference_ci95": r["metrics"].get(r.get("deployed_variant") or "", {}).get(f"ci95_vs_{r['reference']}"),
+        "mae_vs_reference_ci95": r["metrics"]
+        .get(r.get("deployed_variant") or "", {})
+        .get(f"ci95_vs_{r['reference']}"),
         "mae": {k: round(v["mae"], 4) for k, v in r["metrics"].items() if not k.startswith("_")},
         "coverage_80": {k: v.get("coverage_80") for k, v in r["metrics"].items() if "coverage_80" in v},
     }
@@ -100,8 +102,11 @@ def forecast_day(task: str, day: date, now: datetime | None = None) -> dict:
         "p90": [_clean(v) for v in p["q90"]],
         "naive": [_clean(v) for v in M.naive(rows, task)],
         # the weather forecasts the model used (Open-Meteo previous_day2, population-weighted): shown as drivers
-        "drivers": {"temp_c": [_clean(r["temp"]) for r in rows], "ghi_wm2": [_clean(r["ghi"]) for r in rows],
-                    "cloud_pct": [_clean(r["cloud"]) for r in rows]},
+        "drivers": {
+            "temp_c": [_clean(r["temp"]) for r in rows],
+            "ghi_wm2": [_clean(r["ghi"]) for r in rows],
+            "cloud_pct": [_clean(r["cloud"]) for r in rows],
+        },
         "fingrid_forecast": [_clean(r.get(bench)) for r in rows] if task == "demand" else None,
         "inputs_missing": sorted(
             {

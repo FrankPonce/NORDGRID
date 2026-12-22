@@ -4,8 +4,8 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .hypothesis/
-data/
-!data/.gitkeep
+/data/
+!/data/.gitkeep
 node_modules/
 apps/web/dist/
 apps/web/.claude/
