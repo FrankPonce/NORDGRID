@@ -148,3 +148,15 @@ the baseline.
 
 No new models, no fuel-price or storage scenarios, no feedback from homes to the market, no changed investment method. The
 public demo stays on synthetic data.
+
+## 9. Changes agreed after approval
+
+- **Explore leads with questions** and guided experiments, not figures. Each finding says whether it is published, synthetic,
+  forecast or simulated.
+- **The three scales are views of one experiment**, with the same timeline, scenario line and comparison with the day as it was.
+- **Ids** cover data version, model version, settings and solver. Community and home runs have ids of their own.
+- **The hourly to quarter-hourly step** is documented as an approximation and sensitivity-tested. Never call it coupled clearing.
+- **Seamless moves between scales** were added, with the scenery they need: the village on the map, your house in the village, a
+  neighbourhood with gardens and a town behind it. This replaces "no new models" in section 8.
+
+Built as described in ADR-0011.

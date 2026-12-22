@@ -3,6 +3,7 @@
 // particle streams (density ∝ measured MW; amber = into Finland, lilac = out). Finland's generation fleet is Blender
 // models sized by MW; exact shares are in the panel. Camera: drei CameraControls (eased framing of the selected zone).
 import { CameraControls, Environment, Grid, Lightformer, Line, useGLTF } from '@react-three/drei'
+import { Handover, type Shared } from '../scene/handover'
 import { Html } from '../scene/Html'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { EffectComposer, Vignette } from '@react-three/postprocessing'
@@ -12,6 +13,7 @@ import type { MarketScene } from '../api'
 import { num } from '../format'
 import { C, MIX_COLOR, priceFill } from '../palette'
 import { LINKS, ZONES } from './geo'
+import { TownLights } from './Lights'
 import { OUTLINES, ZONE_CODE, groundAt, indexAt, loadTerrain, lonLat, rise, toWorld, type Terrain } from './terrain'
 
 const LIFT = 0.03 // outlines float just above the ground
@@ -33,6 +35,7 @@ void main() {
   vec3 light = uLight[vZone]; float glow = uGlow[vZone];
   vec3 col = mix(vec3(0.006, 0.010, 0.015), vec3(0.070, 0.092, 0.115), shade) * mix(0.5, 1.0, glow);
   col += light * glow * (0.035 + 0.13 * shade) * (vZone == uSelected ? 1.8 : 1.0);
+  col *= 0.52; // seen at night at every hour, so that brightness still only ever means price
   float c = vMetres / 100.0; float w = fwidth(c);
   float line = (1.0 - smoothstep(0.0, 1.3, abs(fract(c - 0.5) - 0.5) / max(w, 1e-4))) * (1.0 - smoothstep(0.25, 0.7, w)) * step(0.5, c);
   col += light * line * 0.22 * glow;
@@ -85,13 +88,14 @@ function Land({ t, prices, selected, onSelect }: { t: Terrain; prices: Record<st
     uGlow: { value: new Array<number>(9).fill(0) },
     uSelected: { value: -1 },
   }), [])
+  const mat = useRef<THREE.ShaderMaterial>(null)
   useEffect(() => {
     for (const [id, code] of Object.entries(ZONE_CODE)) {
       const p = prices[id]
       uniforms.uLight.value[code].set(p == null ? '#22323F' : priceFill(p))
       uniforms.uGlow.value[code] = p == null ? 0.25 : 1
     }
-    uniforms.uSelected.value = selected ? ZONE_CODE[selected] : -1
+    if (mat.current) mat.current.uniforms.uSelected.value = selected ? ZONE_CODE[selected] : -1 // a number is copied, not shared
   }, [prices, selected, uniforms])
   const zoneAt = (p: THREE.Vector3) => {
     const i = indexAt(t, p.x, p.z)
@@ -100,7 +104,7 @@ function Land({ t, prices, selected, onSelect }: { t: Terrain; prices: Record<st
   }
   return (
     <group>
-      <mesh geometry={geometry} raycast={() => null}><shaderMaterial vertexShader={VERT} fragmentShader={FRAG} uniforms={uniforms} side={THREE.DoubleSide} /></mesh>
+      <mesh geometry={geometry} raycast={() => null}><shaderMaterial ref={mat} vertexShader={VERT} fragmentShader={FRAG} uniforms={uniforms} side={THREE.DoubleSide} /></mesh>
       {/* a flat pick surface: cheaper than testing every triangle of the landscape */}
       {onSelect && (
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.1, 0]} onClick={(e) => { e.stopPropagation(); onSelect(zoneAt(e.point)) }}
@@ -112,6 +116,7 @@ function Land({ t, prices, selected, onSelect }: { t: Terrain; prices: Record<st
   )
 }
 
+const FI_TAG: [number, number] = [26.6, 66.9] // over Lapland, so that it covers neither the power stations nor the village
 /** A zone's outline as light in its price colour, its label, and the scenario marker when there is one. */
 function Zone({ id, t, price, ghost, base, selected, onSelect, bare }: { id: string; t: Terrain; price: number | null | undefined; ghost?: number; base?: number; selected: boolean; onSelect: (id: string) => void; bare?: boolean }) {
   const z = ZONES[id]
@@ -119,7 +124,7 @@ function Zone({ id, t, price, ghost, base, selected, onSelect, bare }: { id: str
     const [x, y] = toWorld(p)
     return new THREE.Vector3(x, groundAt(t, x, y) + LIFT, y)
   })), [id, t])
-  const [lx, lz] = toWorld(z.label)
+  const [lx, lz] = toWorld(id === 'FI' ? FI_TAG : z.label)
   const light = priceFill(price)
   return (
     <group>
@@ -325,6 +330,39 @@ function Plants({ mix, t, reducedMotion }: { mix: Record<string, number>; t: Ter
   )
 }
 
+const VILLAGE_AT: [number, number] = [28.0, 64.15]
+/** The example village of the next scale, standing on the map. Where it stands is made up; the way into it is not. */
+function Village({ t, label }: { t: Terrain; label: string }) {
+  const { scene: house } = useGLTF('/models/twin/house_village.glb')
+  const { scene: flats } = useGLTF('/models/twin/apartment.glb')
+  const [x, z] = toWorld(VILLAGE_AT), y = groundAt(t, x, z) + 0.05
+  const homes = useMemo(() => ([[house, -0.27, 0.05, 0.3], [house, 0.27, 0.05, -0.42], [flats, 0, -0.2, 0]] as const).map(([src, hx, hz, turn]) => {
+    const m = src.clone(true)
+    m.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh) return
+      const mat = (mesh.material as THREE.MeshStandardMaterial).clone()
+      if (mat.name === 'Emit_Window' || mat.name === 'Twin_Glass') { mat.emissive.set('#FFB866'); mat.emissiveIntensity = 1.2 }
+      mesh.material = mat
+    })
+    m.position.set(hx, 0, hz); m.rotation.y = turn; m.scale.setScalar(0.0235)
+    return m
+  }), [house, flats])
+  const shared = useMemo<Shared>(() => ({ community: { at: [x, y, z], r: VILLAGE_R }, household: { at: [x + 0.27, y + 0.06, z + 0.05], r: 0.11 } }), [x, y, z])
+  return (
+    <group position={[x, y, z]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} scale={[1.12, 1, 1]}><circleGeometry args={[VILLAGE_R, 48]} /><meshStandardMaterial color="#2A4338" roughness={1} /></mesh>
+      <mesh position={[0, 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.12, 1, 1]}><ringGeometry args={[VILLAGE_R - 0.018, VILLAGE_R, 64]} /><meshBasicMaterial color="#F6EBD2" toneMapped={false} /></mesh>
+      {homes.map((m, i) => <primitive key={i} object={m} />)}
+      <Html position={[0, 0.05, VILLAGE_R + 0.36]} center zIndexRange={[12, 0]}>
+        <a className="note village-link" href="#simulate/community">{label}</a>
+      </Html>
+      <Handover id="market" shared={shared} />
+    </group>
+  )
+}
+const VILLAGE_R = 0.52
+
 function Camera({ focus, resetKey, bare }: { focus: string | null; resetKey: number; bare?: boolean }) {
   const ref = useRef<CameraControls>(null)
   useEffect(() => {
@@ -342,7 +380,7 @@ function Camera({ focus, resetKey, bare }: { focus: string | null; resetKey: num
   return <CameraControls ref={ref} minDistance={6} maxDistance={55} maxPolarAngle={1.2} smoothTime={0.6} enabled={!bare} />
 }
 
-function World({ scene, hour, ghostFi, baseFi, focus, onFocus, reducedMotion, bare }: Props) {
+function World({ scene, hour, ghostFi, baseFi, focus, onFocus, reducedMotion, bare, village }: Props) {
   const t = use(loadTerrain())
   const fi = scene.zones.FI
   const mix = useMemo(() => Object.fromEntries(Object.entries(fi.mix_mw).map(([k, v]) => [k, Math.max(0, v[hour] ?? 0)])), [fi, hour])
@@ -350,6 +388,7 @@ function World({ scene, hour, ghostFi, baseFi, focus, onFocus, reducedMotion, ba
   return (
     <>
       <Land t={t} prices={prices} selected={focus} onSelect={bare ? undefined : onFocus} />
+      <TownLights t={t} utc={scene.hours_utc[hour]} />
       {Object.keys(ZONES).filter((id) => !ZONES[id].context).map((id) => (
         <Zone key={id} id={id} t={t} price={prices[id]} ghost={id === 'FI' ? ghostFi : undefined} base={baseFi} selected={focus === id} onSelect={onFocus} bare={bare} />
       ))}
@@ -359,16 +398,18 @@ function World({ scene, hour, ghostFi, baseFi, focus, onFocus, reducedMotion, ba
       })}
       {/* no measured generation for this hour: no plants, rather than plants at zero */}
       {Object.values(fi.mix_mw).some((s) => s[hour] != null) && <Plants mix={mix} t={t} reducedMotion={reducedMotion} />}
+      {village && <Village t={t} label={village} />}
     </>
   )
 }
 
 type Props = { scene: MarketScene; hour: number; ghostFi?: number; /** the model's price without the change: what the scenario compares with */ baseFi?: number; focus: string | null; onFocus: (z: string | null) => void; reducedMotion: boolean
-  /** the Overview's backdrop: no labels, no picking, fixed camera */ bare?: boolean }
+  /** the Overview's backdrop: no labels, no picking, fixed camera */ bare?: boolean
+  /** name of the example village; given where the next scale can be reached from the map */ village?: string }
 
 export default function Market3D({ resetKey = 0, ...props }: Props & { resetKey?: number }) {
   return (
-    <Canvas shadows dpr={[1, 1.75]} camera={{ position: [1.5, 30, 24], fov: 32 }} onPointerMissed={() => props.onFocus(null)}
+    <Canvas resize={{ offsetSize: true }} shadows dpr={[1, 1.75]} camera={{ position: [1.5, 30, 24], fov: 32 }} onPointerMissed={() => props.onFocus(null)}
       role="group" aria-label="3D market map on real terrain: zones lit by price, interconnector flows as particle streams. The flat map offers the same data.">
       <color attach="background" args={['#070B10']} />
       {/* studio light from local Lightformers: soft reflections without downloading an HDR */}

@@ -1,5 +1,6 @@
 // Where in the app we are. Three places, three scales; every address NORDGRID ever had still opens the right one.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { leave } from './scene/leaving'
 
 export type Place =
   | 'explore' | 'explore/day' | 'explore/forecast'
@@ -32,6 +33,7 @@ export const go = (p: Place) => { location.hash = p }
 
 export function usePlace(): Place {
   const [place, set] = useState<Place>(placeOf)
+  const shown = useRef(place)
   useEffect(() => {
     // the address bar always shows the current name of the place, so what people copy is the new address
     const settle = () => {
@@ -41,6 +43,8 @@ export function usePlace(): Place {
         q.delete('sheet')
         history.replaceState(null, '', `${location.pathname}${q.size ? `?${q}` : ''}#${p}`)
       }
+      if (shown.current !== p) leave.now(shown.current, p) // while the old scene is still on screen
+      shown.current = p
       set(p)
     }
     settle()

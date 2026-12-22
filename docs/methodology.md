@@ -22,6 +22,19 @@ with respect to load uncertainty).
 a year; savings fade 2 %/yr; NPV at 4 %; payback reported only if reached within the lifetime. Independent daily
 solves slightly understate the value of carrying charge overnight.
 
+## Market scenarios in homes and communities
+A scenario changes wind, nuclear, demand or border capacity in the hourly market model. The model runs with and without the
+change, and the difference is added to the published price of every quarter-hour in that hour. Neighbouring countries' prices are
+held fixed and homes do not influence the market, so this is a one-way link and not a coupled market clearing.
+
+Two approximations matter: the model's price level is off on some days (so read changes, not levels), and an hour's change is
+spread evenly over its four quarters. `research/coupling_sensitivity.py` repeats the household, community and appliance
+calculations with gentle and harsh shapes inside the hour that keep the hourly average. Over 113 days the scenario itself changes
+a daily bill by €0.04 in the median and €0.61 at the 95th percentile; the even split shifts it by at most €0.025 (gentle) or
+€0.22 (harsh) at the 95th percentile. Results: `research/results/coupling_sensitivity.json` and the Research page.
+
+If the model runs short of power, its price is only a ceiling, and no household or community result is given.
+
 ## Forecast benchmark (B01)
 Forecasts of the next delivery day's 15-minute prices are stored immutably before gate closure (12:00 CET) and
 scored against the published price. Backtest and live tracks are reported separately. See `docs/results.md`

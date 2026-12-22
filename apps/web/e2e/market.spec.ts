@@ -118,6 +118,7 @@ test('one experiment, three scales: the same scenario, day and baseline from the
   await expect(row.nth(1)).toHaveText(eur(h.policies.no_battery.cost_eur))
   await expect(page.locator('.clock-time')).toHaveText('18:00')
   await expect(id).toHaveText(shown!)
+  await expect(page.locator('.handover, [data-arriving]')).toHaveCount(0, { timeout: 15_000 }) // the zoom between scales cleans up
 
   // back to the day as it was: the baseline becomes the result
   await page.getByRole('button', { name: 'The day as it was' }).click()

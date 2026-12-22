@@ -14,7 +14,7 @@ async function open(page: Page) {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(`/?day=${DAY}`)
-  await expect(page.locator('.receipt h2')).toContainText('10 Mar 2026')
+  await expect(page.locator('.receipt h2')).toContainText('10 Mar 2026', { timeout: 15_000 })
   return errors
 }
 

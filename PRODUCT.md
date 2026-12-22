@@ -10,7 +10,7 @@ web
 Repositioned 2026-12-22 (from the critique the owner passed on; replaces the installer/homeowner split of 2026-12-16):
 - **Primary: researchers, analysts and students** of the Nordic power system, who want to test "what if" questions and
   see how far a model can be trusted.
-- **Strategic: recruiters and technical reviewers**, who should grasp the scope from the Overview within a minute.
+- **Strategic: recruiters and technical reviewers**, who should grasp the scope from Explore within a minute.
 - **Secondary: households** weighing a battery or solar.
 - **Infrastructure: developers and AI agents** calling the same functions through REST and MCP.
 
@@ -31,8 +31,8 @@ meeting, at home, or by an agent. Prices are published day-ahead auction results
 unless the user uploads a CSV.
 
 ## Capabilities and Constraints
-- Surfaces: Overview, Market, Household, Forecast, Investment, Research lab, each with an accessible flat equivalent
-  where it has a 3D scene. Community is planned; it has no model and is shown as planned.
+- Places: Explore (guided experiments, a day as it was, the forecast), Simulate (one experiment at the scale of the market, the
+  community and the household) and Research. Each 3D scene has an accessible flat equivalent.
 - Four data modes, always named: Live (not available), Replay, Simulation, Forecast. Synthetic servers say "Demo data".
 - Advisory only: no device control. Savings are always labelled simulated.
 - Scene assets: own Blender models; market terrain from NOAA ETOPO 2022. threejsassets.com files cannot be committed.

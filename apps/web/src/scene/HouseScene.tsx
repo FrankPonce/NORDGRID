@@ -4,7 +4,9 @@
 //   panel glow ∝ solar used, rim bar height ∝ all-in buy price, rim colour = battery action.
 // The sun marker on the rim is the light source; dragging it scrubs time without re-solving.
 import { Grid, Line, OrbitControls, useGLTF } from '@react-three/drei'
+import { Handover, type Shared } from './handover'
 import { Html } from './Html'
+import { Warm } from './Warm'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { useEffect } from 'react'
 import { Suspense, useMemo, useRef, useState } from 'react'
@@ -33,8 +35,13 @@ const R = 6.2 // floor disc radius
 const RIM = R + 0.75 // price-bar ring radius
 const HOUSE_GLB = '/models/twin/house.glb' // own work, authored in Blender (tools/blender/build_models.py)
 useGLTF.preload(HOUSE_GLB)
+const GARDEN_GLB = '/models/twin/garden.glb'
+useGLTF.preload(GARDEN_GLB)
 const S = 0.6 // model metres -> scene units (the 9 m house is ~5.4 units wide)
 const K = S / 0.47 // anchors below were measured at S = 0.47
+
+/** The same house stands in the village and on the map: half its width is what the scenes share. */
+const SHARED: Shared = { market: { at: [0, 1.7, 0], r: 2.7 }, community: { at: [0, 1.7, 0], r: 2.7 } }
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 // anchors, from the model's named empties (Blender x, y, z -> three x, z, -y, times S)
@@ -124,6 +131,23 @@ function TwinHouse({ load, lit, pvFrac, batteryState }: { load: number; lit: boo
     })
   }, [model, load, lit, pvFrac, batteryState])
   return <primitive object={model} scale={S} />
+}
+
+/** The plot the house has in the village, with its hedge, fence and flower beds. Scenery: it stands for no data. */
+function Plot({ day }: { day: number }) {
+  const { scene } = useGLTF(GARDEN_GLB)
+  const model = useMemo(() => {
+    const m = scene.clone(true)
+    m.traverse((o) => { o.castShadow = o.receiveShadow = true })
+    return m
+  }, [scene])
+  const grass = useMemo(() => new THREE.Color('#1C332B').lerp(new THREE.Color('#355646'), day), [day])
+  return (
+    <group>
+      <mesh position={[0, 0.006, 0.29]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[7.36, 7.16]} /><meshStandardMaterial color={grass} roughness={1} /></mesh>
+      <primitive object={model} scale={S} />
+    </group>
+  )
 }
 
 /** Model-style annotation: a leader line from the asset to a label. */
@@ -299,6 +323,8 @@ function World(props: Props & { setDragging: (d: boolean) => void }) {
         <Suspense fallback={null}>
           <TwinHouse load={iv.load_kw} lit={lit} pvFrac={kwp > 0 ? pvFrac : 0}
             batteryState={iv.charge_kw > 0.005 ? 'charge' : iv.discharge_kw > 0.005 ? 'discharge' : 'idle'} />
+          <Plot day={day} />
+          <Handover id="household" shared={SHARED} />
         </Suspense>
       </Selectable>
       {kwp > 0 && (
@@ -387,11 +413,13 @@ function FitToAspect() {
 
 export default function HouseScene(props: Props) {
   const [dragging, setDragging] = useState(false)
+  const [ready, setReady] = useState(false)
   // on wide screens the model sits left of the receipt; on narrow screens it is centred
   const w = typeof window !== 'undefined' ? window.innerWidth : 1440
   const target: [number, number, number] = w < 961 ? [0, 0.8, 0.6] : w < 1180 ? [3.2, 0.6, 2.0] : [2.2, 0.6, 1.2]
-  return (
-    <Canvas frameloop={props.paused ? 'never' : 'always'} shadows dpr={[1, 1.75]} gl={{ antialias: true }}
+  return (<>
+    {!ready && <div className="stage-loading">Setting up the model…</div>}
+    <Canvas frameloop={props.paused || !ready ? 'never' : 'always'} shadows resize={{ offsetSize: true }} dpr={[1, 1.75]} gl={{ antialias: true }}
       camera={{ position: [17, 34, 30], fov: 23, near: 1, far: 160 }}
       onPointerMissed={() => props.onSelect(null)}
       role="group" aria-label="3D digital twin of the house. Drag around the rim to move through the day; the 2D view offers the same data as a table.">
@@ -399,8 +427,9 @@ export default function HouseScene(props: Props) {
       <fog attach="fog" args={['#070B10', 52, 95]} />
       <FitToAspect />
       <World {...props} setDragging={setDragging} />
+      <Suspense fallback={null}><Warm files={[HOUSE_GLB, GARDEN_GLB]} inEffects={false} onReady={() => setReady(true)} /></Suspense>
       <OrbitControls key={props.resetKey} enabled={!dragging} target={target} enablePan={false} minDistance={26} maxDistance={64}
         maxPolarAngle={1.1} minPolarAngle={0.35} />
     </Canvas>
-  )
+  </>)
 }

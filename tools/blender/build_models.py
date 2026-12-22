@@ -12,11 +12,12 @@ from __future__ import annotations
 
 import math
 import os
+import random
 import sys
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "twin"
 
@@ -525,9 +526,203 @@ def pine():
     export(os.path.join(OUT, "pine.glb"))
 
 
+def crown(name, r, loc, material, root, seed):
+    """A rough, faceted ball of leaves."""
+    rng = random.Random(seed)
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r)
+    for v in bm.verts:
+        v.co = Vector((v.co.x, v.co.y, v.co.z * 0.92)) * rng.uniform(0.86, 1.1) + Vector(loc)
+    return obj_from_bm(name, bm, material, root)
+
+
+def birch():
+    reset()
+    P = palette()
+    leaves = mat("Twin_Birch", (0.16, 0.25, 0.075), 0.95)
+    bark = mat("Twin_Bark", (0.62, 0.62, 0.58), 0.9)
+    root = empty("birch")
+    cylinder("trunk", 0.13, 0.08, 2.6, (0, 0, 0), bark, root, segs=7, smooth=False)
+    for k, z in enumerate((0.5, 1.0, 1.35, 1.9)):
+        box(f"mark_{k}", (0.12, 0.05, 0.05), (0.02, -0.1, z), P["graphite_dark"], root)
+    for k, (r, x, y, z) in enumerate(((1.0, 0, 0, 2.9), (0.8, 0.45, 0.2, 3.7), (0.7, -0.45, -0.1, 3.6), (0.6, 0.02, 0, 4.5))):
+        crown(f"leaves_{k}", r, (x, y, z), leaves, root, k)
+    merge(root, lambda n: "body")
+    export(os.path.join(OUT, "birch.glb"))
+
+
+def lamp():
+    reset()
+    P = palette()
+    root = empty("lamp")
+    cylinder("post", 0.09, 0.06, 3.6, (0, 0, 0), P["graphite_dark"], root, segs=8)
+    cylinder("light", 0.2, 0.26, 0.34, (0, 0, 3.6), P["emit_warm"], root, segs=8, smooth=False)
+    cylinder("hat", 0.4, 0.08, 0.22, (0, 0, 3.94), P["graphite_dark"], root, segs=8, smooth=False)
+    merge(root, lambda n: "body")
+    export(os.path.join(OUT, "lamp.glb"))
+
+
+def garden():
+    """What stands round a house on its plot: hedge, picket fence, path, flower beds, letterbox, bench. The house and the
+    driveway are left free. The same garden stands round the house in the village and in the household view."""
+    reset()
+    P = palette()
+    white = mat("Twin_White", (0.62, 0.63, 0.62), 0.85)
+    hedge = mat("Twin_Hedge", (0.055, 0.13, 0.07), 0.95)
+    wood = mat("Twin_Wood", (0.30, 0.17, 0.09), 0.85)
+    red = mat("Twin_Red", (0.36, 0.055, 0.035), 0.8)
+    yellow = mat("Twin_Yellow", (0.72, 0.42, 0.06), 0.8)
+    root = empty("garden")
+    rng = random.Random(4)
+    # hedge along the back and the west side, clipped by hand rather than by machine
+    for k in range(10):
+        box(f"hedge_n_{k}", (1.24, 0.6, rng.uniform(0.95, 1.15)), (-5.4 + k * 1.2, 5.1, 0.5), hedge, root, bevel=0.12, segs=1)
+    for k in range(5):
+        box(f"hedge_w_{k}", (0.6, 1.24, rng.uniform(0.95, 1.15)), (-5.75, 4.2 - k * 1.2, 0.5), hedge, root, bevel=0.12, segs=1)
+    # picket fence in front, with a gap for the path; the west half stays open as the driveway
+    def pickets(a, b, y=-6.2):
+        for z in (0.35, 0.75):
+            box(f"rail_{a}_{z}", (b - a, 0.05, 0.08), ((a + b) / 2, y, z), white, root)
+        n = round((b - a) / 0.32)
+        for i in range(n + 1):
+            box(f"picket_{a}_{i}", (0.13, 0.06, 1.0), (a + (b - a) * i / n, y - 0.04, 0.55), white, root)
+    pickets(1.7, 2.95)
+    pickets(4.35, 5.9)
+    for i in range(9):  # and up the east side as far as the meter
+        box(f"picket_e_{i}", (0.06, 0.13, 1.0), (5.94, -5.9 + i * 0.36, 0.55), white, root)
+    for z in (0.35, 0.75):
+        box(f"rail_e_{z}", (0.05, 3.0, 0.08), (5.9, -4.5, z), white, root)
+    for i in range(4):  # stepping stones to the door
+        box(f"stone_{i}", (0.95, 0.55, 0.08), (3.68 + (i % 2) * 0.06, -4.1 - i * 0.68, 0.04), P["concrete"], root, bevel=0.03, segs=1)
+    # flower beds under the south windows
+    for bx in (-2.1, 1.4):
+        box(f"bed_{bx}", (2.2, 0.5, 0.18), (bx, -3.95, 0.09), wood, root)
+        for i in range(9):
+            c = (red, yellow, white)[i % 3]
+            box(f"flower_{bx}_{i}", (0.17, 0.17, 0.17), (bx - 0.95 + i * 0.24, -3.95 + rng.uniform(-0.12, 0.12), 0.34 + rng.uniform(0, 0.12)), c, root)
+            box(f"stem_{bx}_{i}", (0.2, 0.2, 0.16), (bx - 0.95 + i * 0.24, -3.95, 0.23), hedge, root)
+    box("letterbox_post", (0.09, 0.09, 0.95), (4.7, -6.45, 0.48), wood, root)
+    box("letterbox", (0.36, 0.28, 0.3), (4.7, -6.45, 1.08), red, root, bevel=0.04)
+    box("bench_seat", (1.5, 0.42, 0.07), (-3.4, 4.2, 0.46), wood, root)
+    box("bench_back", (1.5, 0.07, 0.4), (-3.4, 4.42, 0.78), wood, root)
+    for x in (-4.0, -2.8):
+        box(f"bench_leg_{x}", (0.08, 0.4, 0.44), (x, 4.2, 0.22), wood, root)
+    merge(root, lambda n: "body")
+    export(os.path.join(OUT, "garden.glb"))
+
+
+def sauna():
+    """The shared sauna by the water, with its jetty. Scenery only."""
+    reset()
+    P = palette()
+    red = mat("Twin_Red", (0.36, 0.055, 0.035), 0.8)
+    white = mat("Twin_White", (0.62, 0.63, 0.62), 0.85)
+    wood = mat("Twin_Wood", (0.30, 0.17, 0.09), 0.85)
+    root = empty("sauna")
+    W, D, H = 4.4, 3.2, 2.2
+    box("walls", (W, D, H), (0, 0, H / 2 + 0.2), red, root)
+    for x in (-W / 2, W / 2):
+        for y in (-D / 2, D / 2):
+            box(f"corner_{x}_{y}", (0.16, 0.16, H), (x, y, H / 2 + 0.2), white, root)
+    rise = 1.2
+    for side in (-1, 1):
+        r = box(f"roof_{side}", (W + 0.7, math.hypot(D / 2 + 0.35, rise), 0.12), (0, 0, 0), P["graphite_dark"], root)
+        r.rotation_euler = (-side * math.atan2(rise, D / 2 + 0.35), 0, 0)
+        r.location = (0, side * (D / 2 + 0.35) / 2, H + 0.2 + rise / 2)
+    for x in (-W / 2, W / 2):
+        bm = bmesh.new()
+        bm.faces.new([bm.verts.new(p) for p in ((x, -D / 2, H + 0.2), (x, D / 2, H + 0.2), (x, 0, H + 0.2 + rise * 0.82))])
+        obj_from_bm(f"gable_{x}", bm, red, root)
+    box("chimney", (0.42, 0.42, 1.3), (1.0, 0.55, H + 1.25), P["concrete"], root)
+    box("win_frame", (1.0, 0.08, 0.9), (-1.0, -D / 2 - 0.02, 1.4), white, root)
+    box("win", (0.8, 0.08, 0.7), (-1.0, -D / 2 - 0.05, 1.4), P["emit_warm"], root)
+    box("door", (0.85, 0.08, 1.75), (0.9, -D / 2 - 0.03, 1.1), white, root)
+    box("deck", (W + 0.6, 1.5, 0.14), (0, -D / 2 - 0.7, 0.16), wood, root)
+    box("jetty", (1.1, 5.2, 0.14), (-W / 2 - 1.2, 2.2, 0.14), wood, root)
+    box("jetty_link", (2.4, 1.1, 0.14), (-W / 2 - 0.5, -0.9, 0.14), wood, root)
+    merge(root, lambda n: "body")
+    export(os.path.join(OUT, "sauna.glb"))
+
+
+def city():
+    """The town across the water: a backdrop for the village, in scene units, on an arc round the origin. It stands for no
+    data. Only the sides that face the village have windows; a third of them are lit."""
+    reset()
+    P = palette()
+    rng = random.Random(11)
+    walls = [mat("Twin_CityGrey", (0.13, 0.15, 0.18), 0.9), mat("Twin_CityBrick", (0.23, 0.095, 0.065), 0.9),
+             mat("Twin_CityPlaster", (0.36, 0.29, 0.18), 0.9), mat("Twin_CityPale", (0.34, 0.36, 0.37), 0.9)]
+    dark = mat("Twin_CityGlass", (0.035, 0.045, 0.06), 0.4)
+    root = empty("city")
+    lit, unlit = bmesh.new(), bmesh.new()
+
+    def place(r, deg):
+        a = math.radians(deg)  # 0 = straight behind the village (+y)
+        return Vector((math.sin(a) * r, math.cos(a) * r, 0)), -a
+
+    def block(name, r, deg, w, d, h, wall, floor=0.42, roof="flat"):
+        at, turn = place(r, deg)
+        rot = Matrix.Rotation(turn, 4, "Z")
+        def put(o):
+            o.rotation_euler, o.location = (0, 0, turn), at
+        put(box(name, (w, d, h), (0, 0, h / 2), wall, root))
+        if roof == "gable":
+            bm = bmesh.new()
+            q = [bm.verts.new(p) for p in ((-w / 2 - 0.05, -d / 2 - 0.05, h), (w / 2 + 0.05, -d / 2 - 0.05, h), (w / 2 + 0.05, d / 2 + 0.05, h),
+                                           (-w / 2 - 0.05, d / 2 + 0.05, h), (-w / 2 - 0.05, 0, h + d * 0.45), (w / 2 + 0.05, 0, h + d * 0.45))]
+            for f in ((0, 1, 5, 4), (2, 3, 4, 5), (1, 2, 5), (3, 0, 4)):
+                bm.faces.new([q[i] for i in f])
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            put(obj_from_bm(f"{name}_roof", bm, P["graphite_dark"], root))
+        else:
+            put(box(f"{name}_roof", (w + 0.06, d + 0.06, 0.08), (0, 0, h), P["graphite_dark"], root))
+        for f in range(int((h - 0.12) / floor)):
+            for face, width in (("s", w), ("e", d), ("w", d)):
+                n = int((width - 0.1) / 0.36)
+                for c in range(n):
+                    u, z = (c - (n - 1) / 2) * 0.36, 0.26 + f * floor
+                    bm = lit if rng.random() < 0.34 else unlit
+                    quad = []
+                    for du, dz in ((-0.09, -0.11), (0.09, -0.11), (0.09, 0.11), (-0.09, 0.11)):
+                        x, y = u + du, -d / 2 - 0.012
+                        if face == "e":
+                            x, y = w / 2 + 0.012, u + du
+                        elif face == "w":
+                            x, y = -w / 2 - 0.012, -(u + du)
+                        quad.append(bm.verts.new(rot @ Vector((x, y, z + dz)) + at))
+                    bm.faces.new(quad)
+
+    k = 0
+    for ring, (r, lo, hi) in enumerate(((17.2, 0.9, 1.7), (19.2, 1.2, 2.4), (21.4, 1.5, 3.2), (23.8, 1.8, 3.9))):
+        deg = -84.0 + ring * 2.3
+        while deg < 84:
+            w = rng.uniform(1.1, 2.1)
+            step = math.degrees((w + rng.uniform(0.25, 0.8)) / r)
+            if not (ring == 1 and -21 < deg < -12) and rng.random() > 0.1:  # the church has its own square
+                h = rng.uniform(lo, hi) * (1.15 - abs(deg) / 200)
+                block(f"b{k}", r + rng.uniform(-0.3, 0.3), deg, w, rng.uniform(0.9, 1.3), h, rng.choice(walls), roof="gable" if ring < 2 and rng.random() < 0.6 else "flat")
+                k += 1
+            deg += step
+    # landmarks: a church, two towers and the district-heating plant with its chimney
+    block("church", 19.2, -16.5, 1.1, 2.2, 1.3, walls[3], roof="gable")
+    at, turn = place(18.3, -16.5)
+    for name, o in (("tower", box("church_tower", (0.72, 0.72, 2.6), (0, 0, 1.3), walls[3], root)),
+                    ("spire", cylinder("church_spire", 0.52, 0.02, 1.9, (0, 0, 2.6), P["graphite_dark"], root, segs=4, smooth=False))):
+        o.rotation_euler, o.location = (0, 0, turn + (math.pi / 4 if name == "spire" else 0)), at
+    block("tower_a", 22.6, 11, 1.5, 1.4, 5.4, walls[0])
+    block("tower_b", 24.0, 19, 1.4, 1.4, 4.7, walls[3])
+    block("heat_plant", 20.6, 40, 2.6, 1.7, 1.8, walls[1])
+    at, _ = place(20.9, 45)
+    for j in range(6):
+        cylinder(f"chimney_{j}", 0.24 - j * 0.02, 0.22 - j * 0.02, 0.9, (at.x, at.y, j * 0.9), walls[3] if j % 2 else walls[1], root, segs=14)
+    obj_from_bm("city_lit", lit, P["emit_warm"], root)
+    obj_from_bm("city_unlit", unlit, dark, root)
+    merge(root, lambda n: "body")
+    export(os.path.join(OUT, "city.glb"))
 
 
 ONLY = sys.argv[sys.argv.index("--") + 2 :] if "--" in sys.argv else []  # e.g. "-- <out> house car": just these
-for build in (house, battery_module, turbine, nuclear, chp, dam, apartment, carport, charger, car, battery_container, pine):
+for build in (house, battery_module, turbine, nuclear, chp, dam, apartment, carport, charger, car, battery_container, pine,
+              birch, lamp, garden, sauna, city):
     if not ONLY or build.__name__ in ONLY:
         build()

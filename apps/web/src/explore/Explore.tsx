@@ -120,7 +120,7 @@ export default function Explore({ gl, demo, reducedMotion, profile, onBrief }: {
       </div>
       {scene && <p className="stage-note">
         {gl && <button className="tok" onClick={() => setPlaying(!playing)} aria-label={t(playing ? 'Pause the day' : 'Play the day')}>{playing ? <Pause size={14} /> : <Play size={14} />}</button>}
-        <span><Kind of={demo ? 'Synthetic' : 'Published'} /> {date(scene.day)}, {scene.hours_local[h]}. {shown ? t('Outline on Finland: the scenario’s average price.') : t('Brighter land = dearer electricity.')} <small>{t('Terrain: NOAA ETOPO 2022.')}</small></span>
+        <span><Kind of={demo ? 'Synthetic' : 'Published'} /> {date(scene.day)}, {scene.hours_local[h]}. {shown ? t('Outline on Finland: the scenario’s average price.') : t('Brighter land = dearer electricity.')} <small>{t('Terrain: NOAA ETOPO 2022.')} {t('Town lights: an illustration, not data.')}</small></span>
       </p>}
     </main>
   )

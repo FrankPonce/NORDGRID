@@ -136,7 +136,7 @@ export default function MarketView({ reducedMotion, profile, observe, onBrief }:
       {!flat && scene && (
         <div className="stage">
           <Suspense fallback={<div className="stage-loading">Setting up the market…</div>}>
-            <Market3D scene={scene} hour={h} ghostFi={ghost} baseFi={sim?.base.fi_price[Math.min(h, sim.base.fi_price.length - 1)]} focus={focus} onFocus={setFocus} reducedMotion={reducedMotion} resetKey={resetKey} />
+            <Market3D scene={scene} hour={h} ghostFi={ghost} baseFi={sim?.base.fi_price[Math.min(h, sim.base.fi_price.length - 1)]} focus={focus} onFocus={setFocus} reducedMotion={reducedMotion} resetKey={resetKey} village={observe ? undefined : 'Example village'} />
           </Suspense>
         </div>
       )}

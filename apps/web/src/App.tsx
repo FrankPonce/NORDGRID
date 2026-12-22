@@ -9,7 +9,7 @@ import { helsinkiToday } from './format'
 import { initialLang, Language, translator, type Lang } from './i18n'
 import InvestSheet from './invest/InvestSheet'
 import MarketView from './market/MarketView'
-import { areaOf, go, scaleOf, usePlace, type Place } from './route'
+import { areaOf, go, usePlace, type Place } from './route'
 import Household, { toProfile } from './simulate/Household'
 import ScaleBar, { ExploreBar } from './simulate/ScaleBar'
 import TomorrowView from './tomorrow/TomorrowView'
@@ -40,8 +40,6 @@ const MODES = {
 /** Pages that exist in Finnish as well. The others say that they do not. */
 const BILINGUAL: Place[] = ['explore', 'simulate/community', 'simulate/household/appliances']
 const NAV = [['explore', 'Explore'], ['simulate/market', 'Simulate'], ['research', 'Research']] as const
-const DEPTH = { market: 1, community: 2, household: 3 }
-const depthOf = (p: Place) => { const s = scaleOf(p); return s ? DEPTH[s] : 0 }
 
 export default function App() {
   const reducedMotion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
@@ -54,9 +52,6 @@ export default function App() {
   const [range, setRange] = useState({ min: '2023-01-01', max: helsinkiToday() })
   const [pastForecast, setPastForecast] = useState(false)
   const [brief, setBrief] = useState(() => new URLSearchParams(location.search).get('sheet') === 'brief')
-  // moving between scales zooms the scene a little: in towards the home, out towards the market
-  const [trail, setTrail] = useState<{ at: Place; move?: 'in' | 'out' }>({ at: place })
-  if (trail.at !== place) setTrail({ at: place, move: depthOf(place) === depthOf(trail.at) ? undefined : depthOf(place) > depthOf(trail.at) ? 'in' : 'out' })
 
   const [lang, setLang] = useState<Lang>(initialLang)
   const { t } = translator(lang)
@@ -73,6 +68,12 @@ export default function App() {
       if (f?.first_interval_start_utc) setRange({ min: f.first_interval_start_utc.slice(0, 10), max: (f.last_interval_end_utc as string).slice(0, 10) })
     }).catch(() => {})
   }, [])
+
+  useEffect(() => { // the neighbouring scales load while this one is being read, so that moving on does not wait
+    if (areaOf(place) !== 'simulate' || !gl) return
+    const id = window.setTimeout(() => { void import('./scene/VillageScene'); void import('./scene/HouseScene') }, 2500)
+    return () => window.clearTimeout(id)
+  }, [place, gl])
 
   const area = areaOf(place), house = place === 'simulate/household' || place === 'simulate/household/investment'
   const profile = useMemo(() => toProfile(draft), [draft])
@@ -94,7 +95,7 @@ export default function App() {
     <DemoData value={demo}>
     <Language value={lang}>
     <ExperimentProvider value={x}>
-    <div className={`app${bar ? ` has-bar in-${area}` : ''}`} data-move={trail.move}>
+    <div className={`app${bar ? ` has-bar in-${area}` : ''}`}>
       <header className="masthead" lang={lang}>
         <a className="wordmark" href="#explore">NORDGRID</a>
         <nav aria-label={t('Main')}>
@@ -125,7 +126,7 @@ export default function App() {
 
       {(house || place === 'simulate/market' || place === 'explore/day' || place === 'explore/forecast') && <footer className="colophon">
         {demo ? 'Synthetic demo data: no prices, flows or forecasts here are market data' : <>Prices: published FI day-ahead, private-use licence{late ? ', latest day not yet archived' : ''}</>}.{' '}
-        3D models: <a href="/models/CREDITS.md" target="_blank" rel="noreferrer">NORDGRID, made in Blender</a>. Terrain: NOAA ETOPO 2022.
+        3D models: <a href="/models/CREDITS.md" target="_blank" rel="noreferrer">NORDGRID, made in Blender</a>. Terrain: NOAA ETOPO 2022.{(place === 'simulate/market' || place === 'explore/day') && ' Town lights: an illustration, not data.'}
       </footer>}
 
       {place === 'simulate/household/investment' && <InvestSheet profile={profile} scenario={x.changed} onClose={() => go('simulate/household')} reducedMotion={reducedMotion} />}

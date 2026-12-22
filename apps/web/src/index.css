@@ -457,10 +457,10 @@ meter { width: 100%; height: 6px; }
   .insight .question { margin-bottom: 3px; font-size: 0.85rem; }
   .clock { order: -1; }
   /* Household keeps its action on the first screen: tools beside the mode, no legend, a lower scene */
-  .view-tools.home-tools { margin-top: -34px; }
-  .app > .stage { height: 30vh; min-height: 220px; }
-  .app > .clock { padding-top: 8px; padding-bottom: 10px; }
-  .app > .clock .dial-key, .app > .receipt header p { display: none; }
+  .view-tools.home-tools { order: -5; margin: -36px 16px 0; }
+  .app > .stage { height: 22vh; min-height: 180px; }
+  .app > .clock { padding-top: 6px; padding-bottom: 8px; margin-top: 4px; }
+  .app > .clock .dial-key, .app > .clock .price-line, .app > .receipt header p { display: none; }
   .market .insight { scroll-margin-top: 54px; }
   .tray, .tomorrow-tray { grid-template-columns: 1fr; }
   .insight h1 { font-size: 1.1rem; }
@@ -551,12 +551,14 @@ meter { width: 100%; height: 6px; }
 .ramp { display: inline-flex !important; vertical-align: 1px; margin: 0 5px; height: 6px !important; width: auto !important; }
 .ramp i { width: 14px; height: 6px; margin: 0; border-radius: 0; }
 
-/* moving between scales: towards the home the scene comes nearer, towards the market it steps back */
-@keyframes nearer { from { opacity: 0; transform: scale(0.94); } }
-@keyframes further { from { opacity: 0; transform: scale(1.06); } }
-.app[data-move='in'] .stage { animation: nearer 520ms cubic-bezier(0.16, 1, 0.3, 1); }
-.app[data-move='out'] .stage { animation: further 520ms cubic-bezier(0.16, 1, 0.3, 1); }
-@media (prefers-reduced-motion: reduce) { .app[data-move] .stage { animation: none; } }
+/* moving between scales: a still of the old scene zooms into the spot where the next one arrives (scene/handover.tsx) */
+.app { isolation: isolate; }
+.handover { position: fixed; z-index: 1; overflow: hidden; pointer-events: none; }
+@property --edge { syntax: '<percentage>'; inherits: false; initial-value: 145%; }
+.handover canvas, .stage[data-arriving] div:has(> canvas) { -webkit-mask-image: radial-gradient(50% 50%, #000 var(--edge), transparent calc(var(--edge) + 45%)); mask-image: radial-gradient(50% 50%, #000 var(--edge), transparent calc(var(--edge) + 45%)); }
+.handover canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; will-change: transform, opacity; }
+.stage .note, .stage .flow-tag { transition: opacity 260ms; }
+.stage[data-arriving] .note, .stage[data-arriving] .flow-tag { opacity: 0; transition: none; }
 
 /* ---------------------------------------------------------------- explore: questions over the system they are about */
 .explore { position: absolute; inset: 0; }
@@ -608,7 +610,10 @@ meter { width: 100%; height: 6px; }
   .scalebar li + li::before { display: none; }
   .scalebar li > a { padding: 4px 8px; }
   .scalebar li:has(.inside) { flex-wrap: wrap; }
-  .scalebar li.is-here:has(.inside) { order: 9; flex-basis: 100%; }
+  .scalebar ol:has(.inside) { position: relative; padding-bottom: 38px; }
+  .scalebar .inside { position: absolute; left: 0; bottom: 0; margin: 0; }
+  .scalebar li svg { display: none; }
+  .experiment-bar:not(.is-changed) > p { display: none; } /* the mode above already says it, and the day is in the panel */
   .looks { grid-template-columns: 1fr; }
   .explore .stage { height: 28vh; min-height: 200px; }
 }

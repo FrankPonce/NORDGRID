@@ -102,7 +102,7 @@ export default function CommunityPage({ house, setHouse, onReset }: { house: Dra
     }
   }, [c, i, together])
   const kw = (x: number) => `${num(x, 1)} kW`
-  const village: VillageHome[] = homes.map((h) => { const s = spec(h); return { key: h.key, kind: h.preset === 'block' ? 'block' : HOUSES.includes(h.preset) ? 'house' : 'flat', label: label(h.preset), solarKwp: s.solar, batteryKwh: s.battery, car: s.car } })
+  const village: VillageHome[] = homes.map((h) => { const s = spec(h); return { key: h.key, own: h.preset === OWN, kind: h.preset === 'block' ? 'block' : HOUSES.includes(h.preset) ? 'house' : 'flat', label: label(h.preset), solarKwp: s.solar, batteryKwh: s.battery, car: s.car } })
   const change = (key: number, v: Partial<Home>) => homes.find((h) => h.key === key)?.preset === OWN
     ? setHouse({ ...house, annual: v.kwh ?? house.annual, solar: v.solar ?? house.solar, capacity: v.battery ?? house.capacity })
     : setHomes((hs) => hs.map((h) => (h.key === key ? { ...h, ...v } : h)))
@@ -133,7 +133,7 @@ export default function CommunityPage({ house, setHouse, onReset }: { house: Dra
           <div className="stage"><Suspense fallback={<div className="stage-loading">{t('Building the village…')}</div>}>
             <VillageScene homes={village} flows={now?.homes ?? null} common={{ batteryKwh: battery, solarKwp: solar, chargers, flow: now?.common ?? null }} grid={{ imp: now?.imp ?? 0, exp: now?.exp ?? 0 }}
               startUtc={hours[i]?.start_utc ?? null} selected={picked} onSelect={setPicked} reducedMotion={calm} resetKey={resetKey}
-              text={{ kw, grid: t(now && now.exp > 0.02 ? 'Sold to the grid' : 'From the grid'), common: t('Shared equipment'), hint: t('3D model of the village. Every home and number in it is also in the panel and in the table view.') }} />
+              text={{ kw, grid: t(now && now.exp > 0.02 ? 'Sold to the grid' : 'From the grid'), common: t('Shared equipment'), loading: t('Building the village…'), hint: t('3D model of the village. Every home and number in it is also in the panel and in the table view.') }} />
           </Suspense></div>
         )}
         <header className="insight">
