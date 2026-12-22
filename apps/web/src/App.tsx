@@ -126,7 +126,7 @@ export default function App() {
 
       {(house || place === 'simulate/market' || place === 'explore/day' || place === 'explore/forecast') && <footer className="colophon">
         {demo ? 'Synthetic demo data: no prices, flows or forecasts here are market data' : <>Prices: published FI day-ahead, private-use licence{late ? ', latest day not yet archived' : ''}</>}.{' '}
-        3D models: <a href="/models/CREDITS.md" target="_blank" rel="noreferrer">NORDGRID, made in Blender</a>. Terrain: NOAA ETOPO 2022.{(place === 'simulate/market' || place === 'explore/day') && ' Town lights: an illustration, not data.'}
+        3D models: <a href="/models/CREDITS.md" target="_blank" rel="noreferrer">NORDGRID, made in Blender</a>. Terrain: NOAA ETOPO 2022.{(place === 'simulate/market' || place === 'explore/day') && ' Town lights and floodlights: an illustration, not data.'}
       </footer>}
 
       {place === 'simulate/household/investment' && <InvestSheet profile={profile} scenario={x.changed} onClose={() => go('simulate/household')} reducedMotion={reducedMotion} />}

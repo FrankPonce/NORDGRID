@@ -13,6 +13,7 @@ import type { MarketScene } from '../api'
 import { num } from '../format'
 import { C, MIX_COLOR, priceFill } from '../palette'
 import { LINKS, ZONES } from './geo'
+import { Lamps, flood } from './Floodlights'
 import { TownLights } from './Lights'
 import { OUTLINES, ZONE_CODE, groundAt, indexAt, loadTerrain, lonLat, rise, toWorld, type Terrain } from './terrain'
 
@@ -206,9 +207,9 @@ const SITES: Record<string, { at: [number, number]; ref: number }> = {
 const sizeOf = (mw: number, ref: number) => 2.1 * (mw <= 1 ? 0.35 : 0.55 + 0.75 * Math.sqrt(Math.min(mw, ref * 1.4) / ref))
 
 /** One Blender model: emission follows output (0..1); an optional node spins (turbine rotor). */
-function TwinModel({ url, scale, level, color, spin = 0, reducedMotion }: { url: string; scale: number; level: number; color: string; spin?: number; reducedMotion: boolean }) {
+function TwinModel({ url, scale, level, color, spin = 0, reducedMotion, utc }: { url: string; scale: number; level: number; color: string; spin?: number; reducedMotion: boolean; utc?: string }) {
   const { scene } = useGLTF(url)
-  const model = useMemo(() => {
+  const { model, lamps, night } = useMemo(() => {
     const m = scene.clone(true)
     m.traverse((o) => {
       const mesh = o as THREE.Mesh
@@ -217,8 +218,8 @@ function TwinModel({ url, scale, level, color, spin = 0, reducedMotion }: { url:
       mesh.receiveShadow = true
       mesh.material = (mesh.material as THREE.Material).clone()
     })
-    return m
-  }, [scene])
+    return { model: m, ...flood(m, url) }
+  }, [scene, url])
   const rotor = useMemo(() => model.getObjectByName('rotor') ?? null, [model])
   useEffect(() => {
     model.traverse((o) => {
@@ -231,10 +232,10 @@ function TwinModel({ url, scale, level, color, spin = 0, reducedMotion }: { url:
     })
   }, [model, level, color])
   useFrame((_, dt) => { if (rotor && !reducedMotion) rotor.rotation.z -= dt * spin })
-  return <primitive object={model} scale={scale} />
+  return <group scale={scale}><primitive object={model} /><Lamps lamps={lamps} night={night} utc={utc} /></group>
 }
 
-function WindFarm({ mw, reducedMotion }: { mw: number; reducedMotion: boolean }) {
+function WindFarm({ mw, reducedMotion, utc }: { mw: number; reducedMotion: boolean; utc?: string }) {
   const n = Math.max(1, Math.min(7, Math.round(mw / 1000)))   // one model turbine per ~1 GW
   const level = Math.min(1, mw / 7000)
   const spots: [number, number][] = [[0, 0], [0.34, -0.2], [-0.32, -0.22], [0.14, 0.32], [-0.22, 0.3], [0.48, 0.16], [-0.5, 0.04]]
@@ -242,7 +243,7 @@ function WindFarm({ mw, reducedMotion }: { mw: number; reducedMotion: boolean })
     <group>
       {spots.slice(0, n).map(([x, z], i) => (
         <group key={i} position={[x, 0, z]} rotation={[0, -0.35, 0]}>
-          <TwinModel url={GLB.turbine} scale={0.17} level={level} color={MIX_COLOR.wind} spin={level > 0.01 ? 1 + level * 4 : 0} reducedMotion={reducedMotion} />
+          <TwinModel url={GLB.turbine} scale={0.17} level={level} color={MIX_COLOR.wind} spin={level > 0.01 ? 1 + level * 4 : 0} reducedMotion={reducedMotion} utc={utc} />
         </group>
       ))}
     </group>
@@ -295,7 +296,7 @@ function settle(start: Record<string, [number, number]>, radius: Record<string, 
   return pos
 }
 
-function Plants({ mix, t, reducedMotion }: { mix: Record<string, number>; t: Terrain; reducedMotion: boolean }) {
+function Plants({ mix, t, reducedMotion, utc }: { mix: Record<string, number>; t: Terrain; reducedMotion: boolean; utc?: string }) {
   const sc = (k: string) => (k === 'wind' ? 1.9 : sizeOf(mix[k] ?? 0, SITES[k].ref))
   const lvl = (k: string) => Math.min(1, (mix[k] ?? 0) / SITES[k].ref)
   // Layout depends only on the (rounded) model sizes, so it re-settles when sizes change noticeably, not every frame.
@@ -308,21 +309,21 @@ function Plants({ mix, t, reducedMotion }: { mix: Record<string, number>; t: Ter
   return (
     <group>
       <group position={at('nuclear')} scale={sc('nuclear')}>
-        <TwinModel url={GLB.nuclear} scale={0.11} level={lvl('nuclear')} color={MIX_COLOR.nuclear} reducedMotion={reducedMotion} />
+        <TwinModel url={GLB.nuclear} scale={0.11} level={lvl('nuclear')} color={MIX_COLOR.nuclear} reducedMotion={reducedMotion} utc={utc} />
       </group>
       <group position={at('hydro')} scale={sc('hydro')}>
-        <TwinModel url={GLB.dam} scale={0.1} level={lvl('hydro')} color={MIX_COLOR.hydro} reducedMotion={reducedMotion} />
+        <TwinModel url={GLB.dam} scale={0.1} level={lvl('hydro')} color={MIX_COLOR.hydro} reducedMotion={reducedMotion} utc={utc} />
       </group>
-      <group position={at('wind')} scale={sc('wind')}><WindFarm mw={mix.wind ?? 0} reducedMotion={reducedMotion} /></group>
+      <group position={at('wind')} scale={sc('wind')}><WindFarm mw={mix.wind ?? 0} reducedMotion={reducedMotion} utc={utc} /></group>
       {(['chp_district_heat', 'chp_industry'] as const).map((k) => (
         <group key={k} position={at(k)} scale={sc(k)}>
-          <TwinModel url={GLB.chp} scale={0.19} level={lvl(k)} color={MIX_COLOR[k]} reducedMotion={reducedMotion} />
+          <TwinModel url={GLB.chp} scale={0.19} level={lvl(k)} color={MIX_COLOR[k]} reducedMotion={reducedMotion} utc={utc} />
         </group>
       ))}
       <group position={at('reserve_small')} scale={sc('reserve_small')}>
         {[[-0.2, 0, 0.3], [0.05, 0.12, -0.2], [0.28, -0.05, 0.5]].map(([x, z, r], i) => (
           <group key={i} position={[x, 0, z]} rotation={[0, r, 0]}>
-            <TwinModel url={GLB.house} scale={0.022} level={lvl('reserve_small')} color={MIX_COLOR.reserve_small} reducedMotion={reducedMotion} />
+            <TwinModel url={GLB.house} scale={0.022} level={lvl('reserve_small')} color={MIX_COLOR.reserve_small} reducedMotion={reducedMotion} utc={utc} />
           </group>
         ))}
       </group>
@@ -397,7 +398,7 @@ function World({ scene, hour, ghostFi, baseFi, focus, onFocus, reducedMotion, ba
         return mw == null ? null : <Stream key={z} id={z} from={l.from} to={l.to} mw={mw} reducedMotion={reducedMotion} bare={bare} />
       })}
       {/* no measured generation for this hour: no plants, rather than plants at zero */}
-      {Object.values(fi.mix_mw).some((s) => s[hour] != null) && <Plants mix={mix} t={t} reducedMotion={reducedMotion} />}
+      {Object.values(fi.mix_mw).some((s) => s[hour] != null) && <Plants mix={mix} t={t} reducedMotion={reducedMotion} utc={scene.hours_utc[hour]} />}
       {village && <Village t={t} label={village} />}
     </>
   )

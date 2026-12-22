@@ -17,5 +17,5 @@ Status: accepted, 2026-12-22
   the scene being left zooms into (or out of) that spot while the next scene arrives there at the same size
   (`scene/handover.tsx`). A still, because two live 3D scenes are too much for an ordinary laptop. It is skipped for people who
   prefer reduced motion, in table and flat views, and where there is no graphics card.
-* **Scenery stands for no data.** Town lights on the map, gardens, trees, street lamps, the sauna and the town are there to make the village a place. They
+* **Scenery stands for no data.** Town lights and floodlights on the map, gardens, trees, street lamps, the sauna and the town are there to make the village a place. They
   are kept darker than the homes, and where the village stands on the map is made up. Credits: `public/models/CREDITS.md`.

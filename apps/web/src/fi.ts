@@ -27,7 +27,7 @@ export const fi: Record<string, string> = {
   'The forecast': 'Ennuste', 'Demand peaks at {t} on {d}, about {x} MW.': 'Kulutus on suurimmillaan kello {t} ({d}), noin {x} MW.', 'Demand and solar for tomorrow, with the model’s track record.': 'Huomisen kulutus ja aurinkosähkö sekä mallin aiempi osuvuus.',
   'The market brief': 'Markkinakatsaus', 'The day in words, each number checked.': 'Päivä sanoin, jokainen luku tarkistettuna (englanniksi).',
   'How far can you trust this?': 'Kuinka paljon tähän voi luottaa?', 'Every model tested against the simplest alternative, including the failures.': 'Jokainen malli on testattu yksinkertaisinta vaihtoehtoa vastaan, epäonnistumiset mukaan lukien.',
-  'Town lights: an illustration, not data.': 'Taajamien valot ovat kuvitusta, eivät dataa.',
+  'Town lights and floodlights: an illustration, not data.': 'Taajamien valot ja valonheittimet ovat kuvitusta, eivät dataa.',
   'Outline on Finland: the scenario’s average price.': 'Ääriviiva Suomen yllä: skenaarion keskihinta.', 'Brighter land = dearer electricity.': 'Kirkkaampi maa = kalliimpi sähkö.', 'Terrain: NOAA ETOPO 2022.': 'Maasto: NOAA ETOPO 2022.',
   // the experiment, on every scale
   'The experiment': 'Koe', 'Calm day': 'Tyyni päivä', 'Reactor offline': 'Reaktori pois käytöstä', 'Cold snap': 'Pakkasjakso', 'Twice the wind': 'Tuulta tuplasti', 'Own scenario': 'Oma skenaario',
