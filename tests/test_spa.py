@@ -22,3 +22,10 @@ def test_page_is_revalidated_and_files_are_served():
     c = TestClient(api.app)
     assert c.get("/").headers["cache-control"] == "no-cache"
     assert c.get("/favicon.svg").headers["content-type"].startswith("image/svg")
+
+
+@pytest.mark.parametrize("path", ["/deck", "/deck/"])
+def test_the_slides_are_served(path):
+    if not (api._DIST / "deck" / "index.html").exists():
+        pytest.skip("web app built before the slides")
+    assert "<title>NORDGRID: slides</title>" in TestClient(api.app).get(path).text

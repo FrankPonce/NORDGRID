@@ -577,6 +577,8 @@ if _DIST.exists():
         # an encoded "../" must never reach files outside the web build (.env sits two folders up)
         if path and f.is_relative_to(root) and f.is_file() and f.name != "index.html":
             return FileResponse(f)
+        if path and f.is_relative_to(root) and f != root and (f / "index.html").is_file():  # the slides, /deck
+            return FileResponse(f / "index.html", headers={"Cache-Control": "no-cache"})
         # always revalidate the page: a cached copy keeps pointing at the previous build
         return FileResponse(root / "index.html", headers={"Cache-Control": "no-cache"})
 
