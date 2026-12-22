@@ -164,7 +164,7 @@ export const api = {
     call<CommunityResult>('/v1/community/simulate', { method: 'POST', body: JSON.stringify(body) }),
   costCarbon: (profile: Partial<Profile>, day: string) =>
     call<Frontier>('/v1/home/cost-carbon', { method: 'POST', body: JSON.stringify({ profile, day }) }),
-  alerts: () => call<{ alerts: AlertRow[]; messages: AlertMessage[]; email_available: boolean }>('/v1/alerts'),
+  alerts: (key?: string) => call<{ alerts: AlertRow[]; messages: AlertMessage[]; email_available: boolean }>('/v1/alerts', key ? { headers: { Authorization: `Bearer ${key.trim()}` } } : undefined),
   alertPreview: (b: AlertIn) => call<AlertPreview>('/v1/alerts/preview', { method: 'POST', body: JSON.stringify(b) }),
   alertCreate: (b: AlertIn & { consent: boolean; confirmation_token: string }, key: string) =>
     call<{ alert_id: string }>('/v1/alerts', { method: 'POST', body: JSON.stringify(b), headers: { 'Idempotency-Key': key } }),

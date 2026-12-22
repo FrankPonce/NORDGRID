@@ -1,5 +1,7 @@
 # NORDGRID
 
+**Live demo, on made-up data: https://nordgrid-chi.vercel.app** (the research lab page shows real results).
+
 **Understand energy. Simulate decisions.** An interactive laboratory for the Nordic power system. Explore a day on the
 Finnish market, change the wind, nuclear or demand, and follow the effect down to one house's bill; optimise a home
 battery, check whether it ever pays back, plan appliances in a home without one, share equipment in a small community, and

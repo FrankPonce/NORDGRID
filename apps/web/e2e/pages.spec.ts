@@ -28,6 +28,12 @@ test('lab: every experiment has an answer, a method and its limits', async ({ pa
   expect(said.join(' ')).not.toMatch(/undefined|NaN|_/)
 })
 
+test('lab: real results are not labelled as demo data', async ({ page }) => {
+  await page.goto('/#lab')
+  await expect(page.getByText('The results on this page are real')).toBeVisible()
+  await expect(page.locator('.modes .demo')).toHaveCount(0)
+})
+
 test('old lab links open the lab page', async ({ page }) => {
   await page.goto('/?sheet=lab')
   await expect(page.getByRole('heading', { level: 1, name: /tests/ })).toBeVisible({ timeout: 20_000 })
@@ -56,6 +62,10 @@ test('alerts: a wrong key is refused in words', async ({ page }) => {
   await page.getByLabel('Access key').fill('not-a-key')
   await page.getByRole('button', { name: 'Open my alerts' }).click()
   await expect(page.getByRole('alert')).toBeVisible()
+  // the refused key must not be sent with the page's other requests
+  const plan = page.waitForResponse((r) => r.url().endsWith('/v1/everyday/plan'))
+  await page.getByRole('checkbox', { name: 'Electric sauna' }).uncheck()
+  expect((await plan).status()).toBe(200)
 })
 
 test('Finnish: the pages switch language and the choice survives a reload', async ({ page }) => {

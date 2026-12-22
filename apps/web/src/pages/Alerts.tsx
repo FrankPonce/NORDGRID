@@ -24,7 +24,7 @@ export default function Alerts() {
     setBusy(true); setErr(null)
     try { await f() } catch (e) { setErr(e instanceof ApiError ? [e.message, e.nextStep].filter(Boolean).join('. ') : String(e)) } finally { setBusy(false) }
   }
-  const load = async () => { const p = (await api.alerts()).payload; setRows(p.alerts); setMsgs(p.messages); setMail(p.email_available); setSignedIn(true) }
+  const load = async (tryKey?: string) => { const p = (await api.alerts(tryKey)).payload; if (tryKey) setAccessToken(tryKey); setRows(p.alerts); setMsgs(p.messages); setMail(p.email_available); setSignedIn(true) }
   const n = Number(value.replace(',', '.'))
   const body = (): AlertIn => ({ rule: kind === 'cheapest_window' ? { kind, window_hours: n } : { kind, limit_c_per_kwh: n }, channel, target: channel === 'inbox' ? null : target })
   const changed = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPre(null); setAgreed(false) }
@@ -34,7 +34,7 @@ export default function Alerts() {
     <section className="page-section">
       <h2>{t('Tell me when electricity is cheap')}</h2>
       {!signedIn ? (
-        <form className="fields" onSubmit={(e) => { e.preventDefault(); void guard(async () => { setAccessToken(key); await load() }) }}>
+        <form className="fields" onSubmit={(e) => { e.preventDefault(); void guard(async () => { await load(key) }) }}>
           <p>{t('Alerts belong to one person, so they need an access key. Whoever runs this server can make one with the command below. The key is forgotten when you close the page.')}</p>
           <p><code>uv run nordgrid-admin token-create --tenant me</code></p>
           <label>{t('Access key')}<input type="password" autoComplete="off" required value={key} onChange={(e) => setKey(e.target.value)} /></label>

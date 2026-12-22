@@ -196,7 +196,7 @@ export default function App() {
   // one status, not a switch: what kind of numbers these are. Phones show it on its own line under the navigation.
   const status = (
     <p className="modes">
-      {demo && <span className="demo" title="This server runs on made-up data. Nothing shown is a real price, flow or result.">{t('Demo data')}</span>}
+      {demo && surface !== 'lab' && <span className="demo" title="This server runs on made-up data. Nothing shown is a real price, flow or result.">{t('Demo data')}</span>}
       <span className="on" title={MODES[mode][1]}>{t(MODES[mode][0])}</span>
       <span className="off" title="No live measurements are connected.">{t('Not live')}</span>
     </p>

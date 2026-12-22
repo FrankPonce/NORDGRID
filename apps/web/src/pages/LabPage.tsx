@@ -1,7 +1,8 @@
 // The research lab (#lab): every question we tested, how, what came out, and what it does not show.
 // All sentences are built from the numbers in the response, so the page cannot claim more than the result files do.
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { api, type BenchResult, type LabExperiment, type LabResult, type LabRow, type RangeRow } from '../api'
+import { DemoData } from '../demo'
 import { Bars, Interval, Lines } from '../charts'
 import { eur, fmtDate, num } from '../format'
 import './pages.css'
@@ -113,6 +114,7 @@ function LiveRecord() {
 }
 
 export default function LabPage() {
+  const demo = useContext(DemoData)
   const [lab, setLab] = useState<LabResult | null>(null)
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => { let live = true; api.lab().then((r) => live && setLab(r.payload)).catch((e) => live && setErr(e.message)); return () => { live = false } }, [])
@@ -124,6 +126,7 @@ export default function LabPage() {
         <p className="question">How well can we predict the energy system?</p>
         <h1>{lab ? <>Our models clearly beat the alternative in <em>{count('better')} of {judged.length}</em> tests. {count('undecided') > 0 && <>{count('undecided')} {count('undecided') === 1 ? 'is' : 'are'} too close to call{count('worse') ? `, ${count('worse')} lost` : ''}.</>}</> : 'Loading the results…'}</h1>
         <p className="page-lede">Each question below was tested on data the model had never seen, against the simplest thing that could work. The failed and undecided ones stay here.</p>
+        {demo && <p className="fine">The results on this page are real: they were computed on published market and grid data. Only the live record further down is empty, because this demo server runs on made-up data and makes no live forecasts.</p>}
       </header>
       {err && <p className="warn" role="alert">{err}</p>}
       {lab && <>
