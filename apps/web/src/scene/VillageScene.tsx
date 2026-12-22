@@ -194,7 +194,8 @@ const roadShape = (() => {
 })()
 
 function World({ homes, flows, common, grid, startUtc, selected, onSelect, text, reducedMotion, lite }: Props & { lite: boolean }) {
-  const narrow = useThree((s) => s.size.width) < 560
+  const narrow = useThree((s) => s.size.width) < 560, invalidate = useThree((s) => s.invalidate)
+  useEffect(() => invalidate()) // lights are set in effects, which a canvas drawing on demand does not notice
   const elev = startUtc ? sunElevation(startUtc) : 0.4
   const day = Math.max(0, Math.min(1, (elev + 0.05) / 0.35)), dark = day < 0.35
   const hour = startUtc ? new Date(startUtc).getUTCHours() + 1.7 + new Date(startUtc).getUTCMinutes() / 60 : 12
@@ -302,12 +303,21 @@ function Fit() {
 /** Sharp along the middle of the picture, softer towards the top and bottom; one pass across, one down. */
 const FOCUS = { start: [0, 0.5] as [number, number], end: [1, 0.5] as [number, number], taper: 0.46, blur: 0.2, samples: 11 }
 
+/** True when the browser draws WebGL on the processor: two or three frames a second, and the page freezes meanwhile. */
+function drawnInSoftware() {
+  const gl = document.createElement('canvas').getContext('webgl2'), info = gl?.getExtension('WEBGL_debug_renderer_info')
+  const name = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : ''
+  gl?.getExtension('WEBGL_lose_context')?.loseContext()
+  return /swiftshader|llvmpipe|softpipe|basic render/i.test(name)
+}
+
 export default function VillageScene(props: Props) {
-  const [blur, setBlur] = useState(true)
+  const [software] = useState(drawnInSoftware) // then draw only when something changes: beads stand still, the page answers
+  const [blur, setBlur] = useState(!software)
   const [settled, setSettled] = useState(false) // loading models and preparing shaders is slow everywhere; judge after that
   useEffect(() => { const id = window.setTimeout(() => setSettled(true), 8000); return () => window.clearTimeout(id) }, [])
   return (
-    <Canvas shadows flat dpr={blur ? [1, 1.75] : 1} gl={{ antialias: true }} camera={{ position: [11, 24, 31], fov: 25, near: 1, far: 140 }}
+    <Canvas shadows={!software} frameloop={software ? 'demand' : 'always'} flat dpr={blur ? [1, 1.75] : 1} gl={{ antialias: true }} camera={{ position: [11, 24, 31], fov: 25, near: 1, far: 140 }}
       onPointerMissed={() => props.onSelect(null)} role="group" aria-label={props.text.hint}>
       <color attach="background" args={['#070B10']} />
       <fog attach="fog" args={['#070B10', 48, 90]} />
