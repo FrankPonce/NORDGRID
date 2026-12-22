@@ -1,27 +1,24 @@
-"""Vercel entry point for the public demo: the normal API on made-up data only (deploy/demo_data.zip).
+"""Vercel entry point for the public site: the normal API on real data, with the made-up demo as a choice (?data=demo).
 
-The data is unpacked to the instance's temporary disk, so scenes and jobs vanish when the instance does. Real
-sources are never contacted: no keys are configured and no worker runs.
+Grid history ships with the function (deploy/grid_history.npz, Fingrid, CC BY 4.0). Prices and newer grid data are
+fetched on demand by nordgrid.data.live and kept on the instance's temporary disk, so scenes and jobs vanish when the
+instance does. FINGRID_API_KEY is optional: without it the grid data ends where the shipped history ends.
 """
 
 import os
 import sys
 import tempfile
-import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-data = Path(tempfile.mkdtemp(prefix="nordgrid-demo-"))
-with zipfile.ZipFile(ROOT / "deploy" / "demo_data.zip") as z:
-    z.extractall(data)
+data = Path(tempfile.mkdtemp(prefix="nordgrid-"))
 
-# set, not setdefault: this entry point must never serve anything but the demo data
+# set, not setdefault: this entry point must never read an archive or a key file
 os.environ.update(
-    NORDGRID_SYNTHETIC_DATA="1",
+    NORDGRID_LIVE_DATA="1",
     NORDGRID_DATA_DIR=str(data),
-    NORDGRID_MODEL_DIR=str(data / "models"),
     NORDGRID_WEB_DIST=str(data / "no-web-build"),  # the CDN serves the web build
     NORDGRID_ENV_FILE=str(data / "no-env"),
     NORDGRID_JOBS_INLINE="1",

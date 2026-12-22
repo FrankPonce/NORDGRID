@@ -52,6 +52,52 @@ SOURCES = [
         "notes": "FINGRID_API_KEY from git-ignored .env. Quota per user brief: 10,000 req/day; >=2 s spacing.",
     },
     {
+        "id": "porssisahkovahti",
+        "name": "Pörssisähkövahti",
+        "url": "https://porssisahkovahti.fi/",
+        "licence": "Free to use with attribution and a link (terms in every response); cache for at least 15 minutes. "
+        "Data from ENTSO-E.",
+        "redistribution": "display",
+        "terms_checked_at": "2026-12-22",
+        "notes": "Finnish day-ahead prices per day. Shown with a link; not passed on in bulk by NORDGRID.",
+    },
+    {
+        "id": "sahkotin",
+        "name": "Sähkötin",
+        "url": "https://sahkotin.fi/",
+        "licence": "Open API, free for non-commercial use. Spot price data owned by Nord Pool.",
+        "redistribution": "display",
+        "terms_checked_at": "2026-12-22",
+        "notes": "Finnish day-ahead prices for long periods (year replays). Not passed on in bulk by NORDGRID.",
+    },
+    {
+        "id": "elprisetjustnu",
+        "name": "Elpriset just nu.se",
+        "url": "https://www.elprisetjustnu.se/elpris-api",
+        "licence": "Free for anyone, for any purpose; asks for a credit where prices are shown publicly.",
+        "redistribution": "display",
+        "terms_checked_at": "2026-12-22",
+        "notes": "Swedish day-ahead prices, SE1 to SE4.",
+    },
+    {
+        "id": "hvakosterstrommen",
+        "name": "Hva koster strømmen.no",
+        "url": "https://www.hvakosterstrommen.no/strompris-api",
+        "licence": "Free for anyone, for any purpose; asks for a credit where prices are shown publicly.",
+        "redistribution": "display",
+        "terms_checked_at": "2026-12-22",
+        "notes": "Norwegian day-ahead prices, NO1 to NO5, hourly.",
+    },
+    {
+        "id": "elering",
+        "name": "Elering Live",
+        "url": "https://dashboard.elering.ee/en/nps/price",
+        "licence": "Open API without stated reuse terms; prices based on Nord Pool data.",
+        "redistribution": "unverified",
+        "terms_checked_at": "2026-12-22",
+        "notes": "Estonian day-ahead price, read by the market model only. Never shown or passed on.",
+    },
+    {
         "id": "open_meteo",
         "name": "Open-Meteo Forecast API",
         "url": "https://open-meteo.com/",
@@ -71,7 +117,7 @@ SOURCES = [
     },
 ]
 # lower = preferred when several sources report the same interval
-SOURCE_PRIORITY = {"entsoe": 0, "energy_charts": 1}
+SOURCE_PRIORITY = {"entsoe": 0, "energy_charts": 1, "sahkotin": 2, "porssisahkovahti": 3}
 
 FI_ENTSOE_DOMAIN = "10YFI-1--------U"
 FINGRID_DATASETS = {
@@ -113,6 +159,20 @@ FINGRID_DATASETS = {
 # Conservative availability rules (TaseHinta conventions): 3-minute real-time series are usable 30 min after the
 # interval ends; settled 15-minute series 60 min after. Forecasts are stamped when first seen (vintages).
 FINGRID_DELAY = {"realtime": timedelta(minutes=30), "settled": timedelta(minutes=60)}
+
+
+
+def fingrid_published(metric: str, s: datetime, e: datetime) -> tuple[datetime, str]:
+    """When a Fingrid value for [s, e) became public, by the rules in docs/data_sources.md, and the rule's name."""
+    if metric.startswith("smallscale_solar"):
+        return e + timedelta(days=12), "delay_rule_corrected"
+    kind = FINGRID_DATASETS[metric][2]
+    if kind == "dayahead":  # published 12:00 Europe/Helsinki on the day before delivery (dataset description)
+        hel = ZoneInfo("Europe/Helsinki")
+        noon = datetime.combine(s.astimezone(hel).date() - timedelta(days=1), dtime(12, 0), hel)
+        return noon.astimezone(UTC), "publication_rule"
+    return e + FINGRID_DELAY[kind], "delay_rule"
+
 
 WEATHER_POINTS = {
     "helsinki": (60.17, 24.94),
@@ -320,7 +380,7 @@ def fetch_fingrid(
     if not key:
         raise PermissionError("FINGRID_API_KEY not configured")
     http = http or _Http(min_interval_s=2.5)
-    ds, unit, kind = FINGRID_DATASETS[metric]
+    ds, _, _ = FINGRID_DATASETS[metric]
     now = utcnow()
     rows, page, last_page = [], 1, 1
     while page <= last_page:
@@ -339,45 +399,72 @@ def fetch_fingrid(
         body = r.json()
         if page == 1:
             last_page = int((body.get("pagination") or {}).get("lastPage") or 1)
-        items = body.get("data", [])
-        if kind == "realtime":
-            items = _hourly_means(items, now)
-        for it in items:
-            s = datetime.fromisoformat(it["startTime"].replace("Z", "+00:00"))
-            e = datetime.fromisoformat(it["endTime"].replace("Z", "+00:00"))
-            if (
-                kind == "dayahead"
-            ):  # published 12:00 Europe/Helsinki on the day before delivery (dataset description)
-                hel = ZoneInfo("Europe/Helsinki")
-                rule = datetime.combine(
-                    s.astimezone(hel).date() - timedelta(days=1), dtime(12, 0), hel
-                ).astimezone(UTC)
-            else:
-                rule = e + FINGRID_DELAY[kind] if kind in FINGRID_DELAY else now
-            pub = min(rule, now)
-            rows.append(
-                {
-                    "source_id": "fingrid",
-                    "metric": metric,
-                    "zone": "FI",
-                    "interval_start_utc": iso(s),
-                    "interval_end_utc": iso(e),
-                    "value": float(it["value"]),
-                    "unit": unit,
-                    "published_at": iso(pub),
-                    "published_at_basis": (
-                        "publication_rule"
-                        if kind == "dayahead" and pub == rule
-                        else "delay_rule"
-                        if kind in FINGRID_DELAY and pub == rule
-                        else "first_seen"
-                    ),
-                    "ingested_at": iso(now),
-                    "payload_sha256": sha,
-                }
-            )
+        rows += _fingrid_rows(metric, body.get("data", []), now, sha)
         page += 1
     return store.upsert_observations(rows)
+
+
+def _fingrid_rows(metric: str, items: list[dict], now: datetime, sha: str) -> list[dict]:
+    _, unit, kind = FINGRID_DATASETS[metric]
+    if kind == "realtime":
+        items = _hourly_means(items, now)
+    rows = []
+    for it in items:
+        if it.get("value") is None:
+            continue
+        s = datetime.fromisoformat(it["startTime"].replace("Z", "+00:00"))
+        e = datetime.fromisoformat(it["endTime"].replace("Z", "+00:00"))
+        rule, basis = (now, "first_seen") if kind == "forecast" else fingrid_published(metric, s, e)
+        rows.append(
+            {
+                "source_id": "fingrid",
+                "metric": metric,
+                "zone": "FI",
+                "interval_start_utc": iso(s),
+                "interval_end_utc": iso(e),
+                "value": float(it["value"]),
+                "unit": unit,
+                "published_at": iso(min(rule, now)),
+                "published_at_basis": basis if rule <= now else "first_seen",
+                "ingested_at": iso(now),
+                "payload_sha256": sha,
+            }
+        )
+    return rows
+
+
+def fetch_fingrid_many(
+    store: Store, metrics: tuple[str, ...], start: datetime, end: datetime, http: _Http | None = None
+) -> dict:
+    """Several datasets in one request (Fingrid allows one request per 2 s and key). Values equal fetch_fingrid's."""
+    key = os.environ.get("FINGRID_API_KEY")
+    if not key:
+        raise PermissionError("FINGRID_API_KEY not configured")
+    http = http or _Http(min_interval_s=2.1)
+    by_id = {FINGRID_DATASETS[m][0]: m for m in metrics}
+    now, items, page, last = utcnow(), {m: [] for m in metrics}, 1, 1
+    sha = ""
+    while page <= last:
+        params = {
+            "datasets": ",".join(map(str, by_id)),
+            "startTime": iso(start),
+            "endTime": iso(end),
+            "format": "json",
+            "pageSize": 20000,
+            "page": page,
+            "sortBy": "startTime",
+            "sortOrder": "asc",
+        }
+        r = http.get("https://data.fingrid.fi/api/data", params, headers={"x-api-key": key})
+        sha = store.archive_payload("fingrid", "/data", params, r.content, r.status_code)
+        r.raise_for_status()
+        body = r.json()
+        last = int((body.get("pagination") or {}).get("lastPage") or 1)
+        for it in body.get("data", []):
+            if it.get("datasetId") in by_id:
+                items[by_id[it["datasetId"]]].append(it)
+        page += 1
+    return store.upsert_observations([r for m in metrics for r in _fingrid_rows(m, items[m], now, sha)])
 
 
 def _hourly_means(items: list[dict], now: datetime) -> list[dict]:

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { api } from './api'
+import { api, type DataInfo } from './api'
 import type { Draft } from './components/Chrome'
+import DataNote from './components/DataNote'
 import { Brief } from './components/Panels'
 import { DemoData } from './demo'
 import { ASIS, ExperimentProvider, useExperimentState } from './experiment'
@@ -30,12 +31,20 @@ function webglOk(): boolean {
 }
 
 const MODES = {
+  published: ['Published', 'Prices the auction has set for today or tomorrow. Flows and generation follow as they are measured.'],
   replay: ['Replay', 'Historical replay: published prices and measured flows for a past day.'],
   simulation: ['Simulation', 'A model result: what would have happened with this battery or in this scenario.'],
   forecast: ['Forecast', 'A prediction for a day that has not happened yet, shown with the model’s track record.'],
   replayed: ['Forecast replay', 'What the model predicts for a past day from what was known at noon the day before. Computed now, not stored then.'],
   results: ['Results', 'Scores of past forecasts and experiments, on data the models had not seen.'],
 } as const
+
+/** The credit each price service asks for, with its link, and Fingrid's. An archive for private use says so instead. */
+function Credits({ info }: { info: DataInfo | null }) {
+  const shown = info?.sources.filter((s) => s.redistribution === 'display') ?? []
+  const prices = shown.length ? <>Prices: {shown.map((s, i) => <span key={s.id}>{i > 0 && ', '}<a href={s.url ?? undefined} target="_blank" rel="noreferrer">{s.name}</a></span>)}</> : <>Prices: published day-ahead, private-use licence</>
+  return <>{prices}. Grid data: <a href="https://data.fingrid.fi/en/" target="_blank" rel="noreferrer">Fingrid</a>, CC BY 4.0. Weather: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></>
+}
 
 /** Pages that exist in Finnish as well. The others say that they do not. */
 const BILINGUAL: Place[] = ['explore', 'simulate/community', 'simulate/household/appliances']
@@ -48,7 +57,7 @@ export default function App() {
   const x = useExperimentState()
   const [draft, setDraft] = useState<Draft>(DEFAULT) // the house: the same one in the market's figures, the village and the household
   const [demo, setDemo] = useState(false)
-  const [late, setLate] = useState(false)
+  const [info, setInfo] = useState<DataInfo | null>(null)
   const [range, setRange] = useState({ min: '2023-01-01', max: helsinkiToday() })
   const [pastForecast, setPastForecast] = useState(false)
   const [brief, setBrief] = useState(() => new URLSearchParams(location.search).get('sheet') === 'brief')
@@ -63,9 +72,9 @@ export default function App() {
   useEffect(() => {
     api.health().then((h) => {
       setDemo(!!h.synthetic_prices)
+      setInfo(h.data)
       const f = h.price_freshness
-      setLate(!!f?.stale)
-      if (f?.first_interval_start_utc) setRange({ min: f.first_interval_start_utc.slice(0, 10), max: (f.last_interval_end_utc as string).slice(0, 10) })
+      if (f?.first_interval_start_utc) setRange({ min: f.first_interval_start_utc.slice(0, 10), max: (f.last_interval_end_utc ?? f.first_interval_start_utc).slice(0, 10) })
     }).catch(() => {})
   }, [])
 
@@ -79,16 +88,15 @@ export default function App() {
   const profile = useMemo(() => toProfile(draft), [draft])
   const reset = () => x.setScenario(ASIS)
   const mode: keyof typeof MODES | null = place === 'explore' ? null : place === 'explore/forecast' ? (pastForecast ? 'replayed' : 'forecast')
-    : area === 'research' ? 'results' : place === 'explore/day' || (place === 'simulate/market' && !x.changed) ? 'replay' : 'simulation'
+    : area === 'research' ? 'results' : place === 'explore/day' && (x.day ?? '') >= helsinkiToday() ? 'published' : place === 'explore/day' || (place === 'simulate/market' && !x.changed) ? 'replay' : 'simulation'
   const bar = area === 'simulate' || place === 'explore/day' || place === 'explore/forecast'
 
   // one status, not a switch: what kind of numbers these are. The opening page mixes kinds, so there each figure says it.
   const status = (
-    <p className="modes">
-      {demo && area !== 'research' && <span className="demo" title="This server runs on made-up data. Nothing shown is a real price, flow or result.">{t('Demo data')}</span>}
+    <div className="modes">
+      {info && area !== 'research' && <DataNote info={info} />}
       {mode && <span className="on" title={MODES[mode][1]}>{t(MODES[mode][0])}</span>}
-      <span className="off" title="No live measurements are connected.">{t('Not live')}</span>
-    </p>
+    </div>
   )
 
   return (
@@ -114,7 +122,7 @@ export default function App() {
       <Language value={inFinnish ? lang : 'en'}>
       <Household active={house} gl={gl} draft={draft} setDraft={setDraft} reducedMotion={reducedMotion} range={range} onReset={reset} onVerdict={() => go('simulate/household/investment')} />
 
-      {place === 'explore' && <Explore gl={gl} demo={demo} reducedMotion={reducedMotion} profile={profile} onBrief={() => setBrief(true)} />}
+      {place === 'explore' && <Explore gl={gl} demo={demo} info={info} reducedMotion={reducedMotion} profile={profile} onBrief={() => setBrief(true)} />}
       {(place === 'explore/day' || place === 'simulate/market') && <MarketView key={place} reducedMotion={reducedMotion} profile={profile} observe={place === 'explore/day'} onBrief={() => setBrief(true)} />}
       {place === 'explore/forecast' && <TomorrowView reducedMotion={reducedMotion} onPast={setPastForecast} />}
       <Suspense fallback={<div className="boot">…</div>}>
@@ -125,7 +133,7 @@ export default function App() {
       </Suspense>
 
       {(house || place === 'simulate/market' || place === 'explore/day' || place === 'explore/forecast') && <footer className="colophon">
-        {demo ? 'Synthetic demo data: no prices, flows or forecasts here are market data' : <>Prices: published FI day-ahead, private-use licence{late ? ', latest day not yet archived' : ''}</>}.{' '}
+        {demo ? 'Synthetic demo data: no prices, flows or forecasts here are market data' : <Credits info={info} />}.{' '}
         3D models: <a href="/models/CREDITS.md" target="_blank" rel="noreferrer">NORDGRID, made in Blender</a>. Terrain: NOAA ETOPO 2022.{(place === 'simulate/market' || place === 'explore/day') && ' Town lights and floodlights: an illustration, not data.'}
       </footer>}
 

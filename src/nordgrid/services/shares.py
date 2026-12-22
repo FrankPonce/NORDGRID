@@ -26,7 +26,7 @@ from .common import NordgridError, current_principal, envelope, get_store, new_i
 
 ACTION = "scene.share"
 MIN_HOURS, MAX_HOURS, DEFAULT_HOURS = 1, 168, 24
-SHAREABLE_PRICES = {"allowed", "attribution"}
+SHAREABLE_PRICES = {"allowed", "attribution", "display"}  # a link shows one day, with its source
 GONE = "This share link does not exist, has expired or was revoked"
 
 

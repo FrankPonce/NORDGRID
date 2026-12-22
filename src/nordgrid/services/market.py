@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 from ..data.sources import da_publication_time
 from ..data.store import iso, parse_iso, utcnow
 from ..eval import engine
-from .common import NordgridError, envelope, get_store, source_refs, synthetic_server
+from .common import NordgridError, demo_available, envelope, get_store, source_refs, synthetic_server
 
 HEL = ZoneInfo("Europe/Helsinki")
 BRU = ZoneInfo("Europe/Brussels")
@@ -28,7 +28,8 @@ def price_freshness(now: datetime | None = None) -> dict:
         if now >= da_publication_time(today_cet + timedelta(days=1)) + timedelta(minutes=45)
         else today_cet
     )
-    expected_end = datetime.combine(expected_day + timedelta(days=1), dtime(0), BRU).astimezone(UTC)
+    # a Finnish day: some sources publish the auction day's last hour with the next Finnish day
+    expected_end = datetime.combine(expected_day + timedelta(days=1), dtime(0), HEL).astimezone(UTC)
     stale = last_end is None or last_end < expected_end
     return {
         "last_interval_end_utc": cov["last_interval_end_utc"],
@@ -50,6 +51,14 @@ def get_prices(start: str, end: str, zone: str = "FI", as_of: str | None = None)
     if e <= s or e - s > MAX_PRICE_WINDOW:
         raise NordgridError("INVALID_INPUT", "end must be after start and the window at most 62 days")
     store = get_store()
+    longest = store.max_raw_price_window
+    if longest and e - s > longest:
+        raise NordgridError(
+            "FORBIDDEN",
+            "This server may show prices but not pass them on in bulk: at most two days per request",
+            {"max_hours": int(longest.total_seconds() // 3600)},
+            "Long series: https://porssisahkovahti.fi/api, or run NORDGRID with your own archive.",
+        )
     rows = store.observations("da_price", zone, s, e, as_of=a)
     fresh = price_freshness()
     warnings = []
@@ -132,6 +141,25 @@ def get_forecast(target_day: str | None = None, model: str | None = None) -> dic
 
 def prices_are_synthetic() -> bool:
     return synthetic_server()
+
+
+def data_in_use() -> dict:
+    """What a reader is looking at: real or demonstration data, how far it reaches, and whom to credit."""
+    store = get_store()
+    last = store.last_grid_day()
+    demo = synthetic_server()
+    return {
+        "kind": "demo" if demo else "real",
+        "last_grid_day": last.isoformat() if last else None,
+        "demo_available": demo_available(),
+        "withheld_prices": store.withheld_prices,
+        "sources": []
+        if demo
+        else [
+            {k: s[k] for k in ("id", "name", "url", "licence", "redistribution")}
+            for s in source_refs(store, [*store.price_sources, "fingrid", "open_meteo"])
+        ],
+    }
 
 
 def get_benchmarks() -> dict:

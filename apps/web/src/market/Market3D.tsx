@@ -122,7 +122,7 @@ function Land({ t, prices, selected, onSelect }: { t: Terrain; prices: Record<st
 
 const FI_TAG: [number, number] = [26.6, 66.9] // over Lapland, so that it covers neither the power stations nor the village
 /** A zone's outline as light in its price colour, its label, and the scenario marker when there is one. */
-function Zone({ id, t, price, ghost, base, selected, onSelect, bare }: { id: string; t: Terrain; price: number | null | undefined; ghost?: number; base?: number; selected: boolean; onSelect: (id: string) => void; bare?: boolean }) {
+function Zone({ id, t, price, withheld, ghost, base, selected, onSelect, bare }: { id: string; t: Terrain; price: number | null | undefined; withheld?: boolean; ghost?: number; base?: number; selected: boolean; onSelect: (id: string) => void; bare?: boolean }) {
   const z = ZONES[id]
   const lines = useMemo(() => OUTLINES[id].map((ring) => ring.map((p) => {
     const [x, y] = toWorld(p)
@@ -139,7 +139,7 @@ function Zone({ id, t, price, ghost, base, selected, onSelect, bare }: { id: str
           <div className={`note zone-note${selected ? ' is-selected' : ''}`} style={{ '--tone': light } as React.CSSProperties}
             onClick={() => onSelect(id)} role="button" tabIndex={0} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onSelect(id))}>
             <b>{z.name}</b>
-            <span>{price == null ? 'no price' : `${price.toFixed(1)} €/MWh`}</span>
+            <span>{price == null ? (withheld ? 'price not shown' : 'no price') : `${price.toFixed(1)} €/MWh`}</span>
             {ghost != null && <span>model {base != null && `${base.toFixed(1)} → `}{ghost.toFixed(1)}</span>}
           </div>
         </Html>
@@ -401,7 +401,7 @@ function World({ scene, hour, ghostFi, baseFi, focus, onFocus, reducedMotion, ba
       <Land t={t} prices={prices} selected={focus} onSelect={bare ? undefined : onFocus} />
       <TownLights t={t} utc={scene.hours_utc[hour]} />
       {Object.keys(ZONES).filter((id) => !ZONES[id].context).map((id) => (
-        <Zone key={id} id={id} t={t} price={prices[id]} ghost={id === 'FI' ? ghostFi : undefined} base={baseFi} selected={focus === id} onSelect={onFocus} bare={bare} />
+        <Zone key={id} id={id} t={t} price={prices[id]} withheld={id in (scene.withheld_prices ?? {})} ghost={id === 'FI' ? ghostFi : undefined} base={baseFi} selected={focus === id} onSelect={onFocus} bare={bare} />
       ))}
       {Object.entries(LINKS).map(([z, l]) => {
         const mw = scene.flows_mw[z]?.[hour]

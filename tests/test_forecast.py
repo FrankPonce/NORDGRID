@@ -120,9 +120,9 @@ def trained(fc_store, tmp_path, monkeypatch):
         tmp_path / "models" / "t18_demand"
     )
     monkeypatch.setenv("NORDGRID_MODEL_DIR", str(tmp_path / "models"))
-    svc._model.cache_clear()
+    svc._load_model.cache_clear()
     yield fc_store
-    svc._model.cache_clear()
+    svc._load_model.cache_clear()
 
 
 def test_grid_forecast_service_rest_and_mcp_agree(trained):

@@ -47,7 +47,7 @@ def test_generation_and_trade_add_up_to_demand(store, seed_fi_day):
     base, alt, _ = market_scene._solve_scenario(date(2026, 4, 1), nuclear_outage_mw=1600)
     for r in (base, alt):
         total = sum(r.generation_mw.values()) + sum(r.imports_mw.values()) + r.unserved_mw
-        load = market_scene._prepared(date(2026, 4, 1), id(market_scene.get_store()))["consumption_mw"]
+        load = market_scene._inputs(date(2026, 4, 1))["consumption_mw"]
         assert total == pytest.approx(load[: len(total)], abs=1)
 
 

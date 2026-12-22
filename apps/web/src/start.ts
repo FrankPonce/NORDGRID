@@ -23,7 +23,8 @@ const once = <T,>(f: () => Promise<T>) => { let p: Promise<T> | null = null; ret
 export const startDay = once(async (): Promise<string> => {
   const asked = askedDay()
   if (asked) return asked
-  const last = (await api.lastPriceDay()) ?? helsinkiDay(-1)
+  const prices = (await api.lastPriceDay()) ?? helsinkiDay(-1), grid = await api.lastGridDay()
+  const last = grid && grid < prices ? grid : prices // prices for tomorrow are out long before its flows
   for (let k = 0; k < 6; k++) {
     const day = shiftDay(last, -k)
     try { if (isComplete((await api.marketScene(day)).payload)) return day } catch { /* no scene for that day: look further back */ }

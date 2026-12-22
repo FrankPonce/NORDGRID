@@ -33,10 +33,10 @@ unless the user uploads a CSV.
 ## Capabilities and Constraints
 - Places: Explore (guided experiments, a day as it was, the forecast), Simulate (one experiment at the scale of the market, the
   community and the household) and Research. Each 3D scene has an accessible flat equivalent.
-- Four data modes, always named: Live (not available), Replay, Simulation, Forecast. Synthetic servers say "Demo data".
+- Four data modes, always named: Live (not available), Replay, Simulation, Forecast. A chip names the data, real or demo, and lists its sources.
 - Advisory only: no device control. Savings are always labelled simulated.
 - Scene assets: own Blender models; market terrain from NOAA ETOPO 2022. threejsassets.com files cannot be committed.
-- Price data source currently licensed for private/internal use only; public real-price deployment is blocked.
+- Real prices are public through services that allow showing them, with credits; raw series are not passed on in bulk (ADR-0012).
 - Undecided: white-labelling for installers (NORDGRID brand only for now), pricing, hosting, auth provider.
 
 ## Brand Commitments

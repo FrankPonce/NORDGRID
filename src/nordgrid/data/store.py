@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS sources (
     name TEXT NOT NULL,
     url TEXT,
     licence TEXT NOT NULL,
-    redistribution TEXT NOT NULL,       -- 'allowed' | 'attribution' | 'internal_only' | 'unverified'
+    redistribution TEXT NOT NULL,       -- 'allowed' | 'attribution' | 'display' | 'internal_only' | 'unverified'
     terms_checked_at TEXT,
     notes TEXT
 );
@@ -210,6 +210,24 @@ def parse_iso(s: str) -> datetime:
 
 
 class Store:
+    # what LiveStore (live.py) does differently; an archive answers from what it holds
+    price_sources: tuple[str, ...] = ("energy_charts",)
+    max_raw_price_window = None  # longest period of raw prices the API may pass on, None = only the general limit
+    withheld_prices: dict[str, str] = {}
+
+    def ensure(self, metric: str, zone: str, start: datetime, end: datetime) -> None:
+        """Called before observations are read, so that a live store can fetch them."""
+
+    def ensure_weather(self, start: datetime, end: datetime) -> None: ...
+
+    def prefetch_day(self, start: datetime, end: datetime) -> None: ...
+
+    def stamp(self, day) -> int:
+        return 0
+
+    def last_grid_day(self):
+        return None
+
     def __init__(self, data_dir: Path | str | None = None):
         self.data_dir = Path(data_dir) if data_dir else DEFAULT_DATA_DIR
         self.data_dir.mkdir(parents=True, exist_ok=True)
@@ -283,7 +301,7 @@ class Store:
         """Insert new observations; a changed value for an existing key becomes a new revision."""
         new = revised = unchanged = 0
         with _lock, self.connect() as c:
-            c.execute("BEGIN")
+            c.execute("BEGIN IMMEDIATE")  # wait for the write lock instead of failing half-way
             for r in rows:
                 cur = c.execute(
                     "SELECT value, revision FROM observations WHERE source_id=? AND metric=? AND zone=? "
@@ -329,6 +347,7 @@ class Store:
         source_id: str | None = None,
     ) -> list[sqlite3.Row]:
         """Latest revision per interval in [start, end), optionally as known at ``as_of`` (point-in-time)."""
+        self.ensure(metric, zone, start, end)
         params: list = [metric, zone, iso(start), iso(end)]
         # Point-in-time filtering uses published_at. For backfilled data the publication
         # time is derived from the auction rule (published_at_basis='auction_rule').

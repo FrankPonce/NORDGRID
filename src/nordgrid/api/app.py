@@ -32,12 +32,13 @@ from ..services import (
     scene,
     shares,
 )
-from ..services.common import NordgridError, current_principal
+from ..services.common import NordgridError, choose_demo, current_principal
 
 
 async def bind_principal(request: Request, authorization: str | None = Header(None)) -> None:
     """Resolve the caller once per request; services read it from a context variable (async so it propagates)."""
     client = request.client.host if request.client else "unknown"
+    choose_demo(request.query_params.get("data") == "demo")
     current_principal.set(auth.principal_from_bearer(authorization, client))
 
 
@@ -63,6 +64,26 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["*"],
 )
+
+
+# What anyone may read, and for how long a shared cache may keep it. The price sources ask for at least 15 minutes.
+SHARED_CACHE = {"/v1/health": 300, "/v1/market/scene": 900, "/v1/market/briefing": 900, "/v1/market/prices": 900,
+                "/v1/market/drivers": 900, "/v1/grid/forecast": 900, "/v1/lab": 3600}
+
+
+@app.middleware("http")
+async def _shared_cache(request: Request, call_next):
+    r = await call_next(request)
+    keep = SHARED_CACHE.get(request.url.path)
+    if (
+        keep
+        and os.environ.get("NORDGRID_LIVE_DATA") == "1"
+        and request.method == "GET"
+        and r.status_code == 200
+        and "authorization" not in request.headers
+    ):
+        r.headers["Cache-Control"] = f"public, max-age=60, s-maxage={keep}, stale-while-revalidate={keep}"
+    return r
 
 
 @app.exception_handler(NordgridError)
@@ -141,11 +162,14 @@ def health() -> dict:
         "version": __version__,
         "price_freshness": market.price_freshness(),
         "synthetic_prices": market.prices_are_synthetic(),
+        "data": market.data_in_use(),
     }
 
 
 @app.get("/v1/market/prices")
-def prices(start: str, end: str, zone: str = "FI", as_of: str | None = None) -> dict:
+def prices(request: Request, start: str, end: str, zone: str = "FI", as_of: str | None = None) -> dict:
+    """Published day-ahead prices. A server on third-party price services passes on at most two days per request."""
+    _limit(request, 5)
     return market.get_prices(start, end, zone, as_of)
 
 

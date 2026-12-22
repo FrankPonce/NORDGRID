@@ -36,7 +36,7 @@ API that gives people, programs and AI agents the same numbers.
 | **Problem** | Power prices now change every 15 minutes, and advice about batteries, solar and contracts rarely shows its assumptions or how often it has been right. |
 | **Approach** | Model the market, the forecasts and the home in one place. Solve each decision exactly, check the plan with separate code, and show the assumptions beside the result. |
 | **The twist** | People, the REST API and AI agents call the same services, so all three get the same numbers. |
-| **Live** | [nord-grid.vercel.app](https://nord-grid.vercel.app), on made-up prices because the real ones may not be republished. Its Research page shows real results. |
+| **Live** | [nord-grid.vercel.app](https://nord-grid.vercel.app), on real data: published prices, and measured demand, generation, flows and carbon intensity. A made-up demo set is one click away. |
 | **Status** | Deployed and tested on every push. A research project, advisory only: it controls no devices, and the savings it shows are simulations. |
 | **Built by** | [Frank Ponce](https://github.com/FrankPonce) · [frankponce.dev](https://frankponce.dev) |
 | **Stack** | Python 3.12 · FastAPI · HiGHS (LP and MILP) · LightGBM · SQLite · MCP · React 19 · TypeScript · React Three Fiber · Blender · Playwright · uv · Vercel |
@@ -135,17 +135,17 @@ The reasoning behind the design is in the [decision records](docs/decisions), th
 
 ## 🚀 Quickstart
 
-You need [uv](https://docs.astral.sh/uv/) and Node 22. This runs the whole app on made-up data, with no keys:
+You need [uv](https://docs.astral.sh/uv/) and Node 22. This runs the whole app on real data, with no keys:
 
 ```bash
 git clone https://github.com/FrankPonce/NORDGRID && cd NORDGRID
 uv sync
 npm --prefix apps/web ci
 npm --prefix apps/web run build
-uv run python -m nordgrid.devtools.e2e_server --port 8020   # open http://localhost:8020
+NORDGRID_LIVE_DATA=1 uv run nordgrid-api   # open http://localhost:8000
 ```
 
-For real data, scheduled forecasts, access tokens and tests, see [docs/operations.md](docs/operations.md).
+For your own archive, scheduled forecasts, access tokens and tests, see [docs/operations.md](docs/operations.md).
 
 ---
 
@@ -187,8 +187,9 @@ print(client.compare_scenarios([{"label": "Calm", "wind_scale": 0.25}], day="202
 ## 🔐 Data and credits
 
 - **Fingrid Open Data** (CC BY 4.0): demand, generation, flows and CO₂. **Open-Meteo** (CC BY 4.0): weather.
-- **Prices:** the source used in development, Energy-Charts, allows private use only. The public demo therefore runs on
-  synthetic prices.
+- **Prices on the public site:** [Pörssisähkövahti](https://porssisahkovahti.fi/), [Sähkötin](https://sahkotin.fi/),
+  [Elpriset just nu.se](https://www.elprisetjustnu.se/) and [Hva koster strømmen.no](https://www.hvakosterstrommen.no/). Shown with
+  their permission; for long price series, ask them. What each source allows: [data sources](docs/data_sources.md).
 - **Terrain:** NOAA ETOPO 2022. **3D models:** made for this project in Blender.
 - Some Fingrid and Open-Meteo conventions come from the MIT-licensed TaseHinta project (Team EDISS #1, Since AI 2026).
 - **Licence:** [MIT](LICENSE) for the code, documentation and 3D models. Data keeps its providers' terms.

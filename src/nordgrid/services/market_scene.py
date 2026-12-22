@@ -60,8 +60,13 @@ def _day(day: str | None) -> date:
 
 
 @lru_cache(maxsize=64)
-def _prepared(day: date, store_id: int) -> dict:
+def _prepared(day: date, store_id: int, stamp: int) -> dict:
     return prepare_day(get_store(), day)
+
+
+def _inputs(day: date) -> dict:
+    s = get_store()
+    return _prepared(day, id(s), s.stamp(day))
 
 
 def _round(a, digits=1):
@@ -72,7 +77,7 @@ def _round(a, digits=1):
 
 def get_scene(day: str | None = None) -> dict:
     d = _day(day)
-    p = _prepared(d, id(get_store()))
+    p = _inputs(d)
     hours = p["hours"]
     if np.isnan(p["price_FI"]).all():
         raise NordgridError(
@@ -84,6 +89,7 @@ def get_scene(day: str | None = None) -> dict:
         idx = {h: k for k, h in enumerate(hours)}
         for h, v in zip(r.hours_utc, r.price_model, strict=True):
             model_price[idx[h]] = v
+    withheld = get_store().withheld_prices
     payload = {
         "day": d.isoformat(),
         "hours_utc": [iso(h) for h in hours],
@@ -95,8 +101,12 @@ def get_scene(day: str | None = None) -> dict:
                 "demand_mw": _round(p["consumption_mw"], 0),
                 "mix_mw": {k.replace("_generation_mw", "").replace("_mw", ""): _round(p[k], 0) for k in MIX},
             },
-            **{z: {"price": _round(p[f"price_{z}"], 2)} for z in NEIGHBOURS},
+            **{
+                z: {"price": [None] * len(hours) if z in withheld else _round(p[f"price_{z}"], 2)}
+                for z in NEIGHBOURS
+            },
         },
+        "withheld_prices": withheld,
         "flows_mw": {z: _round(-p[k], 0) for z, k in FLOWS.items()},  # + = into Finland (import)
         "flow_sign": "positive = import into Finland",
         "capacity_basis": {b: p["_caps"][b][2] for b in BORDERS},
@@ -106,7 +116,7 @@ def get_scene(day: str | None = None) -> dict:
     return envelope(
         payload,
         units={"price": "EUR/MWh", "flows": "MW", "mix": "MW"},
-        sources=source_refs(store, ["energy_charts", "fingrid"]),
+        sources=source_refs(store, [*store.price_sources, "fingrid"]),
         assumptions=LIMITATIONS,
         data_status="published",
     )
@@ -136,7 +146,7 @@ def _solve_scenario(
         raise NordgridError(
             "INVALID_INPUT", f"unknown borders {sorted(unknown)}", {"borders": sorted(BORDERS)}
         )
-    base_in = _prepared(d, id(get_store()))
+    base_in = _inputs(d)
     if np.isnan(base_in["price_FI"]).all():
         raise NordgridError("UNAVAILABLE", f"No published prices for {d.isoformat()}")
     scen = dict(base_in)
@@ -159,7 +169,7 @@ def _solve_scenario(
 
 def identify(d: date, params: dict, caps: dict) -> dict:
     """Reproducible id of a scenario (see services/scenario.py): day, inputs, data, model settings and solver."""
-    return scenario.market_identity(d, _prepared(d, id(get_store())), params, caps)
+    return scenario.market_identity(d, _inputs(d), params, caps)
 
 
 def simulate(
@@ -224,7 +234,7 @@ def simulate(
     return envelope(
         payload,
         units={"price": "EUR/MWh", "power": "MW", "energy": "MWh"},
-        sources=source_refs(get_store(), ["energy_charts", "fingrid"]),
+        sources=source_refs(get_store(), [*get_store().price_sources, "fingrid"]),
         assumptions=LIMITATIONS,
         warnings=warnings,
         data_status="simulated",
@@ -273,7 +283,7 @@ def household_impact(profile: dict, day: str | None = None, **inputs) -> dict:
             "costs_are": "simulated",
         },
         units={"cost": "EUR/day", "price": "EUR/MWh"},
-        sources=source_refs(get_store(), sorted({*src_ids, "energy_charts", "fingrid"})),
+        sources=source_refs(get_store(), sorted({*src_ids, *get_store().price_sources, "fingrid"})),
         assumptions=[
             *LIMITATIONS,
             "Scenario household prices = published prices plus the model's hourly price change.",
@@ -343,7 +353,7 @@ def compare(day: str | None, scenarios: list[dict], profile: dict | None = None)
             "co2": "t/day and gCO2/kWh of Finnish consumption (direct emissions)",
             "household": "EUR/day",
         },
-        sources=source_refs(get_store(), sorted({*src_ids, "energy_charts", "fingrid"})),
+        sources=source_refs(get_store(), sorted({*src_ids, *get_store().price_sources, "fingrid"})),
         assumptions=[*LIMITATIONS, *METHOD, *HOUSEHOLD_NOTE],
         warnings=warnings,
         data_status="simulated",
@@ -396,8 +406,7 @@ def get_drivers(day: str | None = None, reference_day: str | None = None) -> dic
     ref = _day(reference_day) if reference_day else d - timedelta(days=7)
     if ref == d:
         raise NordgridError("INVALID_INPUT", "reference_day must differ from day")
-    sid = id(get_store())
-    now, old = _prepared(d, sid), _prepared(ref, sid)
+    now, old = _inputs(d), _inputs(ref)
     if len(now["hours"]) != len(old["hours"]):
         raise NordgridError(
             "UNAVAILABLE", "The two days have different lengths (clock change)", hint="Pick another reference day."
@@ -440,7 +449,7 @@ def get_drivers(day: str | None = None, reference_day: str | None = None) -> dic
             "interaction_eur_mwh": round(change - sum(r["effect_eur_mwh"] for r in rows), 2),
         },
         units={"effect": "EUR/MWh, daily mean"},
-        sources=source_refs(get_store(), ["energy_charts", "fingrid"]),
+        sources=source_refs(get_store(), [*get_store().price_sources, "fingrid"]),
         assumptions=[
             *LIMITATIONS,
             "Each effect changes one input back to the reference day and re-solves the model; effects overlap, and "

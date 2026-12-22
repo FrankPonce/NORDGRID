@@ -1,16 +1,31 @@
-# Data source audit (roadmap T01)
+# Data source audit
 
-Checked 2026-12-16. "Verified" means observed in this session; everything else is stated as unverified.
+Checked 2026-12-22. "Show" means on the public site with a credit. "Pass on" means raw series through the REST API, MCP or files.
+The decision and its reasons: [ADR-0012](decisions/ADR-0012-real-data-in-public.md).
 
-| Source | Data | Access | Verified status | Licence / redistribution | Used for |
-|---|---|---|---|---|---|
-| Energy-Charts API (Fraunhofer ISE) | FI day-ahead prices, 15-min since 2025-10-01, hourly before | Keyless | **Verified**: archived 2023-01-01 → today with no hourly gaps (8,760 / 8,784 / 8,760 h for 2023–2025). Returns HTTP 429 at ~1 req/s; backfill paced at 6 s | Payload `license_info`: private and internal use only; external or commercial use prohibited; market data licensing via original providers (EPEX/Nord Pool) | Local prototype + archive. **Blocks public real-data release.** |
-| ENTSO-E Transparency | Day-ahead prices (A44), generation, load | Token required | Endpoint returns 401 without token. Parser implemented and unit-tested on a hand-written A44/A03 document | Registration required; reuse terms and price ownership unverified | Primary price source once `ENTSOE_TOKEN` is set |
-| Fingrid Open Data | Consumption (124), wind (75), imbalance price (319), consumption/wind forecasts (165/245), real-time series (181, 188, 191, 193, 194, 177) | API key (in git-ignored `.env`) | **Verified 2026-12-16**: metadata for every dataset fetched with the key (names, units, 15-min/3-min resolution). Settled series backfilled from 2025-01-01 (~68.5k quarter-hours each; imbalance price 63.1k) with no errors | **Creative Commons Attribution** per each dataset's metadata | B02–B04 inputs; forecast vintages collected live only (the API keeps only the final revision, so history would leak) |
-| Open-Meteo forecast API | Hourly temp, wind 100 m, shortwave, cloud for 4 FI points | Keyless | **Verified**: vintages archived hourly | Data CC BY 4.0; free tier non-commercial only | Weather vintages (retrieval-time keyed) |
-| Open-Meteo Single Runs API | Archived NWP runs with true init time | Keyless | Used by TaseHinta; not yet integrated here | CC BY 4.0 | Planned: leak-free weather features |
-| Household consumption (Datahub / meters) | Real consumption | Needs user authorisation | Not accessed | Personal data | Synthetic profiles + user CSV instead |
-| Nord Pool directly | Day-ahead prices | Commercial licence | Not accessed | Commercial | Needed before public/commercial launch |
+| Source | Used for | Terms, as stated by the source | Show | Pass on |
+|---|---|---|---|---|
+| [Fingrid Open Data](https://data.fingrid.fi/en/about) | Demand, generation, flows, capacities, carbon intensity, day-ahead forecasts | CC BY 4.0. Free key; 10,000 requests a day, one per 2 seconds | Yes | Yes |
+| [Pörssisähkövahti](https://porssisahkovahti.fi/api) | Finnish prices, day by day, from 2023 | In every response: free to use with attribution and a link, cache at least 15 minutes | Yes | Two days per request |
+| [Sähkötin](https://sahkotin.fi/api) | Finnish prices, long periods, and the reserve for the one above | Open API, free for non-commercial use; says Nord Pool owns the price data | Yes | Two days per request |
+| [Elpriset just nu.se](https://www.elprisetjustnu.se/elpris-api) | SE1 and SE3 prices | Free for anyone, for anything; asks for a credit | Yes | Two days per request |
+| [Hva koster strømmen.no](https://www.hvakosterstrommen.no/strompris-api) | NO4 prices, hourly | Free for anyone, for anything; asks for a credit | Yes | Two days per request |
+| [Elering Live](https://dashboard.elering.ee/en/nps/price) | Estonian price, model input | Open API; "based on NordPool data"; no reuse terms found | **No** | **No** |
+| [Open-Meteo](https://open-meteo.com/) | Weather forecasts | Data CC BY 4.0; free API for non-commercial use | Yes | Yes |
+| [Energy-Charts](https://api.energy-charts.info/) | Private archive on a developer's own computer | FI, SE1, SE3, EE, NO4: private and internal use only. SE4, NO2, DK, DE-LU and others: CC BY 4.0 | **No** | **No** |
+| [ENTSO-E Transparency](https://transparency.entsoe.eu/) | Nothing on the public site; optional locally | Free token. Day-ahead prices are reported to be missing from its CC BY list, so reuse needs the owner's consent. Its own documents could not be opened for this check (HTTP 403) | Not cleared | Not cleared |
+| Nord Pool | Nothing | Commercial licence. Not bought | | |
+| Household consumption (Datahub) | Nothing | Personal data, needs the user's authorisation | | |
+
+## Do you need a key?
+No. The site runs without one. Two keys are optional:
+
+* **Fingrid** (newer grid data than the shipped history): sign up at https://data.fingrid.fi/en/, open your profile and copy the
+  API key. Locally put `FINGRID_API_KEY=...` in `.env`. On Vercel: Project, Settings, Environment Variables, add
+  `FINGRID_API_KEY` as a sensitive variable for Production and Preview, then redeploy.
+* **ENTSO-E** (local archive only; it does not settle the right to publish prices): register at https://transparency.entsoe.eu/, ask
+  transparency@entsoe.eu for "Restful API access" from the registered address, then generate the token in the account settings and
+  put it in `.env` as `ENTSOE_TOKEN=...`. The steps come from third-party guides, since ENTSO-E's help page refused the check.
 
 ## Market-model inputs (R2, verified 2026-12-16)
 * Fingrid: consumption (124), production (74), wind (75), nuclear (188), hydro (191), district-heat CHP (201),
@@ -21,7 +36,7 @@ Checked 2026-12-16. "Verified" means observed in this session; everything else i
   (99.5th percentile of the previous 30 days of measured flow per direction) where no official value exists.
 * Fingrid once-a-day day-ahead forecasts: consumption (165), wind (246), solar (247), published 12:00 EET on D-1
   per the dataset descriptions; stored with `published_at_basis = publication_rule`.
-* Energy-Charts day-ahead prices for SE1, SE3, EE and NO4 (same internal-use licence as FI prices), 2025-01-01 onward.
+* Day-ahead prices for SE1, SE3, EE and NO4: from the sources above on the public site, from Energy-Charts in a private archive.
 
 ## Terrain
 * NOAA ETOPO 2022, 60 arc-second, 54-72N 10-33E, via NOAA OceanWatch ERDDAP (2026-12-22). Free to use and redistribute.
@@ -34,7 +49,6 @@ Checked 2026-12-16. "Verified" means observed in this session; everything else i
 * Fingrid 3-min real-time: interval end + 30 min; settled 15-min series: interval end + 60 min; forecasts: first-seen time (TaseHinta conventions).
 * Open-Meteo forecast endpoint: no issue time returned, so the vintage is keyed by retrieval time.
 
-## Blockers for the product owner
-1. Register for **ENTSO-E** and set `ENTSOE_TOKEN` (Fingrid is done: key read from the git-ignored `.env`).
-2. Decide the price-redistribution route for a public demo (Nord Pool licence, or ENTSO-E terms review).
-3. Open-Meteo commercial subscription if NORDGRID is sold (installer/retailer use case).
+## Open questions
+1. Ask Elering whether its Estonian prices may be shown. Until then the model uses them and the site does not show them.
+2. Commercial use would need new terms for Sähkötin and Open-Meteo, and a price licence.

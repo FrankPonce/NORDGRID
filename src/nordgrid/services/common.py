@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import contextvars
 import os
+import threading
 import uuid
+import zipfile
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from .. import SOLVER_VERSION, __version__
-from ..data.store import Store, iso, utcnow
+from ..data.store import ROOT, Store, iso, utcnow
 
 SCHEMA_VERSION = "1.0"
 ERROR_CODES = (
@@ -45,10 +49,84 @@ def get_store() -> Store:
     pinned = _store_override.get()
     if pinned is not None:
         return pinned
+    if demo_chosen():
+        return _demo_store()
     global _store
     if _store is None:
-        _store = Store()
+        with _store_lock:
+            if _store is None:
+                _store = _open_store()
     return _store
+
+
+def _open_store() -> Store:
+    """The archive in data/, or with NORDGRID_LIVE_DATA=1 a store that fetches real data on demand."""
+    if os.environ.get("NORDGRID_LIVE_DATA") != "1":
+        return Store()
+    from ..data import live
+
+    d = _live_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    if MODELS_ZIP.exists() and not (d / "models").exists():
+        with zipfile.ZipFile(MODELS_ZIP) as z:
+            z.extractall(d)
+    return live.LiveStore(d, ROOT / "deploy" / "grid_history.npz")
+
+
+def _live_dir() -> Path:
+    from ..data.store import DEFAULT_DATA_DIR
+
+    return DEFAULT_DATA_DIR / "live"
+
+
+# The made-up demonstration data, chosen per request with ?data=demo. Never the default where real data exists.
+_demo: contextvars.ContextVar = contextvars.ContextVar("nordgrid_demo", default=False)
+_store_lock = threading.Lock()
+MODELS_ZIP = ROOT / "deploy" / "models.zip"
+DEMO_ZIP = Path(os.environ.get("NORDGRID_DEMO_ZIP", ROOT / "deploy" / "demo_data.zip"))
+
+
+def choose_demo(on: bool) -> None:
+    _demo.set(bool(on) and demo_available())
+
+
+def demo_available() -> bool:
+    """True where a reader can switch between real and demonstration data. A test server has only made-up data."""
+    return DEMO_ZIP.exists() and os.environ.get("NORDGRID_SYNTHETIC_DATA") != "1"
+
+
+def demo_chosen() -> bool:
+    return _demo.get()
+
+
+def _demo_dir() -> Path:
+    from ..data.store import DEFAULT_DATA_DIR
+
+    return DEFAULT_DATA_DIR / "demo"
+
+
+@lru_cache(maxsize=1)
+def _open_demo() -> Store:
+    d = _demo_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(DEMO_ZIP) as z:
+        z.extractall(d)
+    return Store(d)
+
+
+def _demo_store() -> Store:
+    with _store_lock:
+        return _open_demo()
+
+
+def model_dir() -> Path:
+    if demo_chosen():
+        _demo_store()
+        return _demo_dir() / "models"
+    own = _live_dir() / "models"
+    if os.environ.get("NORDGRID_LIVE_DATA") == "1" and own.exists():
+        return own
+    return Path(os.environ.get("NORDGRID_MODEL_DIR", ROOT / "data" / "models"))
 
 
 def set_store(store: Store) -> None:
@@ -101,9 +179,9 @@ def source_refs(store: Store, ids: list[str]) -> list[dict]:
 
 
 def synthetic_server() -> bool:
-    """True on demo and test servers. Declared by the server: the made-up rows imitate the real sources (same ids),
-    so the rows themselves cannot tell."""
-    return os.environ.get("NORDGRID_SYNTHETIC_DATA") == "1"
+    """True for made-up data: the demonstration was chosen, or this is a test server. Declared, because the made-up rows
+    imitate the real sources (same ids), so the rows themselves cannot tell."""
+    return demo_chosen() or os.environ.get("NORDGRID_SYNTHETIC_DATA") == "1"
 
 
 SYNTHETIC_SOURCE = {
@@ -129,11 +207,16 @@ def envelope(
     warns = list(warnings or [])
     if synthetic_server():  # never credit a real provider with made-up numbers
         srcs = [SYNTHETIC_SOURCE] if srcs else []
-        warns.insert(0, "Demo server: prices, flows and grid series are made up. Nothing here is market data.")
+        warns.insert(0, "Demo data: prices, flows and grid series are made up. Nothing here is market data.")
         data_status = data_status and data_status.replace("published", "synthetic")
     if any(s.get("redistribution") == "internal_only" for s in srcs):
         warns.append(
             "Price data source is licensed for private/internal use only; not cleared for public redistribution."
+        )
+    shown = [f"{s['name']} ({s['url']})" for s in srcs if s.get("redistribution") == "display"]
+    if shown:
+        warns.append(
+            f"Prices from {', '.join(shown)}: shown here with their permission. For bulk data ask them, not NORDGRID."
         )
     return {
         "schema_version": SCHEMA_VERSION,

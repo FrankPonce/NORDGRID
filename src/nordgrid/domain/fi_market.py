@@ -95,6 +95,9 @@ def hourly(
 
     With as_of, only values published at or before that instant are visible (point-in-time).
     """
+    n = int((end - start).total_seconds() // 3600)
+    acc, cover = np.zeros(n), np.zeros(n)
+    store.ensure(metric, zone, start, end)
     q = (
         "SELECT interval_start_utc, interval_end_utc, value FROM observations o WHERE metric=? AND zone=? "
         "AND interval_start_utc >= ? AND interval_start_utc < ? AND revision = (SELECT MAX(revision) FROM observations i "
@@ -107,10 +110,11 @@ def hourly(
     if as_of is not None:
         q += " AND published_at <= ?"
         params.append(iso(as_of))
-    n = int((end - start).total_seconds() // 3600)
-    acc, cover = np.zeros(n), np.zeros(n)
     with store.connect() as c:
-        for s, e, v in c.execute(q, params):
+        rows = c.execute(q, params).fetchall() if source else [  # several sources can hold the same hour: take one
+            (r["interval_start_utc"], r["interval_end_utc"], r["value"]) for r in store.observations(metric, zone, start, end, as_of)
+        ]
+        for s, e, v in rows:
             ts = datetime.fromisoformat(s.replace("Z", "+00:00"))
             te = datetime.fromisoformat(e.replace("Z", "+00:00"))
             k = int((ts - start).total_seconds() // 3600)
@@ -148,10 +152,11 @@ class DayResult:
 def load_day(store: Store, day: date) -> dict:
     start = datetime.combine(day, time(0), HEL).astimezone(UTC)
     end = datetime.combine(day + timedelta(days=1), time(0), HEL).astimezone(UTC)
+    store.prefetch_day(start, end)
     d = {m: hourly(store, m, "FI", start, end, "fingrid") for m in FI_SERIES}
-    d["price_FI"] = hourly(store, "da_price", "FI", start, end, "energy_charts")
+    d["price_FI"] = hourly(store, "da_price", "FI", start, end)
     for z in NEIGHBOURS:
-        d[f"price_{z}"] = hourly(store, "da_price", z, start, end, "energy_charts")
+        d[f"price_{z}"] = hourly(store, "da_price", z, start, end)
     d["hours"] = [start + timedelta(hours=k) for k in range(int((end - start).total_seconds() // 3600))]
     return d
 
@@ -462,7 +467,7 @@ def prepare_exante(store: Store, delivery_day: date, origin: datetime) -> dict:
     t0 = datetime.combine(today, time(0), BRU).astimezone(UTC)
     t1 = datetime.combine(today + timedelta(days=1), time(0), BRU).astimezone(UTC)
     for z in NEIGHBOURS:
-        src = hourly(store, "da_price", z, t0, t1, "energy_charts", origin)
+        src = hourly(store, "da_price", z, t0, t1, None, origin)
         out = np.full(T, np.nan)
         for k, h in enumerate(hours):
             hh = h.astimezone(BRU).hour

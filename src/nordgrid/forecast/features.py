@@ -128,6 +128,7 @@ class Series:
 
 
 def _weather(store: Store, start: datetime, end: datetime, as_of: datetime | None) -> dict[str, np.ndarray]:
+    store.ensure_weather(start, end)
     n = int((end - start).total_seconds() // 3600)
     acc = {v: np.zeros(n) for v in FC_VARS}
     wsum = {v: np.zeros(n) for v in FC_VARS}

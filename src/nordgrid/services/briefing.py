@@ -165,9 +165,9 @@ def build(day: str | None = None, as_of: str | None = None) -> dict:
                 src_prices,
             )
         # neighbours and decoupling
-        fi_h = hourly(store, "da_price", "FI", start, end, "energy_charts", now)
-        for z in ("SE1", "SE3", "EE"):
-            zh = hourly(store, "da_price", z, start, end, "energy_charts", now)
+        fi_h = hourly(store, "da_price", "FI", start, end, None, now)
+        for z in (z for z in ("SE1", "SE3", "EE") if z not in store.withheld_prices):
+            zh = hourly(store, "da_price", z, start, end, None, now)
             if not np.isnan(zh).all():
                 _fact(
                     facts,
@@ -339,7 +339,7 @@ def build(day: str | None = None, as_of: str | None = None) -> dict:
     problems = check_text(text, facts, notes)
     if problems:  # the deterministic renderer must always pass its own check
         raise NordgridError("UNAVAILABLE", "Briefing text failed the fact check", {"problems": problems})
-    srcs = source_refs(store, ["energy_charts", "fingrid"])
+    srcs = source_refs(store, [*store.price_sources, "fingrid"])
     return envelope(
         {
             "delivery_day": d.isoformat(),

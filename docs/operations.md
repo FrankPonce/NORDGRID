@@ -1,6 +1,19 @@
 # Running and operating NORDGRID
 
-## With real data
+## Real data in one step
+
+```powershell
+$env:NORDGRID_LIVE_DATA = "1"; uv run nordgrid-api
+```
+
+The server fetches prices from services that allow showing them and reads the shipped Fingrid history, as the public site does.
+`FINGRID_API_KEY` adds the days since that history was built. Add `?data=demo` to an address for the made-up demonstration set.
+
+`uv run --no-sync python tools/build_real_data.py` refreshes the shipped history (`deploy/`) from your archive.
+
+## With your own archive
+
+For forecasts scored over time, research and exports.
 
 ```powershell
 uv sync
@@ -10,7 +23,7 @@ cd apps/web; npm install; npm run dev                # http://localhost:5173
 ```
 
 Secrets such as `FINGRID_API_KEY` and `ENTSOE_TOKEN` are read from the git-ignored `.env` at the repository root.
-The keyless price source is licensed for private use only: do not publish real prices ([data sources](data_sources.md)).
+The archive's price source, Energy-Charts, is for private use: do not publish from it ([data sources](data_sources.md)).
 
 ## Continuous evaluation
 

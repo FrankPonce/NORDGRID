@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Added
+- **Real data on the public site**, and no longer made-up numbers by default: published prices for Finland, SE1, SE3 and NO4,
+  measured demand, generation, flows and carbon intensity, today's and tomorrow's prices, replays from February 2025, and scenarios
+  and forecasts built on them. The made-up set is a choice in the header. Sources are credited where their numbers are shown; raw
+  prices are limited to two days per request. `NORDGRID_LIVE_DATA=1` gives the same on your own computer, without keys (ADR-0012).
 - **One experiment at three scales.** Explore, Simulate and Research replace eight pages. In Simulate, the day, the time, the
   scenario and the example house carry over from market to community to household, and each shows the scenario beside the day as it
   was. Every older address still works.

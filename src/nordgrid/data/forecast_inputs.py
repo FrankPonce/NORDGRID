@@ -106,6 +106,40 @@ def fetch_weather_previous_day2(store: Store, start: date, end: date, http: _Htt
     return total
 
 
+def fetch_weather_points(store: Store, start: date, end: date, client) -> int:
+    """The same previous_day2 values for every point in one request (Open-Meteo accepts lists of coordinates)."""
+    points = list(FC_POINTS)
+    params = {
+        "latitude": ",".join(str(FC_POINTS[p][0][0]) for p in points),
+        "longitude": ",".join(str(FC_POINTS[p][0][1]) for p in points),
+        "start_date": start.isoformat(),
+        "end_date": end.isoformat(),
+        "hourly": ",".join(f"{v}_previous_day2" for v in FC_VARS),
+        "timezone": "UTC",
+        "timeformat": "unixtime",
+    }
+    r = client.get(PREV_RUNS_URL, params=params)
+    r.raise_for_status()
+    sha = store.archive_payload("open_meteo", "/v1/forecast(previous_runs)", params, r.content, r.status_code)
+    rows = []
+    for name, place in zip(points, r.json(), strict=True):
+        h = place["hourly"]
+        for var in FC_VARS:
+            for ts, v in zip(h["time"], h[f"{var}_previous_day2"], strict=True):
+                if v is not None:
+                    valid = datetime.fromtimestamp(ts, UTC)
+                    issued = iso(valid - timedelta(hours=48))
+                    rows.append(
+                        ("open_meteo", "previous_day2", name, var, issued, "previous_runs_day2_rule", iso(valid),
+                         float(v), FC_UNITS[var], issued, sha)
+                    )
+    with store.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        c.executemany("INSERT OR REPLACE INTO forecast_vintages VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
+        c.execute("COMMIT")
+    return len(rows)
+
+
 def fetch_smallscale_solar(store: Store, start: datetime, end: datetime, http: _Http | None = None) -> dict:
     """Fingrid 362, AV06 rows only: surplus kWh and accounting-point count per hour."""
     key = os.environ.get("FINGRID_API_KEY")

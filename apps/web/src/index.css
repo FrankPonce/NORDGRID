@@ -107,7 +107,16 @@ a:hover { color: var(--text); }
 .wide-note { grid-column: 1 / -1; }
 .sheet:focus, .showroom:focus { outline: none; }
 .modes span { cursor: help; }
-.modes .demo { background: transparent; box-shadow: inset 0 0 0 1px var(--text-2); color: var(--text); }
+.data-note { position: relative; padding: 0 !important; cursor: default !important; }
+.data-note > button { height: 100%; padding: 3px 8px; border: 0; border-radius: 3px; background: transparent; box-shadow: inset 0 0 0 1px var(--hair-2); color: var(--text); font: inherit; cursor: pointer; }
+.data-note > button::after { content: ''; display: inline-block; margin-left: 6px; border: 4px solid transparent; border-top-color: currentColor; border-bottom: 0; vertical-align: 2px; }
+.data-note > button.demo { box-shadow: inset 0 0 0 1px var(--solar); color: var(--solar); }
+.data-panel { position: absolute; z-index: 30; right: 0; top: calc(100% + 8px); width: min(400px, 86vw); display: grid; gap: 12px; padding: 16px 18px; font-size: 0.9rem; line-height: 1.5; color: var(--text); background: var(--panel-solid); border: 1px solid var(--hair-2); border-radius: var(--r); box-shadow: var(--shadow); }
+.modes .data-panel span { padding: 0; cursor: auto; }
+.data-sources { display: grid; gap: 8px; }
+.data-sources small, .data-panel > small { display: block; color: var(--text-2); font-size: 0.82rem; }
+.data-switch { justify-self: start; min-height: 28px; }
+.mode-strip .data-panel { right: auto; left: 0; }
 .modes .on { color: var(--bg); background: var(--text-2); font-weight: 500; }
 .view-tools button, .view-tools a { white-space: nowrap; }
 .view-tools a { text-decoration: none; }

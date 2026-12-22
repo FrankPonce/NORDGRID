@@ -75,6 +75,8 @@ export default function MarketView({ reducedMotion, profile, observe, onBrief }:
   const [flat, setFlat] = useState(false)
   const [focus, setFocus] = useState<string | null>(null)
   const [resetKey, setResetKey] = useState(0)
+  const [newest, setNewest] = useState(helsinkiDay(-1)) // published prices reach today or tomorrow, flows only the past
+  useEffect(() => { if (observe && !demo) void api.lastPriceDay().then((d) => d && d > helsinkiDay(-1) && setNewest(d)) }, [observe, demo])
 
   useEffect(() => {
     setScene(null); setErr(null)
@@ -122,7 +124,7 @@ export default function MarketView({ reducedMotion, profile, observe, onBrief }:
   const ghost = sim ? sim.scenario_result.fi_price[Math.min(h, sim.scenario_result.fi_price.length - 1)] : undefined
   return (
     <div className="market">
-      <Insight question={observe ? 'What did electricity cost, and why?' : 'What drives electricity prices?'} insight={sim ? {
+      <Insight question={observe ? (day && day >= helsinkiDay(0) ? 'What does electricity cost, and why?' : 'What did electricity cost, and why?') : 'What drives electricity prices?'} insight={sim ? {
         headline: short
           ? <>With {describe(ran)}, <em className="bad">Finland runs short of power</em> in this model.</>
           : <>With {describe(ran)}, the modelled average price goes from {sim.summary.mean_price_base.toFixed(0)} to <em>{sim.summary.mean_price_scenario.toFixed(0)} €/MWh</em>{impact ? <>, and the day {moreOrLess(impact.change_eur.no_battery)}</> : null}.</>,
@@ -181,7 +183,7 @@ export default function MarketView({ reducedMotion, profile, observe, onBrief }:
       <aside className="receipt market-card" tabIndex={0} aria-label="Finland at this hour">
         <header>
           <h2>Finland, {scene ? scene.hours_local[h] : '…'}</h2>
-          <p>{day ? fmtDate(day) : '…'} · {demo ? 'synthetic prices and flows' : 'published prices, measured flows'}</p>
+          <p>{day ? fmtDate(day) : '…'} · {demo ? 'synthetic prices and flows' : (day && day > helsinkiDay(0) ? 'published prices; flows are not known yet' : 'published prices, measured flows')}</p>
         </header>
         {err && <p className="warn" role="alert">{err.message}{err.nextStep ? ` ${err.nextStep}` : ''}</p>}
         {sim && (
@@ -233,9 +235,9 @@ export default function MarketView({ reducedMotion, profile, observe, onBrief }:
           <span className="token-keys">
             <button aria-label="Previous day" onClick={() => day && x.setDay(shiftDay(day, -1))}><ChevronLeft size={14} /></button>
             {/* one timeline: in Explore the day after the last measured one is the forecast */}
-            {observe && day && day >= helsinkiDay(-1)
+            {observe && day && day >= newest
               ? <button aria-label="Next: the forecast" title="Next: the forecast" onClick={() => go('explore/forecast')}><ChevronRight size={14} /></button>
-              : <button aria-label="Next day" onClick={() => day && x.setDay(shiftDay(day, 1))} disabled={!day || day >= helsinkiDay(-1)}><ChevronRight size={14} /></button>}
+              : <button aria-label="Next day" onClick={() => day && x.setDay(shiftDay(day, 1))} disabled={!day || day >= (observe ? newest : helsinkiDay(-1))}><ChevronRight size={14} /></button>}
           </span>
         </div>
         {observe ? <button className="solve" onClick={() => go('simulate/market')}>Change something about this day<ArrowRight size={14} aria-hidden="true" /></button> : <>

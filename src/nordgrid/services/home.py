@@ -766,6 +766,7 @@ def _sample_days(n_months: int = 12, per_month: tuple[int, ...] = (5, 15, 25)) -
     last = parse_iso(cov["last_interval_end_utc"]).astimezone(HEL).date()
     first = parse_iso(cov["first_interval_start_utc"]).astimezone(HEL).date()
     m_end = last.replace(day=1)  # first day of the current (incomplete) month
+    _load_prices(m_end - timedelta(days=31 * n_months), m_end)
     out = []
     for k in range(1, n_months + 1):
         y, m = m_end.year, m_end.month - k
@@ -789,7 +790,13 @@ def _full_year_days() -> list[tuple[date, int]]:
     last_full = (parse_iso(cov["last_interval_end_utc"]) - timedelta(minutes=1)).astimezone(
         HEL
     ).date() - timedelta(days=1)
+    _load_prices(last_full - timedelta(days=364), last_full)
     return [(last_full - timedelta(days=k), 1) for k in range(364, -1, -1)]
+
+
+def _load_prices(first: date, last: date) -> None:
+    """Ask for a long period at once: a live store would otherwise fetch it day by day."""
+    get_store().ensure("da_price", "FI", _day_bounds(first, 24)[0], _day_bounds(last, 24)[1])
 
 
 INVEST_METHODS = ("sampled_days_v1", "full_year_v1")

@@ -5,8 +5,9 @@ Open items found while building R0–R2, ordered by value. "Needs you" items can
 ## Needs the product owner
 | Item | Why it matters | Notes |
 |---|---|---|
-| Register for an ENTSO-E token | Primary price source; neighbour generation/load for a better market model | Set `ENTSOE_TOKEN` in `.env` |
-| Price redistribution route (Nord Pool licence or ENTSO-E terms) | A public demo with real prices is blocked (Energy-Charts is internal-use only) | |
+| Add `FINGRID_API_KEY` to the Vercel project | Without it the public grid data ends where the shipped history ends | Steps in `docs/data_sources.md` |
+| Ask Elering whether its Estonian prices may be shown | The model uses them; the site hides them | |
+| Register for an ENTSO-E token | Neighbour generation and load for a better market model | Set `ENTSOE_TOKEN` in `.env` |
 | Open-Meteo commercial tier, if sold | Free tier is non-commercial | |
 | Investment sheet default: full-year replay vs sampled estimate | Sampled estimate overstated savings by ~40% for the default house | Full year takes ~75 s per option |
 | Interviews and usability tests (T21, T22) | The spec's largest open risk: nobody outside the project has tried this | 5 to 8 people, renters and house owners |

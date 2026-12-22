@@ -51,7 +51,7 @@ export default function CommunityPage({ house, setHouse, onReset }: { house: Dra
     const f = h.price_freshness, last = (f?.last_interval_end_utc as string | undefined)?.slice(0, 10)
     if (!last) return
     const y = Number(last.slice(0, 4)) - (last.slice(5) < '06-13' ? 1 : 0)
-    if (f.first_interval_start_utc.slice(0, 10) < `${y}-06-11`) setSummer(`${y}-06-12`)
+    if ((f.first_interval_start_utc ?? last).slice(0, 10) < `${y}-06-11`) setSummer(`${y}-06-12`)
   }).catch(() => {}) }, [])
   useEffect(() => { api.communityPresets().then((x) => { setTypes(x.payload.homes); setCar(x.payload.car) }).catch(setErr) }, [])
   const label = (id: string) => id === OWN ? t('Your house') : t(types.find((x) => x.id === id)?.label ?? '…')

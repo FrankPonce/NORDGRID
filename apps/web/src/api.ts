@@ -111,10 +111,22 @@ export class ApiError extends Error {
 let accessToken = ''
 export const setAccessToken = (t: string) => { accessToken = t.trim() }
 
+/** The made-up demonstration data, chosen in the address with ?data=demo. Real data is the default. */
+export const demoAsked = new URLSearchParams(location.search).get('data') === 'demo'
+const at = (path: string) => (demoAsked ? `${path}${path.includes('?') ? '&' : '?'}data=demo` : path)
+
+export type DataInfo = {
+  kind: 'real' | 'demo'; last_grid_day: string | null; demo_available: boolean; withheld_prices: Record<string, string>
+  sources: { id: string; name: string; url: string | null; licence: string; redistribution: string }[]
+}
+export type Health = { synthetic_prices: boolean; data: DataInfo; price_freshness: { stale: boolean; first_interval_start_utc: string | null; last_interval_end_utc: string | null } }
+let asked: Promise<Health> | null = null
+const health = () => (asked ??= fetch(at('/v1/health')).then((r) => r.json() as Promise<Health>).catch((e) => { asked = null; throw e }))
+
 async function call<T>(path: string, init?: RequestInit): Promise<Envelope<T>> {
   let res: Response
   try {
-    res = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}), ...init?.headers } })
+    res = await fetch(at(path), { ...init, headers: { 'Content-Type': 'application/json', ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}), ...init?.headers } })
   } catch {
     throw new ApiError('UNAVAILABLE', 'The NORDGRID API is not reachable.', 'Start it with: uv run nordgrid-api')
   }
@@ -131,9 +143,11 @@ export const api = {
     call<GridForecast>(`/v1/grid/forecast?task=${task}${day ? `&day=${day}` : ''}`),
   shared: (token: string) => call<SharedResult>(`/v1/shared/${encodeURIComponent(token)}`),
   /** Last Helsinki day with a full set of published prices in the archive, or null if unknown. */
-  lastPriceDay: (): Promise<string | null> => fetch('/v1/health').then((r) => r.json())
-    .then((h) => (h.price_freshness?.last_interval_end_utc as string | undefined)?.slice(0, 10) ?? null).catch(() => null),
-  health: () => fetch('/v1/health').then((r) => r.json()),
+  lastPriceDay: (): Promise<string | null> => health().then((h) => h.price_freshness?.last_interval_end_utc?.slice(0, 10) ?? null).catch(() => null),
+  /** Last day whose demand, generation and flows this server can have, or null if it cannot tell. */
+  lastGridDay: (): Promise<string | null> => health().then((h) => h.data?.last_grid_day ?? null).catch(() => null),
+  health,
+  prices: (start: string, end: string) => call<{ intervals: { start_utc: string; end_utc: string; value: number }[] }>(`/v1/market/prices?start=${start}&end=${end}`),
   createScene: (profile: Partial<Profile>, day: string, market_scenario: Ms = null) =>
     call<OptimiseResult>('/v1/scenes', { method: 'POST', body: JSON.stringify({ profile, day, run: true, market_scenario }) }),
   configureAsset: (sceneId: string, assetId: string, parameters: object | null, expectedRevision: number) =>
@@ -234,6 +248,7 @@ export type MarketScene = {
   zones: { FI: { price: (number | null)[]; model_price: (number | null)[]; demand_mw: (number | null)[]; mix_mw: Record<string, (number | null)[]> } } & Record<string, { price: (number | null)[] }>
   flows_mw: Record<string, (number | null)[]>
   capacity_basis: Record<string, string>
+  withheld_prices?: Record<string, string>
 }
 export type SimulateBody = { day: string; wind_scale: number; demand_scale: number; nuclear_outage_mw: number; capacity_scale: Record<string, number> }
 export type SimResult = {

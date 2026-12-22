@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import math
-import os
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -19,7 +18,7 @@ import numpy as np
 from ..data.store import ROOT, iso, utcnow
 from ..forecast import features as F
 from ..forecast import models as M
-from .common import NordgridError, envelope, get_store
+from .common import NordgridError, envelope, get_store, model_dir
 
 TASKS = {
     "demand": {
@@ -35,9 +34,12 @@ TASKS = {
 }
 
 
-@lru_cache(maxsize=8)
 def _model(task: str) -> tuple[M.GBM, str]:
-    base = Path(os.environ.get("NORDGRID_MODEL_DIR", ROOT / "data" / "models"))
+    return _load_model(task, model_dir())
+
+
+@lru_cache(maxsize=8)
+def _load_model(task: str, base: Path) -> tuple[M.GBM, str]:
     d = TASKS[task]["model_dir"]  # written by research/t18_forecast.py --stage test (the deployed variant)
     if (base / d / "card.json").exists():
         g = M.GBM.load(base / d)

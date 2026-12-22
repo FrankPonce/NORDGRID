@@ -10,12 +10,12 @@ merged to `main` once the tests pass.
   Details: `docs/requirements_traceability.md`. Open items: `docs/backlog.md`. Findings: `docs/results.md`.
 - The worker runs every 15 minutes as the Windows task `NORDGRID-worker` (`scripts/install_worker_task.ps1`, log
   `data/logs/worker.log`). The live forecast record starts on 2026-12-22.
-- Direction of the look is settled (control-room twin, DESIGN.md). The redesign is finished; next are data licensing, prospective
+- Direction of the look is settled (control-room twin, DESIGN.md). The redesign is finished; next are prospective
   benchmarking, validation and tests with people.
 
 ## Rules that are easy to break
-- Energy-Charts prices are for private use. Never publish real prices, or images that show them. Anything public runs on the
-  synthetic server (`python -m nordgrid.devtools.e2e_server`). `docs/contact-sheet.png` is made from it.
+- Energy-Charts prices, and so the archive in `data/`, are for private use. Anything public uses `NORDGRID_LIVE_DATA=1`, whose
+  sources allow showing prices (ADR-0012), or the synthetic server (`python -m nordgrid.devtools.e2e_server`). Never commit prices.
 - `uv run` without `--no-sync` removes the forecast extra. Use `uv run --no-sync ...` or `uv sync --extra forecast`.
 - `reports/` holds real prices and is ignored on purpose.
 - Every number on the lab page comes from `research/results/*.json`. Rerun the experiment; do not edit the file.
@@ -30,8 +30,10 @@ merged to `main` once the tests pass.
 ## Public demo (Vercel)
 
 - https://nord-grid.vercel.app, project `nordgrid`, production branch `main`: a push to `main` redeploys it.
-- `api/index.py` forces the made-up data in `deploy/demo_data.zip`. Real prices must never be deployed (licence).
+- `api/index.py` serves real data through `data/live.py`; `?data=demo` chooses the made-up set in `deploy/demo_data.zip`.
+- Grid history ships in `deploy/grid_history.npz`. Newer days need `FINGRID_API_KEY` in the project's settings; otherwise refresh the
+  file with `tools/build_real_data.py` and push.
 - After a schema or fixture change: `uv run --extra forecast python tools/build_demo_data.py`, then commit the zip.
 - Each server instance keeps its own scenes in temporary storage. The web app rebuilds a scene that has vanished.
 - No access keys exist there, so alerts, private profiles and share links cannot be created.
-- Browser tests against it: `PW_BASE_URL=https://nord-grid.vercel.app npx playwright test --workers=2`.
+- Browser tests against it: the test days are in the made-up set, so they run against the synthetic server only.

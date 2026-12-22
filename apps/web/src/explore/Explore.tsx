@@ -2,12 +2,12 @@
 // day on the map by the same services the experiments use, and every number says what kind of number it is.
 import { ArrowRight, Pause, Play } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { api, type GridForecast, type HouseholdImpact, type MarketScene, type Profile } from '../api'
+import { api, demoAsked, type DataInfo, type GridForecast, type HouseholdImpact, type MarketScene, type Profile } from '../api'
 import { ASIS, toMarket, useExperiment, type Scenario } from '../experiment'
 import { useT } from '../i18n'
 import { mean, peakHour } from '../insight'
 import { go, type Place } from '../route'
-import { forecastDay } from '../start'
+import { forecastDay, helsinkiDay, shiftDay } from '../start'
 
 const Market3D = lazy(() => import('../market/Market3D'))
 
@@ -24,7 +24,26 @@ export function Kind({ of }: { of: 'Published' | 'Forecast' | 'Simulated' | 'Syn
   return <span className={`kind is-${of.toLowerCase()}`}>{t(of)}</span>
 }
 
-export default function Explore({ gl, demo, reducedMotion, profile, onBrief }: { gl: boolean; demo: boolean; reducedMotion: boolean; profile: Partial<Profile>; onBrief: () => void }) {
+/** Averages of today's and tomorrow's published prices and the price right now, in EUR/MWh. */
+function usePricesNow(on: boolean) {
+  const [v, setV] = useState<{ now: number | null; today: number | null; tomorrow: number | null } | null>(null)
+  useEffect(() => {
+    if (!on) return
+    let live = true
+    const day = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Helsinki' }).format(new Date(iso))
+    const a = helsinkiDay(0), start = `${shiftDay(a, -1)}T21:00:00Z` // before midnight in Finland all year round; the days are cut below
+    api.prices(start, `${shiftDay(a, 1)}T22:00:00Z`).then(({ payload }) => {
+      if (!live) return
+      const of = (d: string) => mean(payload.intervals.filter((i) => day(i.start_utc) === d).map((i) => i.value))
+      const t = Date.now()
+      setV({ now: payload.intervals.find((i) => Date.parse(i.start_utc) <= t && t < Date.parse(i.end_utc))?.value ?? null, today: of(a), tomorrow: of(shiftDay(a, 1)) })
+    }).catch(() => {})
+    return () => { live = false }
+  }, [on])
+  return v
+}
+
+export default function Explore({ gl, demo, info, reducedMotion, profile, onBrief }: { gl: boolean; demo: boolean; info: DataInfo | null; reducedMotion: boolean; profile: Partial<Profile>; onBrief: () => void }) {
   const { t, num, eur, date, time } = useT()
   const x = useExperiment()
   const [scene, setScene] = useState<MarketScene | null>(null)
@@ -50,6 +69,7 @@ export default function Explore({ gl, demo, reducedMotion, profile, onBrief }: {
     forecastDay().then((d) => api.gridForecast('demand', d)).then((r) => live && setF(r.payload)).catch(() => {})
     return () => { live = false }
   }, [])
+  const now = usePricesNow(!demo && info != null)
   const n = scene?.hours_utc.length ?? 24
   useEffect(() => { // the day goes by slowly behind the text; WCAG 2.2.2: it can be paused
     if (!playing || !scene) return
@@ -80,7 +100,10 @@ export default function Explore({ gl, demo, reducedMotion, profile, onBrief }: {
     x.setScenario({ ...ASIS, ...e.scenario })
     go(e.to)
   }
-  const href = (e: (typeof EXPERIMENTS)[number]) => `/${e.scenario ? `?${new URLSearchParams(Object.entries(e.scenario).map(([k, v]) => [k, String(v)]))}` : ''}#${e.to}`
+  const href = (e: (typeof EXPERIMENTS)[number]) => {
+    const q = new URLSearchParams({ ...(demoAsked ? { data: 'demo' } : {}), ...Object.fromEntries(Object.entries(e.scenario ?? {}).map(([k, v]) => [k, String(v)])) })
+    return `/${q.size ? `?${q}` : ''}#${e.to}`
+  }
 
   // the experiment under the pointer shows on the map: its price as an outline on Finland
   const sim = near && near !== 'battery' ? found[near] : null
@@ -110,6 +133,8 @@ export default function Explore({ gl, demo, reducedMotion, profile, onBrief }: {
         <p className="one-way">{t('A market scenario reaches homes and communities as a change in price. They do not change the market back.')} <a href="#research" onClick={() => sessionStorage.setItem('to', 'connected')}>{t('What is connected')}</a></p>
         <h2>{t('Or look first')}</h2>
         <ul className="looks">
+          {!demo && <li><a href="#explore/day" onClick={() => x.setDay(now?.tomorrow != null ? helsinkiDay(1) : helsinkiDay(0))}>{t('Prices today and tomorrow')}</a> <Kind of="Published" />
+            <span>{now ? [now.now != null && t('Now {x} €/MWh.', { x: num(now.now) }), now.today != null && t('Today averages {x}.', { x: num(now.today) }), now.tomorrow != null ? t('Tomorrow averages {x}.', { x: num(now.tomorrow) }) : t('Tomorrow’s prices come out at about 14.')].filter(Boolean).join(' ') : t('The auction’s prices for every quarter-hour.')}</span></li>}
           <li><a href="#explore/day">{t('A day as it was')}</a> <Kind of={demo ? 'Synthetic' : 'Published'} />
             <span>{scene && avg != null ? t('On {d} Finland averaged {x} €/MWh.', { d: date(scene.day), x: num(avg) }) : t('Prices, flows and generation, hour by hour.')}</span></li>
           <li><a href="#explore/forecast">{t('The forecast')}</a> <Kind of="Forecast" />
@@ -120,7 +145,7 @@ export default function Explore({ gl, demo, reducedMotion, profile, onBrief }: {
       </div>
       {scene && <p className="stage-note">
         {gl && <button className="tok" onClick={() => setPlaying(!playing)} aria-label={t(playing ? 'Pause the day' : 'Play the day')}>{playing ? <Pause size={14} /> : <Play size={14} />}</button>}
-        <span><Kind of={demo ? 'Synthetic' : 'Published'} /> {date(scene.day)}, {scene.hours_local[h]}. {shown ? t('Outline on Finland: the scenario’s average price.') : t('Brighter land = dearer electricity.')} <small>{t('Terrain: NOAA ETOPO 2022.')} {t('Town lights and floodlights: an illustration, not data.')}</small></span>
+        <span><Kind of={demo ? 'Synthetic' : 'Published'} /> {date(scene.day)}, {scene.hours_local[h]}. {shown ? t('Outline on Finland: the scenario’s average price.') : t('Brighter land = dearer electricity.')} <small>{info?.kind === 'real' && <>{t('Prices')}: {info.sources.filter((s) => s.redistribution === 'display').map((s, i) => <span key={s.id}>{i > 0 && ', '}<a href={s.url ?? undefined} target="_blank" rel="noreferrer">{s.name}</a></span>)}. {t('Grid data')}: <a href="https://data.fingrid.fi/en/" target="_blank" rel="noreferrer">Fingrid</a>, CC BY 4.0. </>}{t('Terrain: NOAA ETOPO 2022.')} {t('Town lights and floodlights: an illustration, not data.')}</small></span>
       </p>}
     </main>
   )
