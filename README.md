@@ -1,10 +1,10 @@
 <div align="center">
 
-<a href="https://nordgrid-chi.vercel.app"><img src="docs/images/banner.jpg" alt="NORDGRID. Understand energy. Simulate decisions. A miniature village at night, with homes sharing power over glowing cables." width="100%"></a>
+<a href="https://nord-grid.vercel.app"><img src="docs/images/banner.jpg" alt="NORDGRID. Understand energy. Simulate decisions. A miniature village at night, with homes sharing power over glowing cables." width="100%"></a>
 
 <br>
 
-[![Live demo](https://img.shields.io/badge/live%20demo-nordgrid--chi.vercel.app-22e1cf?style=for-the-badge&labelColor=070b10)](https://nordgrid-chi.vercel.app)
+[![Live demo](https://img.shields.io/badge/live%20demo-nord--grid.vercel.app-22e1cf?style=for-the-badge&labelColor=070b10)](https://nord-grid.vercel.app)
 [![CI](https://img.shields.io/github/actions/workflow/status/FrankPonce/NORDGRID/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=070b10&color=22e1cf)](https://github.com/FrankPonce/NORDGRID/actions/workflows/ci.yml)
 ![Status](https://img.shields.io/badge/status-research%20prototype-f5a83b?style=for-the-badge&labelColor=070b10)
 <br>
@@ -14,7 +14,7 @@
 [![Licence](https://img.shields.io/badge/licence-MIT-e8eef3?style=for-the-badge&labelColor=070b10)](LICENSE)
 ![Languages](https://img.shields.io/badge/english-suomi-e8eef3?style=for-the-badge&labelColor=070b10)
 
-[**▶ Live demo**](https://nordgrid-chi.vercel.app) · [**Overview**](#-overview) · [**What you can ask**](#-what-you-can-ask) · [**Results**](#-results) · [**How it works**](#%EF%B8%8F-how-it-works) · [**Quickstart**](#-quickstart) · [**For agents**](#-for-agents-and-scripts) · [**Repo map**](#%EF%B8%8F-repository-map) · [**Data**](#-data-and-credits)
+[**▶ Live demo**](https://nord-grid.vercel.app) · [**Overview**](#-overview) · [**What you can ask**](#-what-you-can-ask) · [**Results**](#-results) · [**How it works**](#%EF%B8%8F-how-it-works) · [**Quickstart**](#-quickstart) · [**For agents**](#-for-agents-and-scripts) · [**Repo map**](#%EF%B8%8F-repository-map) · [**Data**](#-data-and-credits)
 
 </div>
 
@@ -33,18 +33,18 @@ when to charge a battery, whether it ever pays back, and what neighbours gain by
 | **Problem** | Power prices now change every 15 minutes, and advice about batteries, solar and contracts rarely shows its assumptions or how often it has been right. |
 | **Approach** | Model the market, the forecasts and the home in one place. Solve each decision exactly, check the plan with separate code, and show the assumptions beside the result. |
 | **The twist** | People, the REST API and AI agents call the same services, so all three get the same numbers. |
-| **Live** | [nordgrid-chi.vercel.app](https://nordgrid-chi.vercel.app), on made-up prices because the real ones may not be republished. Its Research lab page shows real results. |
+| **Live** | [nord-grid.vercel.app](https://nord-grid.vercel.app), on made-up prices because the real ones may not be republished. Its Research lab page shows real results. |
 | **Status** | Working research prototype. Advisory only: it controls no devices, and the savings it shows are simulations. |
 | **Built by** | [Frank Ponce](https://github.com/FrankPonce) · [frankponce.dev](https://frankponce.dev) |
 | **Stack** | Python 3.12 · FastAPI · HiGHS (LP and MILP) · LightGBM · SQLite · MCP · React 19 · TypeScript · React Three Fiber · Blender · Playwright · uv · Vercel |
 
 | The market on real terrain | One house, one day |
 |---|---|
-| [![Market page: zone prices and flows between Finland, Sweden, Norway and Estonia on a 3D map](docs/images/market.jpg)](https://nordgrid-chi.vercel.app/#market) | [![Household page: a 3D house inside a ring of the day's prices, showing when to charge the battery](docs/images/home.jpg)](https://nordgrid-chi.vercel.app/#home) |
+| [![Market page: zone prices and flows between Finland, Sweden, Norway and Estonia on a 3D map](docs/images/market.jpg)](https://nord-grid.vercel.app/#market) | [![Household page: a 3D house inside a ring of the day's prices, showing when to charge the battery](docs/images/home.jpg)](https://nord-grid.vercel.app/#home) |
 | **A village that shares** | **What if the wind doubled?** |
-| [![Community page: six homes at night sharing a battery, solar roof and car chargers](docs/images/village-evening.jpg)](https://nordgrid-chi.vercel.app/#community) | [![Market scenario: twice the wind, with the new prices and the effect on one house's bill](docs/images/scenario.jpg)](https://nordgrid-chi.vercel.app/#market) |
+| [![Community page: six homes at night sharing a battery, solar roof and car chargers](docs/images/village-evening.jpg)](https://nord-grid.vercel.app/#community) | [![Market scenario: twice the wind, with the new prices and the effect on one house's bill](docs/images/scenario.jpg)](https://nord-grid.vercel.app/#market) |
 | **Does a battery pay back?** | **What the research says** |
-| [![Investment page: three battery sizes compared, with none of them paying back](docs/images/showroom.jpg)](https://nordgrid-chi.vercel.app/#home) | [![Research lab page: experiments with their answers](docs/images/lab.jpg)](https://nordgrid-chi.vercel.app/#lab) |
+| [![Investment page: three battery sizes compared, with none of them paying back](docs/images/showroom.jpg)](https://nord-grid.vercel.app/#home) | [![Research lab page: experiments with their answers](docs/images/lab.jpg)](https://nord-grid.vercel.app/#lab) |
 
 <sub>Screenshots use synthetic demo data, except the Research lab, whose results are real. Terrain: NOAA ETOPO 2022.</sub>
 

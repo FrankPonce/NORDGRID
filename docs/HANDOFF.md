@@ -25,9 +25,9 @@ Read this first if you are picking up. Work happens on branches and reaches `mai
 
 ## Public demo (Vercel)
 
-- https://nordgrid-chi.vercel.app, project `nordgrid`, production branch `main`: a push to `main` redeploys it.
+- https://nord-grid.vercel.app, project `nordgrid`, production branch `main`: a push to `main` redeploys it.
 - `api/index.py` forces the made-up data in `deploy/demo_data.zip`. Real prices must never be deployed (licence).
 - After a schema or fixture change: `uv run --extra forecast python tools/build_demo_data.py`, then commit the zip.
 - Each server instance keeps its own scenes in temporary storage. The web app rebuilds a scene that has vanished.
 - No access keys exist there, so alerts, private profiles and share links cannot be created.
-- Browser tests against it: `PW_BASE_URL=https://nordgrid-chi.vercel.app npx playwright test --workers=2`.
+- Browser tests against it: `PW_BASE_URL=https://nord-grid.vercel.app npx playwright test --workers=2`.
