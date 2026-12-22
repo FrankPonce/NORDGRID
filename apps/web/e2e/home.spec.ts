@@ -72,8 +72,8 @@ test('investment showroom compares options, flags payback and keeps a table view
   await dialog.getByRole('button', { name: 'Less installed price of option 1' }).click()  // 4000 -> 3750 €
   await dialog.getByRole('button', { name: 'Compare options' }).click()
   await expect(dialog.locator('.verdict-flag')).toHaveCount(3, { timeout: 30_000 })
-  await expect(dialog.getByText('Sampled estimate.')).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'Replay every day of the last year' })).toBeVisible()
+  await expect(dialog.getByText('Every day of the last year.')).toBeVisible()
+  await expect(dialog.getByText('If it knew the future')).toBeVisible()
   // the flag states the API's payback figure for that option
   const api = (await (await request.post('/v1/home/investments', { data: { profile: { ...PROFILE, battery: null }, options: [
     { label: '5 kWh', capex_eur: 3750, battery: { capacity_kwh: 5, max_charge_kw: 3, max_discharge_kw: 3, reserve_kwh: 1 } }] } })).json()).payload

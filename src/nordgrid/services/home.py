@@ -19,13 +19,15 @@ import numpy as np
 from pydantic import ValidationError
 
 from ..data.store import iso, parse_iso, utcnow
-from ..domain import flex
+from ..domain import controller, flex
+from ..domain.checker import check_schedule
 from ..domain.evaluate import PolicyResult, evaluate
 from ..domain.models import Battery, HouseholdProfile
 from ..domain.optimiser import InfeasibleError
-from ..domain.policies import POLICIES, POLICY_LABELS, SHIFT_ONLY, run_policy
-from ..domain.problem import Problem
-from ..domain.synthetic import SYNTHETIC_CLEARNESS, load_profile_kw, solar_profile_kw
+from ..domain.policies import POLICIES, POLICY_LABELS, SHIFT_ONLY, policy_setpoints, run_policy, simulate
+from ..domain.problem import Problem, Schedule
+from ..domain.synthetic import SYNTHETIC_CLEARNESS, disturbance, load_profile_kw, solar_profile_kw
+from ..domain.tariff import build_ledger
 from . import scenario as scenario_link
 from .common import NordgridError, can_see, envelope, get_store, new_id, owner, source_refs
 
@@ -209,10 +211,12 @@ def build_problem(
     as_of: datetime | None = None,
     e0_kwh: float | None = None,
     extra_prices: list[dict] | None = None,
+    rows: list[dict] | None = None,
 ) -> tuple[Problem, list[str]]:
-    """extra_prices: committed forecasts for intervals without a published price (Forecast mode only)."""
+    """extra_prices: committed forecasts for intervals without a published price (Forecast mode only). rows: prices already read."""
     store = get_store()
-    rows = store.observations("da_price", "FI", start, end, as_of=as_of)
+    if rows is None:
+        rows = store.observations("da_price", "FI", start, end, as_of=as_of)
     if extra_prices:
         have = {r["interval_start_utc"] for r in rows}
         rows = sorted(
@@ -758,30 +762,6 @@ def backtest(profile: dict | HouseholdProfile, start_day: str, end_day: str) -> 
 
 
 # ---------------------------------------------------------------- investment
-def _sample_days(n_months: int = 12, per_month: tuple[int, ...] = (5, 15, 25)) -> list[tuple[date, int]]:
-    """Sample days from the last n complete months with archived prices. Returns (day, days_in_month)."""
-    cov = get_store().coverage("da_price", "FI")
-    if not cov["last_interval_end_utc"]:
-        raise NordgridError("UNAVAILABLE", "No archived prices")
-    last = parse_iso(cov["last_interval_end_utc"]).astimezone(HEL).date()
-    first = parse_iso(cov["first_interval_start_utc"]).astimezone(HEL).date()
-    m_end = last.replace(day=1)  # first day of the current (incomplete) month
-    _load_prices(m_end - timedelta(days=31 * n_months), m_end)
-    out = []
-    for k in range(1, n_months + 1):
-        y, m = m_end.year, m_end.month - k
-        while m <= 0:
-            m += 12
-            y -= 1
-        ms = date(y, m, 1)
-        nxt = date(y + (m // 12), m % 12 + 1, 1)
-        if ms < first:
-            break
-        dim = (nxt - ms).days
-        out += [(date(y, m, d), dim) for d in per_month]
-    return sorted(out)
-
-
 def _full_year_days() -> list[tuple[date, int]]:
     """The last 365 complete local days with archived prices (weight 1 each)."""
     cov = get_store().coverage("da_price", "FI")
@@ -799,7 +779,89 @@ def _load_prices(first: date, last: date) -> None:
     get_store().ensure("da_price", "FI", _day_bounds(first, 24)[0], _day_bounds(last, 24)[1])
 
 
-INVEST_METHODS = ("sampled_days_v1", "full_year_v1")
+INVEST_LABELS = {
+    "optimised": "Planned from published prices, without hindsight",
+    "self_consumption": POLICY_LABELS["self_consumption"],
+    "perfect": "Knowing the whole year in advance (upper bound)",
+    "no_battery": POLICY_LABELS["no_battery"],
+}
+REPLAY_DAYS = 365
+MIN_REPLAY_DAYS = 28
+OWN_USE_W = 20.0  # HTW Berlin measured 4 to 64 W in its 2026 battery inspection
+
+
+def _year(p: HouseholdProfile, step_h: float) -> dict:
+    """The last 365 complete local days with published prices, at one step length, as the controller will live them."""
+    cov = get_store().coverage("da_price", "FI")
+    if not cov["last_interval_end_utc"]:
+        raise NordgridError("UNAVAILABLE", "No archived prices")
+    last = (parse_iso(cov["last_interval_end_utc"]) - timedelta(minutes=1)).astimezone(HEL).date() - timedelta(days=1)
+    first = max(
+        last - timedelta(days=REPLAY_DAYS - 1),
+        parse_iso(cov["first_interval_start_utc"]).astimezone(HEL).date(),
+    )
+    _load_prices(first, last)
+    by_day: dict[date, list] = {}
+    for r in get_store().observations("da_price", "FI", _day_bounds(first, 24)[0], _day_bounds(last, 24)[1]):
+        by_day.setdefault(parse_iso(r["interval_start_utc"]).astimezone(HEL).date(), []).append(r)
+    parts: dict[str, list] = {k: [] for k in ("starts", "load", "pv", "price")}
+    skipped, sids, days = [], set(), 0
+    for k in range((last - first).days + 1):
+        d = first + timedelta(days=k)
+        try:  # days without complete published prices (or without imported use) are skipped, never imputed
+            q, ids = build_problem(p, *_day_bounds(d, 24), rows=by_day.get(d, []))
+        except NordgridError:
+            skipped.append(d.isoformat())
+            continue
+        q = q.without_planning()
+        days, sids = days + 1, sids | set(ids)
+        m = round(step_h / q.dt_h) if step_h >= q.dt_h else 0
+        r = round(q.dt_h / step_h) if step_h < q.dt_h else 1
+
+        def fit(x, m=m, r=r):
+            return x.reshape(-1, m).mean(axis=1) if m else np.repeat(x, r)
+
+        a = q.starts_utc[0]
+        n = round(q.n * q.dt_h / step_h)
+        parts["starts"] += [a + timedelta(hours=step_h * i) for i in range(n)]
+        for name, x in (("load", q.load_kw), ("pv", q.pv_kw), ("price", q.spot_eur_mwh)):
+            parts[name].append(fit(x))
+    if days < MIN_REPLAY_DAYS:
+        raise NordgridError(
+            "UNAVAILABLE",
+            f"Only {days} complete day(s) of prices and use; an investment estimate needs {MIN_REPLAY_DAYS}",
+            hint="Import a longer consumption file, or use the synthetic profile.",
+        )
+    starts = parts["starts"]
+    local = [t.astimezone(HEL) for t in starts]
+    day = np.array([t.date().toordinal() for t in local])
+    load, pv, price = (np.concatenate(parts[k]) for k in ("load", "pv", "price"))
+    sun_seen = pv
+    use, sun = disturbance(day, np.array([t.hour for t in local]))
+    pv = np.minimum(pv * sun, p.solar.capacity_kwp)
+    if p.consumption.source != "csv":  # a measured file already has its own irregular days
+        load = load * use
+    back = round(24 / step_h)
+    seen = np.full(len(load), float(load.mean()))
+    for i in range(back, len(load)):
+        seen[i] = load[max(i % back, i - 7 * back) : i : back].mean()
+    return {
+        "starts": starts, "day": day, "hour": np.array([t.hour for t in local]), "load": load, "pv": pv,
+        "price": price, "load_seen": seen, "sun_seen": sun_seen, "skipped": skipped, "days": days,
+        "source_ids": sorted(sids), "month": [f"{t.year}-{t.month:02d}" for t in local], "step_h": step_h,
+    }  # fmt: skip
+
+
+def _bills(y: dict, p: Problem, s: Schedule) -> dict[str, float]:
+    """What the household pays each month: no wear and no other cost that is not on a bill."""
+    out, m = {}, np.array(y["month"])
+    for k in dict.fromkeys(y["month"]):
+        w = m == k
+        led = build_ledger(
+            p.tariff, p.spot_eur_mwh[w], p.dt_h, s.import_kw[w], s.export_kw[w], s.discharge_kw[w], 0.0, 0.0, 0.0
+        )
+        out[k] = led.total_eur
+    return out
 
 
 def compare_investments(
@@ -809,120 +871,123 @@ def compare_investments(
     discount_rate: float = 0.04,
     annual_savings_degradation: float = 0.02,
     price_escalation: float = 0.0,
-    method: str = "sampled_days_v1",
+    step_h: float = 0.25,
     progress: Callable[[float], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
 ) -> dict:
-    if method not in INVEST_METHODS:
-        raise NordgridError("INVALID_INPUT", f"method must be one of {INVEST_METHODS}")
-    full = method == "full_year_v1"
+    """Replay the last year with and without each option. The battery never sees the future (domain/controller.py)."""
     p = _validate(profile)
     if not 1 <= len(options) <= MAX_INVEST_OPTIONS:
         raise NordgridError("INVALID_INPUT", f"Provide 1..{MAX_INVEST_OPTIONS} options")
     if not (1 <= lifetime_years <= 30 and -0.05 <= discount_rate <= 0.3):
         raise NordgridError("INVALID_INPUT", "lifetime_years 1..30, discount_rate -0.05..0.30")
-    sample_all = _full_year_days() if full else _sample_days()
-    sample, skipped = [], []
-    n_pass = 2 + len(options or [])  # availability check + reference + one per option
-    for k, (d, dim) in enumerate(
-        sample_all
-    ):  # days without complete published prices are skipped, never imputed
-        if cancelled and cancelled():
-            raise JobCancelled()
-        if progress and k % 10 == 0:
-            progress(k / (len(sample_all) * n_pass))
-        try:
-            build_problem(p, *_day_bounds(d, 24))
-            sample.append((d, dim))
-        except NordgridError:
-            skipped.append(d.isoformat())
-    if len(sample) < 3:
-        raise NordgridError("UNAVAILABLE", "Not enough archived price history for an investment estimate")
-    months = sorted({(d.year, d.month) for d, _ in sample})
-    n_opts = sum(1 for o in options if isinstance(o, dict))
-    total = len(sample) * (2 + n_opts)
-    done = [len(sample)]  # the availability pass is already complete
-
-    def tick() -> None:
-        if cancelled and cancelled():
-            raise JobCancelled()
-        done[0] += 1
-        if progress:
-            progress(min(0.99, done[0] / max(1, total)))
-
-    reference = p.model_copy(update={"battery": None})
-    ref = _rolling(reference, [d for d, _ in sample], ("no_battery",), carry_soc=False, tick=tick)
-    ref_day = {r["day"]: r["no_battery"] for r in ref["per_day"]}
-    results = []
+    todo = []
     for opt in options:
         label = str(opt.get("label") or "option")[:60]
         try:
             capex = float(opt["capex_eur"])
             bat = Battery.model_validate(opt["battery"]) if opt.get("battery") else None
             add_pv = float(opt.get("solar_kwp_added", 0.0))
-        except (KeyError, ValueError, ValidationError) as e:
+            own_w = float(opt.get("own_use_w", OWN_USE_W)) if bat else 0.0
+        except (KeyError, TypeError, ValueError, ValidationError) as e:
             raise NordgridError(
                 "INVALID_INPUT", f"Option '{label}': needs capex_eur and battery/solar_kwp_added ({e})"
             ) from e
-        if capex < 0 or add_pv < 0:
-            raise NordgridError("INVALID_INPUT", f"Option '{label}': negative capex or solar")
-        cand = p.model_copy(
-            update={
-                "battery": bat,
-                "solar": p.solar.model_copy(update={"capacity_kwp": p.solar.capacity_kwp + add_pv}),
-            }
-        )
-        pols = ("optimised", "self_consumption") if bat else ("no_battery",)
-        roll = _rolling(cand, [d for d, _ in sample], pols, carry_soc=full, tick=tick)
+        if capex < 0 or add_pv < 0 or not 0 <= own_w <= 1000:
+            raise NordgridError("INVALID_INPUT", f"Option '{label}': capex, solar and own_use_w must not be negative")
+        todo.append((label, capex, bat, add_pv, own_w))
+
+    def tick(f: float) -> None:
+        if cancelled and cancelled():
+            raise JobCancelled()
+        if progress:
+            progress(min(0.99, f))
+
+    tick(0.0)
+    y = _year(p, step_h)
+    scale = REPLAY_DAYS / y["days"]
+
+    def problem(bat: Battery | None, add_pv: float, own_w: float) -> tuple[Problem, np.ndarray, np.ndarray]:
+        grow = 1.0
+        pv, sun = y["pv"], y["sun_seen"]
+        if add_pv:
+            if p.solar.capacity_kwp > 0:
+                grow = 1 + add_pv / p.solar.capacity_kwp
+                pv, sun = pv * grow, sun * grow
+            else:
+                sun = solar_profile_kw(
+                    y["starts"], step_h, p.solar.model_copy(update={"capacity_kwp": add_pv}), p.location
+                )
+                pv = np.minimum(sun * disturbance(y["day"], y["hour"])[1], add_pv)
+        own = own_w / 1000
+        q = Problem(y["starts"], step_h, y["load"] + own, pv, y["price"], bat, p.grid, p.tariff)
+        return q, y["load_seen"] + own, sun
+
+    q0, _, _ = problem(None, 0.0, 0.0)
+    ref = _bills(y, q0, simulate(q0, np.zeros(q0.n), "no_battery"))
+    results = []
+    for k, (label, capex, bat, add_pv, own_w) in enumerate(todo):
+        q, load_seen, sun_seen = problem(bat, add_pv, own_w)
         by_policy = {}
-        for pol in pols:
-            annual = 0.0
-            monthly = {}
-            for y, m in months:
-                rows = [
-                    (r, dim)
-                    for (d, dim), r in zip(sample, roll["per_day"], strict=True)
-                    if (d.year, d.month) == (y, m)
-                ]
-                if full:  # every day simulated: sum, no scaling
-                    month_sum = float(sum(ref_day[r["day"]] - r[pol] for r, _ in rows))
-                else:  # sampled: monthly mean daily saving x days in month
-                    month_sum = float(np.mean([ref_day[r["day"]] - r[pol] for r, _ in rows])) * rows[0][1]
-                monthly[f"{y}-{m:02d}"] = round(month_sum, 3)
-                annual += month_sum
-            if not full:
-                annual *= 12 / len(months)
+        for i, pol in enumerate(("optimised", "self_consumption", "perfect") if q.has_battery else ("no_battery",)):
+            tick((k + (i + 1) / 4) / len(todo))
+            if pol == "optimised":
+                sp = controller.replay(q, y["day"], y["hour"], load_seen, sun_seen)
+            elif pol == "perfect":
+                sp = controller.replay_perfect(q)
+            else:
+                sp = policy_setpoints(q, pol)
+            follow = pol == "self_consumption" or not (bat and bat.allow_export_from_battery)
+            s = simulate(q, sp, pol, load_following_discharge=follow)
+            broken = check_schedule(q, s)
+            if broken:  # never report money from an impossible schedule
+                raise NordgridError(
+                    "INFEASIBLE",
+                    f"Option '{label}': the replay violates physical limits",
+                    {"violations": [v.as_dict() for v in broken[:10]]},
+                    "Raise the grid connection limit or lower the use.",
+                )
+            bills = _bills(y, q, s)
+            monthly = {m: round(ref[m] - bills[m], 3) for m in ref}
+            annual = (sum(ref.values()) - sum(bills.values())) * scale
             by_policy[pol] = {
-                "label": POLICY_LABELS[pol],
+                "label": INVEST_LABELS[pol],
                 "annual_savings_eur": round(annual, 2),
                 "monthly_savings_eur": monthly,
+                "discharged_kwh_per_year": round(float(s.discharge_kw.sum()) * step_h * scale, 1),
                 **_finance(
                     capex, annual, lifetime_years, discount_rate, annual_savings_degradation, price_escalation
                 ),
             }
+        own_kwh = own_w * 8.76
         results.append(
             {
                 "label": label,
                 "capex_eur": capex,
                 "battery": bat.model_dump() if bat else None,
                 "solar_kwp_added": add_pv,
+                "own_use_w": own_w,
+                "own_use_eur_per_year": round(own_kwh * float(q.buy.mean()), 2),
                 "by_policy": by_policy,
             }
         )
+    first, last = y["starts"][0].astimezone(HEL).date(), y["starts"][-1].astimezone(HEL).date()
+    measured = p.consumption.source == "csv"
     payload = {
         "options": results,
         "method": {
-            "id": method,
+            "id": "year_without_hindsight_v1",
             "description": (
-                f"All {len(sample)} complete days of the last 365 with archived FI day-ahead prices, solved day by day "
-                "with battery charge carried overnight; daily savings summed (no scaling)."
-                if full
-                else f"{len(sample)} sampled days ({', '.join(str(d) for d in (5, 15, 25))} of each month) over "
-                f"{len(months)} month(s) of archived FI day-ahead prices; each day solved independently "
-                "starting at reserve SOC; monthly mean daily savings x days in month, scaled to 12 months."
+                f"All {y['days']} complete days from {first} to {last}, one after another, in steps of "
+                f"{round(step_h * 60)} minutes. The battery decides from prices published so far, its past week of use "
+                "and its own meter; it never sees the future. Savings are the difference between the two electricity "
+                "bills, including what the battery's electronics use. Battery wear is not charged as money: it guides "
+                "the control, and ageing is in the yearly fade."
             ),
-            "sample_period": [sample[0][0].isoformat(), sample[-1][0].isoformat()],
+            "sample_period": [first.isoformat(), last.isoformat()],
+            "days": y["days"],
             "reference": "same household without battery (existing solar kept)",
+            "skipped_days_missing_prices": y["skipped"],
         },
         "finance": {
             "lifetime_years": lifetime_years,
@@ -931,30 +996,29 @@ def compare_investments(
             "price_escalation": price_escalation,
         },
         "savings_are": "simulated",
-        "disclaimer": "Historical simulation with synthetic household load. Not a promise of future savings.",
+        "disclaimer": (
+            f"Historical simulation with {'your imported' if measured else 'synthetic household'} load"
+            f"{' and synthetic clouds' if p.solar.capacity_kwp or any(o[3] for o in todo) else ''}. "
+            "Not a promise of future savings."
+        ),
     }
-    payload["method"]["skipped_days_missing_prices"] = (
-        skipped  # stored with the run, not only in this response
-    )
     payload["run_id"] = _save_run("investment", {"options": options, "profile": p.model_dump()}, payload)
     warnings = []
-    if skipped:
-        warnings.append(f"{len(skipped)} sampled day(s) skipped because published prices were incomplete.")
-    if not full and len(months) < 12:
-        warnings.append(
-            f"Only {len(months)} month(s) of price history available; annual figure is extrapolated."
-        )
-    if full and skipped:
-        warnings.append("Annual figure covers fewer than 365 days because some days lack complete prices.")
+    if y["skipped"]:
+        warnings.append(f"{len(y['skipped'])} day(s) skipped because published prices or use were incomplete.")
+    if y["days"] < REPLAY_DAYS - 15:
+        warnings.append(f"Only {y['days']} days of history available; the annual figure is extrapolated from them.")
     return envelope(
         payload,
         units={**UNITS, "npv": "EUR", "payback": "years"},
-        sources=source_refs(get_store(), ref["source_ids"] + ["synthetic"]),
-        assumptions=BASE_ASSUMPTIONS
+        sources=source_refs(get_store(), y["source_ids"] + ["synthetic"]),
+        assumptions=[BASE_ASSUMPTIONS[0], *BASE_ASSUMPTIONS[4:]]
         + [
+            "Synthetic use and sun vary from day to day around the profile; the battery only sees the past and its meter.",
+            "Battery wear guides the control and is not charged as money; the purchase price already pays for the battery.",
             "Fixed charges identical across alternatives are excluded.",
-            "Savings decline by annual_savings_degradation per year (capacity fade); wear cost already "
-            "included in dispatch, so no separate replacement cost is added.",
+            "Savings decline by annual_savings_degradation per year (capacity fade).",
+            f"The battery's electronics draw own_use_w all year (default {OWN_USE_W:.0f} W; HTW Berlin measured 4 to 64 W).",
         ],
         warnings=warnings,
         data_status="synthetic_load+published_prices",

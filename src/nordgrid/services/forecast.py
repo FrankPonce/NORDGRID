@@ -51,17 +51,35 @@ def _load_model(task: str, base: Path) -> tuple[M.GBM, str]:
     )
 
 
-def _range_offsets(task: str) -> tuple[float, float]:
-    """How far to widen the 10 % and 90 % edges (conformal calibration on January-June 2026, research/t19_residual.py)."""
+def _widen(task: str, p: dict) -> dict:
+    """Push the 10 % and 90 % edges outwards (conformal calibration on January-June 2026).
+
+    Demand: by a fixed number of MW (research/t19_residual.py). Solar: in proportion to the model's own range, which is
+    narrow at dawn and wide at noon (research/t20_solar_range.py).
+    """
     c = _calibration(task)
-    return tuple(c["offsets_mw"]) if c else (0.0, 0.0)
+    if not c:
+        return p
+    (lo, hi), s = c["offsets"], 1.0
+    if c["scale"] == "own_range":
+        s = np.maximum(p["q90"] - p["q10"], 1e-3)
+    a, b = p["q10"] - lo * s, p["q90"] + hi * s
+    return {**p, "q10": np.minimum(a, b), "q90": np.maximum(a, b)}
 
 
 def _calibration(task: str) -> dict | None:
-    p = ROOT / "research" / "results" / "t19_demand.json"
-    if task != "demand" or not p.exists():
+    p = ROOT / "research" / "results" / {"demand": "t19_demand.json", "solar": "t20_solar_range.json"}[task]
+    if not p.exists():
         return None
-    return json.loads(p.read_text(encoding="utf-8"))["calibration"]["lightgbm"]
+    d = json.loads(p.read_text(encoding="utf-8"))
+    if task == "demand":
+        c = d["calibration"]["lightgbm"]
+        return {"scale": "constant", "offsets": c["offsets_mw"], "before": c["raw"]["coverage_80"], "after": c["validation"]["coverage_80"]}
+    k = d["chosen_scale"]
+    if k not in ("constant", "own_range"):
+        raise ValueError(f"the service cannot apply the scale {k!r}")
+    t = d["test"][k]
+    return {"scale": k, "offsets": t["offsets"], "before": d["raw"]["coverage_80"], "after": t["coverage_80"]}
 
 
 def _record(task: str) -> dict | None:
@@ -72,9 +90,15 @@ def _record(task: str) -> dict | None:
     cal, dep = _calibration(task), r.get("deployed_variant")
     coverage = {k: v.get("coverage_80") for k, v in r["metrics"].items() if "coverage_80" in v}
     if cal and dep:  # the ranges shown are the calibrated ones, so their record is the calibrated one too
-        coverage[dep] = cal["validation"]["coverage_80"]
+        coverage[dep] = cal["after"]
     return {
-        "range_calibration": cal and {"offsets_mw": cal["offsets_mw"], "coverage_before": cal["raw"]["coverage_80"]},
+        "range_calibration": cal
+        and {
+            "scale": cal["scale"],
+            "offsets": cal["offsets"],
+            **({"offsets_mw": cal["offsets"]} if task == "demand" else {}),
+            "coverage_before": cal["before"],
+        },
         "test_period": r["test_period"],
         "scope": r["primary_scope"],
         "reference": r["reference"],
@@ -110,8 +134,7 @@ def forecast_day(task: str, day: date, now: datetime | None = None) -> dict:
     s = F.series_as_of(get_store(), day) if as_of == origin else _series_until(day, as_of)
     rows = F.rows_for_day(s, day, task)
     p = gbm.predict(rows)
-    lo_mw, hi_mw = _range_offsets(task)
-    p["q10"], p["q90"] = p["q10"] - lo_mw, p["q90"] + hi_mw
+    p = _widen(task, p)
     if task == "solar":  # surplus cannot be negative; quantile models can dip slightly below zero at night
         p = {k: v.clip(min=0) for k, v in p.items()}
     # trees answer even when every input is missing; with only the calendar to go on that is not a forecast, so none is given
@@ -180,7 +203,7 @@ def get_forecast(task: str = "demand", day: str | None = None) -> dict:
         units={"value": out["unit"]},
         assumptions=[
             "Weather inputs are Open-Meteo forecasts issued ~48 h before each hour (previous_day2), never observations.",
-            "p10/p90 form an 80 % interval from LightGBM quantile models (demand: widened by conformal calibration); check test_record.coverage_80.",
+            "p10/p90 form an 80 % interval from LightGBM quantile models widened by conformal calibration; check test_record.coverage_80.",
             "Solar target counts only energy fed to the grid (surplus), not self-consumed production."
             if task == "solar"
             else "Fingrid's day-ahead forecast (dataset 165) is a model input and the benchmark.",

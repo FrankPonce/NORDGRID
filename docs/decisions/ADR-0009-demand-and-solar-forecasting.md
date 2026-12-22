@@ -81,6 +81,11 @@ Solar surplus per site, daylight-hour MAE in kWh per site-hour (4,009 test hours
   The API returns this coverage with every forecast; conformal calibration on validation residuals is a backlog item.
 * The test period has no January-March, so winter-peak accuracy is not measured here.
 
+## Update 2026-12-22: calibrated solar range (T20)
+The 10 % and 90 % edges are pushed out in proportion to the model's own range. That scale was chosen on January-June 2026 over a
+constant and over the height of the sun, then scored once: 78.5 % of July-December daylight hours inside, 65.0 % before
+(`research/results/t20_solar_range.json`). Early December, with almost no sun, stays at 57 %.
+
 ## Incidents found while deploying (2026-12-17)
 * **Model card dropped residual mode.** `GBM.save` did not record `base`, so the deployed residual model reloaded as a
   direct one and the first B03 backtest committed ~0 MW forecasts (MAE 9,419 MW) under version

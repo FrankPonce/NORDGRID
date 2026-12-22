@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+- **The solar forecast's range can be trusted more.** Its 80 % range held 65 % of the daylight hours; now 78 % (T20).
+- **Battery payback without hindsight.** Every quarter-hour of the last 365 days is replayed. The battery knows only published
+  prices, its past week and its meter. Its electronics' own use is counted; wear is no longer subtracted on top of the purchase
+  price. This replaces both the 36-day estimate, which was about 40 % too high for the default house, and the slower full-year job.
+
 ### Added
 - **Real data on the public site**, and no longer made-up numbers by default: published prices for Finland, SE1, SE3 and NO4,
   measured demand, generation, flows and carbon intensity, today's and tomorrow's prices, replays from February 2025, and scenarios

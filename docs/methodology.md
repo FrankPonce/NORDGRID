@@ -18,9 +18,13 @@ optimiser. The optimiser sees the whole day's published prices and the synthetic
 with respect to load uncertainty).
 
 ## Investment
-`sampled_days_v1`: 36 sampled days over the last 12 months, solved independently from the reserve level, scaled to
-a year; savings fade 2 %/yr; NPV at 4 %; payback reported only if reached within the lifetime. Independent daily
-solves slightly understate the value of carrying charge overnight.
+`year_without_hindsight_v1`: the last 365 complete days in quarter-hours, one after another. The battery decides from the prices
+published so far (the next day's arrive at 14:00), the average of its past seven days and its own meter. The saving is the
+difference between two electricity bills. It includes 20 W for the battery's electronics
+([HTW Berlin measured 4 to 64 W](https://solar.htw-berlin.de/studien/stromspeicher-inspektion-2026/)). Wear guides the control but
+is not charged as money, because the purchase price already pays for the battery. Savings fade 2 %/yr, NPV at 4 %, payback only if
+reached within the lifetime. `perfect` knows the whole year and is the upper bound. Synthetic homes vary from day to day around
+their profile; one year of prices is one sample, so other years can differ (ADR-0013).
 
 ## Market scenarios in homes and communities
 A scenario changes wind, nuclear, demand or border capacity in the hourly market model. The model runs with and without the

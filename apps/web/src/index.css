@@ -266,8 +266,6 @@ th, td { padding: 7px 10px 7px 0; text-align: left; border-bottom: 1px solid var
 thead th { color: var(--text-3); font-size: 0.8rem; font-weight: 400; }
 input[type='number'] { width: 100px; padding: 5px 8px; border: 1px solid var(--hair-2); border-radius: 4px; background: var(--bg-2); color: var(--text); font-family: var(--mono); }
 .sheet .verdict-btn { width: auto; padding: 9px 18px; }
-.job { display: flex; align-items: center; gap: 12px; font-size: 0.84rem; margin: 0.6rem 0; color: var(--text-2); }
-.job progress { flex: 1; accent-color: var(--charge); }
 .brief-nav { display: flex; gap: 6px; }
 .brief h3 { margin: 1.3rem 0 0.3rem; }
 .brief p, .brief li { max-width: 70ch; line-height: 1.6; color: var(--text); }

@@ -1,0 +1,38 @@
+{
+ "solar_house": {
+  "e1_saving_eur": {
+   "daily_plan": 108.18,
+   "mpc_extended": 157.64,
+   "perfect": 206.89
+  },
+  "without_hindsight": {
+   "saving_eur": 198.96,
+   "violations": 0,
+   "seconds": 0.6
+  },
+  "perfect": {
+   "saving_eur": 214.12,
+   "violations": 0,
+   "seconds": 0.3
+  },
+  "share_of_perfect": 0.929
+ },
+ "heat_pump_house": {
+  "e1_saving_eur": {
+   "daily_plan": 82.59,
+   "mpc_extended": 109.24,
+   "perfect": 116.04
+  },
+  "without_hindsight": {
+   "saving_eur": 114.06,
+   "violations": 0,
+   "seconds": 1.0
+  },
+  "perfect": {
+   "saving_eur": 119.26,
+   "violations": 0,
+   "seconds": 0.5
+  },
+  "share_of_perfect": 0.956
+ }
+}

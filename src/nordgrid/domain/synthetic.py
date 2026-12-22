@@ -108,6 +108,26 @@ def _scales(c: Consumption) -> tuple[float, float]:
     return _SCALE_CACHE[key]
 
 
+def disturbance(day: np.ndarray, hour: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Day-to-day variation around the smooth profiles: factors for use and for sun, both averaging one.
+
+    Use: hourly lognormal noise that fades over a few hours (sd 0.30, 0.7 per hour). Sun: a cloudiness per day and a
+    little noise per hour. The same date always gets the same factors, so a replay can be repeated. Research E1's setup.
+    """
+    use, sun = np.empty(len(day)), np.empty(len(day))
+    for d in np.unique(day):
+        rng = np.random.default_rng([20261222, int(d)])
+        e = rng.normal(size=24)
+        z = np.empty(24)
+        z[0] = e[0]
+        for k in range(1, 24):
+            z[k] = 0.7 * z[k - 1] + math.sqrt(1 - 0.49) * e[k]
+        cloud = rng.beta(2, 1.3) / (2 / 3.3) * np.clip(1 + 0.15 * rng.normal(size=24), 0, None)
+        w = day == d
+        use[w], sun[w] = np.exp(0.30 * z - 0.045)[hour[w]], cloud[hour[w]]
+    return use, sun
+
+
 _PROFILE_CACHE: dict[tuple, np.ndarray] = {}
 _CACHE_MAX = 4000
 

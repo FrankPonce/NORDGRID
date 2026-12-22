@@ -143,11 +143,11 @@ def test_full_year_job_progress_cancel_and_ownership(store):
         if status["status"] in ("done", "error", "cancelled"):
             break
         time.sleep(0.5)
-    # fixture prices cover ~40 days only, so the full-year replay must report incomplete coverage, never impute
+    # fixture prices cover about 40 days only: the job must say how many days it used
     assert status["status"] in ("done", "error"), status
     if status["status"] == "done":
-        assert status["result"]["method"]["id"] == "full_year_v1"
-        assert status["result"]["method"]["skipped_days_missing_prices"]
+        assert status["result"]["method"]["id"] == "year_without_hindsight_v1"
+        assert status["result"]["method"]["days"] < 60
     # cancellation of a second job
     j2 = c.post("/v1/jobs/investments", json=body, headers=alice).json()["payload"]["job_id"]
     c2 = c.post(f"/v1/jobs/{j2}/cancel", headers=alice).json()["payload"]

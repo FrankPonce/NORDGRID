@@ -320,9 +320,9 @@ def home_backtest(start_day: str, end_day: str, profile: dict | None = None) -> 
 
 @server.tool(
     name="home_compare_investments",
-    description="Compare up to 4 battery/solar options: annual simulated "
+    description="Compare up to 4 battery/solar options over the last 365 days, planned without hindsight (by_policy.optimised; by_policy.perfect is the upper bound): annual simulated "
     "savings, NPV, simple payback (null if it never pays back), break-even capex and sensitivity. Each "
-    "option: {label, capex_eur, battery:{capacity_kwh,...}|null, solar_kwp_added}.",
+    "option: {label, capex_eur, battery:{capacity_kwh,...}|null, solar_kwp_added, own_use_w}.",
 )
 def home_compare_investments(
     options: list[dict], profile: dict | None = None, lifetime_years: int = 12, discount_rate: float = 0.04
@@ -332,8 +332,8 @@ def home_compare_investments(
 
 @server.tool(
     name="home_compare_investments_full_year",
-    description="Start a full-year replay (last 365 complete "
-    "days, battery charge carried overnight) as a background job. Returns job_id; poll jobs_get.",
+    description="The same comparison as home_compare_investments, "
+    "as a background job. Returns job_id; poll jobs_get.",
 )
 def home_compare_investments_full_year(
     options: list[dict], profile: dict | None = None, lifetime_years: int = 12, discount_rate: float = 0.04

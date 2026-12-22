@@ -59,7 +59,7 @@ def recover_interrupted() -> int:
 
 
 def submit_investment(owner: str, request: dict) -> dict:
-    """Queue a full-year investment comparison. Validation errors surface immediately, not inside the job."""
+    """Queue an investment comparison. Validation errors surface immediately, not inside the job."""
     home._validate(request.get("profile") or {})
     if not 1 <= len(request.get("options") or []) <= home.MAX_INVEST_OPTIONS:
         raise NordgridError("INVALID_INPUT", f"Provide 1..{home.MAX_INVEST_OPTIONS} options")
@@ -116,7 +116,6 @@ def _run(job_id: str, request: dict) -> None:
             request.get("discount_rate", 0.04),
             request.get("annual_savings_degradation", 0.02),
             request.get("price_escalation", 0.0),
-            method="full_year_v1",
             progress=progress,
             cancelled=lambda: job_id in _cancel,
         )

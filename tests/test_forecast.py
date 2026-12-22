@@ -215,3 +215,16 @@ def test_hours_without_inputs_get_no_forecast(trained, monkeypatch):
     for band in ("p10", "p50", "p90"):
         assert out[band][:3] == [None] * 3
         assert all(v is not None for v in out[band][3:])
+
+
+@pytest.mark.parametrize("task", ["demand", "solar"])
+def test_calibration_only_widens_the_range_and_reports_its_own_record(task):
+    from nordgrid.services import forecast as S
+
+    p = {"p50": np.array([0.0, 1.0]), "q10": np.array([0.0, 0.6]), "q90": np.array([0.0, 1.5])}
+    w = S._widen(task, p)
+    assert (w["q10"] <= p["q10"]).all() and (w["q90"] >= p["q90"]).all() and w["p50"] is p["p50"]
+    if task == "solar":  # in proportion to the model's own range: next to nothing at night
+        assert w["q90"][0] < 0.001 < w["q90"][1] - p["q90"][1]
+    rec = S._record(task)
+    assert rec["coverage_80"][rec["deployed"]] > rec["range_calibration"]["coverage_before"]

@@ -169,9 +169,6 @@ export const api = {
   householdImpact: (body: SimulateBody & { profile: Partial<Profile> }) =>
     call<HouseholdImpact>('/v1/market/household-impact', { method: 'POST', body: JSON.stringify(body) }),
   briefing: (day?: string) => call<Briefing>(`/v1/market/briefing${day ? `?day=${day}` : ''}`),
-  startFullYear: (profile: Partial<Profile>, options: object[]) =>
-    call<Job>('/v1/jobs/investments', { method: 'POST', body: JSON.stringify({ profile, options }) }),
-  job: (id: string) => call<Job>(`/v1/jobs/${id}`),
   lab: () => call<LabResult>('/v1/lab'),
   compare: (day: string, scenarios: ScenarioIn[], profile: Partial<Profile>) =>
     call<CompareResult>('/v1/market/compare', { method: 'POST', body: JSON.stringify({ day, scenarios, profile }) }),
@@ -190,15 +187,6 @@ export const api = {
   alertCreate: (b: AlertIn & { consent: boolean; confirmation_token: string }, key: string) =>
     call<{ alert_id: string }>('/v1/alerts', { method: 'POST', body: JSON.stringify(b), headers: { 'Idempotency-Key': key } }),
   alertDelete: (id: string) => call<{ deleted: boolean }>(`/v1/alerts/${id}`, { method: 'DELETE' }),
-  cancelJob: (id: string) => call<Job>(`/v1/jobs/${id}/cancel`, { method: 'POST' }),
-}
-
-export type Job = {
-  job_id: string
-  status: 'queued' | 'running' | 'done' | 'error' | 'cancelled' | 'interrupted'
-  progress: number
-  error?: { code: string; message: string } | string | null
-  result?: InvestResult
 }
 
 export type FinanceRow = {
@@ -211,8 +199,8 @@ export type FinanceRow = {
 }
 
 export type InvestResult = {
-  options: { label: string; capex_eur: number; by_policy: Record<string, FinanceRow> }[]
-  method: { id: string; description: string; sample_period: string[]; skipped_days_missing_prices: string[] }
+  options: { label: string; capex_eur: number; own_use_w: number; own_use_eur_per_year: number; by_policy: Record<string, FinanceRow> }[]
+  method: { id: string; description: string; sample_period: string[]; days: number; skipped_days_missing_prices: string[] }
   disclaimer: string
   finance: { lifetime_years: number; discount_rate: number; annual_savings_degradation?: number; price_escalation?: number }
 }

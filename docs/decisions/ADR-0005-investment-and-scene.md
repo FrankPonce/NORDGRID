@@ -2,7 +2,7 @@
 
 Status: accepted (2026-12-16) · Requirements: PR-01, PR-03, PR-04, PR-06
 
-## Investment comparison: `sampled_days_v1`
+## Investment comparison: `sampled_days_v1` (replaced by ADR-0013)
 Days 5, 15 and 25 of each of the last 12 complete months (36 days) are solved independently from reserve SOC;
 the monthly mean daily saving × days in month is summed and scaled to 12 months. ~5 s per option, so the UI can
 call it synchronously. Days with incomplete published prices are skipped and listed, never imputed. Full-year

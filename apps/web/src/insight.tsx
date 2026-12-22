@@ -182,8 +182,8 @@ export function tomorrowInsight(f: GridForecast | null): Insight | null {
 export function investInsight(res: InvestResult | null, stale: boolean): Insight {
   if (!res || stale) {
     return {
-      headline: <>Would a battery pay for itself here? <em>Compare</em> to replay 36 sampled days of past prices for this house.</>,
-      detail: ['The full-year replay is one click after the first comparison.'],
+      headline: <>Would a battery pay for itself here? <em>Compare</em> to replay the last 365 days of prices for this house.</>,
+      detail: ['The battery plans from published prices and its own meter, as a real one would.'],
       prose: true,
     }
   }
@@ -192,7 +192,7 @@ export function investInsight(res: InvestResult | null, stale: boolean): Insight
   const best = rows.reduce((b, r) => (r.f.npv_eur > b.f.npv_eur ? r : b), rows[0])
   const detail = [
     `${(res.finance.discount_rate * 100).toFixed(0)}% discount, ${((res.finance.annual_savings_degradation ?? 0) * 100).toFixed(0)}%/yr fade, ${res.finance.lifetime_years} years`,
-    `${res.method.id === 'full_year_v1' ? 'full-year replay' : 'sampled 36 days'}`,
+    `${res.method.days} days replayed without hindsight`,
     `best value ${best.o.label}: ${best.f.npv_eur >= 0 ? '+' : ''}${eur(best.f.npv_eur, 0)}`,
   ]
   if (payers.length) {

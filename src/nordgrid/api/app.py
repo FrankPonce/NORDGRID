@@ -417,7 +417,7 @@ def investments(req: InvestReq, request: Request) -> dict:
 
 @app.post("/v1/jobs/investments", status_code=202)
 def investment_job(req: InvestReq, request: Request) -> dict:
-    """Full-year replay (365 days, charge carried overnight) as a background job; poll /v1/jobs/{job_id}."""
+    """The same comparison as /v1/home/investments, as a background job; poll /v1/jobs/{job_id}."""
     _limit(request, 10)
     body = req.model_dump()
     body["profile"] = profiles.resolve(req.profile, req.profile_id)

@@ -14,8 +14,7 @@ Also: API logs go to a rotating file (`data/logs/api.log`) instead of a stdout p
 stacks if any test exceeds 60 s.
 
 ## Background jobs
-Full-year investment replay (`full_year_v1`: last 365 complete days, charge carried overnight, savings summed, no
-scaling) runs as a job: `POST /v1/jobs/investments` -> `GET /v1/jobs/{id}` (status, progress) -> `POST .../cancel`.
+The investment comparison (ADR-0013) can also run as a job: `POST /v1/jobs/investments` -> `GET /v1/jobs/{id}` (status, progress) -> `POST .../cancel`.
 In-process pool of 2 workers, max 2 active jobs per tenant; state persisted in `jobs`; jobs interrupted by a restart
 are marked `interrupted`. A job runs in a copy of the submitter's context (principal + store), so results stay owned by
 the submitter.

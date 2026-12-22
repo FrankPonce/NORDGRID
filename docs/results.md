@@ -9,8 +9,9 @@ A model counts as better only when the whole 95 % interval of the difference is 
 | Can we beat Fingrid's demand forecast? | Not shown: 322 against 332 MW, interval includes zero | July-December 2026 |
 | Do GRU or liquid networks beat boosted trees? | No clear difference: 327 and 324 against 322 MW | Three seeds each |
 | Are 80 % ranges really 80 %? | They held 65 %. Calibrated: 81 % | July-December 2026 |
-| Can we forecast small solar? | Yes: 0.128 against 0.331 kWh per site and hour | July-December 2026 |
+| Can we forecast small solar? | Yes: 0.128 against 0.331 kWh per site and hour; its 80 % range held 78 % of the hours after calibration, 65 % before | July-December 2026 |
 | How much battery value survives uncertainty? | 76 % and 94 % of the maximum with hourly replanning, 52 % and 71 % with one plan a day | Two synthetic homes, 350 days |
+| And if it also reacts to its own meter? | 93 % and 96 % of the maximum, by the controller behind the payback figure | The same homes |
 | Does the scenario model behave like the market? | Close, but not clearly better than using SE1's price: 15.0 against 16.7 EUR/MWh | 2026 |
 | What does Fingrid's CO2 estimate assume per source? | District-heat CHP 265, industry CHP 111, reserve 327, Estonia 428 g/kWh; total reproduced within 2.1 g/kWh | Fitted on 2025, checked on 2026 |
 

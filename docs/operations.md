@@ -42,7 +42,7 @@ or `docker compose up -d worker`.
 * Anonymous callers get public data and rate-limited synthetic compute. Private profiles and writes need a token:
   `uv run nordgrid-admin token-create --tenant my-installer` (printed once; only its hash is stored), then send
   `Authorization: Bearer <token>`. Saving a profile is preview, then confirm, with an `Idempotency-Key`.
-* Full-year investment replay runs as a job: `POST /v1/jobs/investments`, then poll `GET /v1/jobs/{id}`.
+* The investment comparison answers in seconds, and also runs as a job: `POST /v1/jobs/investments`, then poll `GET /v1/jobs/{id}`.
 
 ## Tests
 
