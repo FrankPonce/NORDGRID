@@ -26,7 +26,6 @@ const VIEWS: { set: keyof typeof SETS; at: Three; to: Three; fov?: number; right
   { set: 'battery', at: [-1.8, 1.45, 6.7], to: [0, 0, 0], fov: 36, right: 0.36 },
   { set: 'map', at: [0.5, 1.7, 7.5], to: [-0.75, 0.2, 3] },               // demand: the power stations of the south
   { set: 'map', at: [3.8, 2.7, 7.2], to: [0.4, 0.1, 0] },                  // how it works
-  { set: 'village', at: [-9, 9, 17], to: [0, 0.5, 0] },                    // limits
   { set: 'map', at: [2.2, 14, 15], to: [0.4, 0, 0.2] },                    // end
 ]
 const DUSK = '2026-03-20T16:45:00Z'

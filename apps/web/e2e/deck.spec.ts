@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 
 // The slides are a page of their own beside the app: /deck
 test('the slides step with the keyboard, keep their place in the address and pass an accessibility scan', async ({ page }) => {
-  test.slow() // eleven slides, each scanned, and CI draws the 3D without a graphics card
+  test.slow() // ten slides, each scanned, and CI draws the 3D without a graphics card
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -15,10 +15,10 @@ test('the slides step with the keyboard, keep their place in the address and pas
   await expect(page).toHaveURL(/#2\.1$/)
   await page.keyboard.press('ArrowLeft')
   await expect(page).toHaveURL(/#2$/)
-  for (let n = 1; n <= 11; n++) {
+  for (let n = 1; n <= 10; n++) {
     await page.goto(`/deck#${n}.9`)
     await expect(page.locator('section.on')).toHaveCount(1)
-    await expect(page.locator('#count')).toHaveText(`${n} / 11`)
+    await expect(page.locator('#count')).toHaveText(`${n} / 10`)
     const box = await page.locator('section.on').evaluate((s) => [s.scrollHeight - s.clientHeight, s.scrollWidth - s.clientWidth])
     expect(Math.max(...box), `slide ${n} fits`).toBeLessThanOrEqual(1)
     const scan = await new AxeBuilder({ page }).analyze()
@@ -35,7 +35,7 @@ test('the camera has a place in the 3D world for every slide', async ({ page }) 
   await expect(page.locator('.room.on canvas')).toBeVisible({ timeout: 60_000 })
   await expect(page.locator('#world')).toHaveCSS('background-image', 'none') // the still is gone
   await page.keyboard.press('End')
-  await expect(page.locator('body')).toHaveAttribute('data-view', '10')
+  await expect(page.locator('body')).toHaveAttribute('data-view', '9')
   await page.waitForTimeout(2000) // the flight
   expect(errors).toEqual([])
 })
