@@ -1,6 +1,7 @@
 // Insight strips: every surface opens with the decision it supports (plain language), the analyst detail beneath.
 // Each line is derived from data already on screen — the solver run, the market scene, the forecast, the
 // investment comparison — never invented. Pure functions so tests can check the wording against the numbers.
+import { verdictOf, type Kind } from './invest/options'
 import { eur, fmtDate, num as n0 } from './format'
 import type { GridForecast, InvestResult, MarketScene, OptimiseResult } from './api'
 
@@ -179,28 +180,34 @@ export function tomorrowInsight(f: GridForecast | null): Insight | null {
   }
 }
 
-export function investInsight(res: InvestResult | null, stale: boolean): Insight {
+export function investInsight(res: InvestResult | null, stale: boolean, kind: Kind = 'battery'): Insight {
+  const solar = kind === 'solar'
   if (!res || stale) {
     return {
-      headline: <>Would a battery pay for itself here? <em>Compare</em> to replay up to 365 days of prices for this house.</>,
-      detail: ['The battery plans from published prices and its own meter, as a real one would.'],
+      headline: <>Would {solar ? 'solar panels pay for themselves' : 'a battery pay for itself'} here? <em>Compare</em> to replay up to 365 days of prices for this house.</>,
+      detail: [solar ? 'The same house without any panels is the comparison. Power it cannot use is sold at the market price.' : 'The battery plans from published prices and its own meter, as a real one would.'],
       prose: true,
     }
   }
-  const rows = res.options.map((o) => ({ o, f: o.by_policy.optimised }))
+  const rows = res.options.map((o) => ({ o, f: verdictOf(o) }))
   const payers = rows.filter((r) => r.f.simple_payback_years != null).sort((a, b) => (a.f.simple_payback_years ?? 99) - (b.f.simple_payback_years ?? 99))
   const best = rows.reduce((b, r) => (r.f.npv_eur > b.f.npv_eur ? r : b), rows[0])
   const detail = [
-    `${(res.finance.discount_rate * 100).toFixed(0)}% discount, ${((res.finance.annual_savings_degradation ?? 0) * 100).toFixed(0)}%/yr fade, ${res.finance.lifetime_years} years`,
-    `${res.method.days} days replayed without hindsight`,
+    `${(res.finance.discount_rate * 100).toFixed(0)}% discount, ${((res.finance.annual_savings_degradation ?? 0) * 100).toLocaleString('en-GB')}%/yr fade, ${res.finance.lifetime_years} years`,
+    `${res.method.days} days replayed${solar ? '' : ' without hindsight'}`,
     `best value ${best.o.label}: ${best.f.npv_eur >= 0 ? '+' : ''}${eur(best.f.npv_eur, 0)}`,
   ]
   if (payers.length) {
     const p = payers[0]
     return { headline: <>The <em>{p.o.label}</em> pays for itself in <em>{p.f.simple_payback_years!.toFixed(1)} years</em> and saves {eur(p.f.annual_savings_eur, 0)} a year.</>, detail }
   }
+  const then = solar || !res.balancing.counted ? [] : rows.filter((r) => r.f.payback_years_if_balancing_paid_as_in_2025 != null)
+    .sort((a, b) => a.f.payback_years_if_balancing_paid_as_in_2025! - b.f.payback_years_if_balancing_paid_as_in_2025!)
+  if (then.length) {
+    return { headline: <>None of these pays back in {res.finance.lifetime_years} years as things are. If grid balancing paid as in 2025, the {then[0].o.label} would take <em>{then[0].f.payback_years_if_balancing_paid_as_in_2025!.toFixed(1)} years</em>.</>, detail }
+  }
   return {
-    headline: <>None of these batteries pays back at these prices; the {best.o.label} would have to cost under <em>{eur(best.f.break_even_capex_eur, 0)}</em>.</>,
+    headline: <>None of these pays back at these prices; the {best.o.label} would have to cost under <em>{eur(best.f.break_even_capex_eur, 0)}</em>.</>,
     detail,
   }
 }

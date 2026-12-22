@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, type InvestResult, type Profile } from '../api'
 import { ASIS, useExperiment } from '../experiment'
 import { useT } from '../i18n'
-import { DEFAULT_OPTS, payloadOf } from '../invest/options'
+import { DEFAULT_OPTS, payloadOf, verdictOf } from '../invest/options'
 import { go, type Place } from '../route'
 
 const STOPS: { place: Place; /** quarter-hour to open on */ at: number; /** the day runs while this stop is shown */ runs?: boolean; ms: number }[] = [
@@ -84,8 +84,8 @@ export default function Tour({ stop, setStop, demo, profile, place, reducedMotio
         <p>{says.p}</p>
         {stop === LAST_STOP && (year === 'failed' ? <p>{t('The comparison did not come back. You can run it on the Investment page.')}</p> : !year ? <p className="tour-wait">{t('Replaying the prices day by day…')}</p> : (
           <table><thead><tr><th scope="col">{t('Battery')}</th><th scope="col">{t('Price')}</th><th scope="col">{t('Saves a year')}</th><th scope="col">{t('Pays for itself in')}</th></tr></thead>
-            <tbody>{year.options.map((o) => { const f = o.by_policy.optimised; return <tr key={o.label}><th scope="row">{o.label}</th><td>{eur(o.capex_eur, 0)}</td><td>{eur(f.annual_savings_eur, 0)}</td><td>{f.simple_payback_years ? t('{x} years', { x: num(f.simple_payback_years, 1) }) : t('more than {x} years', { x: year.finance.lifetime_years })}</td></tr> })}</tbody></table>))}
-        {stop === LAST_STOP && year && year !== 'failed' && <p>{t('This is one example house at assumed prices. A house with a heat pump and solar saves more, and income from balancing the grid is not counted.')}</p>}
+            <tbody>{year.options.map((o) => { const f = verdictOf(o); return <tr key={o.label}><th scope="row">{o.label}</th><td>{eur(o.capex_eur, 0)}</td><td>{eur(f.annual_savings_eur, 0)}</td><td>{f.simple_payback_years ? t('{x} years', { x: num(f.simple_payback_years, 1) }) : t('more than {x} years', { x: year.finance.lifetime_years })}</td></tr> })}</tbody></table>))}
+        {stop === LAST_STOP && year && year !== 'failed' && <p>{t('This is one example house at assumed prices. The saving includes income from balancing the grid at last year’s prices, a market that has fallen steeply. A house with a heat pump and solar saves more.')}</p>}
         {stop === LAST_STOP && <p className="tour-more"><a href="#simulate/household/investment">{t('Try the prices you were quoted')}</a> <a href="#research">{t('How far can you trust this?')}</a></p>}
       </div>
       <div className="tour-keys">

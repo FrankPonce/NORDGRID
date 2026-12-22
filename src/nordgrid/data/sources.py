@@ -155,6 +155,9 @@ FINGRID_DATASETS = {
     "co2_consumed_g_per_kwh": (265, "gCO2/kWh", "realtime"),
     "co2_produced_g_per_kwh": (266, "gCO2/kWh", "realtime"),
     "frequency_hz": (177, "Hz", "realtime"),
+    # what one megawatt of reserve is paid for one hour, whether or not it is used (hourly market, marginal price)
+    "fcr_d_up_eur_mw": (318, "EUR/MW", "reserve"),
+    "fcr_d_down_eur_mw": (283, "EUR/MW", "reserve"),
 }
 # Conservative availability rules (TaseHinta conventions): 3-minute real-time series are usable 30 min after the
 # interval ends; settled 15-minute series 60 min after. Forecasts are stamped when first seen (vintages).
@@ -171,6 +174,10 @@ def fingrid_published(metric: str, s: datetime, e: datetime) -> tuple[datetime, 
         hel = ZoneInfo("Europe/Helsinki")
         noon = datetime.combine(s.astimezone(hel).date() - timedelta(days=1), dtime(12, 0), hel)
         return noon.astimezone(UTC), "publication_rule"
+    if kind == "reserve":  # published 22:45 Finnish time on the day before delivery (dataset description)
+        hel = ZoneInfo("Europe/Helsinki")
+        eve = datetime.combine(s.astimezone(hel).date() - timedelta(days=1), dtime(22, 45), hel)
+        return eve.astimezone(UTC), "publication_rule"
     return e + FINGRID_DELAY[kind], "delay_rule"
 
 

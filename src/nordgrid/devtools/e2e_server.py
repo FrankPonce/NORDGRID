@@ -36,10 +36,11 @@ def main() -> None:
 def seed_demo(tmp: Path):
     """The whole made-up data set: also what the public demo ships (tools/build_demo_data.py)."""
     from ..data.store import Store
-    from .fixtures import seed_fi_day, seed_prices
+    from .fixtures import seed_fi_day, seed_prices, seed_reserve
 
     store = Store(tmp)
     seed_prices(store, date(2026, 3, 1), date(2026, 4, 3))
+    seed_reserve(store, date(2026, 2, 20), date(2026, 4, 3))
     seed_fi_day(store, date(2026, 4, 2))  # synthetic Fingrid + neighbour series for the market map
     _train_tiny_forecaster(store, tmp)  # synthetic T18 inputs + a small model, so the Tomorrow view has data
     return store

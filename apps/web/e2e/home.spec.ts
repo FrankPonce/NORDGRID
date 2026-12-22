@@ -74,9 +74,13 @@ test('investment showroom compares options, flags payback and keeps a table view
   await expect(dialog.locator('.verdict-flag')).toHaveCount(3, { timeout: 30_000 })
   await expect(dialog.getByText(/^Only \d+ days of prices, scaled up to a year\.$/)).toBeVisible()
   await expect(dialog.getByText('If it knew the future')).toBeVisible()
+  await expect(dialog.getByText('Grid balancing', { exact: true })).toBeVisible()
   // the flag states the API's payback figure for that option
   const api = (await (await request.post('/v1/home/investments', { data: { profile: { ...PROFILE, battery: null }, options: [
-    { label: '5 kWh', capex_eur: 3750, battery: { capacity_kwh: 5, max_charge_kw: 3, max_discharge_kw: 3, reserve_kwh: 1 } }] } })).json()).payload
+    { label: '5 kWh', capex_eur: 3750, battery: { capacity_kwh: 5, max_charge_kw: 5, max_discharge_kw: 5, reserve_kwh: 1 } }] } })).json()).payload
+  const best = api.options[0].by_policy.optimised
+  expect(best.balancing_income_eur).toBeGreaterThan(0)
+  expect(best.bill_savings_eur + best.balancing_income_eur).toBeCloseTo(best.annual_savings_eur, 1)
   const pb = api.options[0].by_policy.optimised.simple_payback_years
   await expect(dialog.locator('.verdict-flag').first()).toContainText(pb == null ? "Doesn't pay back" : `Pays for itself in ${pb.toFixed(1)} years`)
   // accessible equivalent: the same results as a table
@@ -164,4 +168,19 @@ test.describe('phone, labels', () => {
     await expect(page.locator('.mode-strip').getByText('Simulation')).toBeInViewport()
     await expect(page.locator('.mode-strip').getByText('Demo data')).toBeInViewport()
   })
+})
+
+test('the investment page compares solar panels with the same house without them', async ({ page, request }) => {
+  await page.goto('/?day=2026-03-10#simulate/household/investment')
+  await page.getByRole('button', { name: 'Solar panels' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Is solar worth it for this house?' })
+  await dialog.getByRole('button', { name: 'Compare options' }).click()
+  await expect(dialog.locator('.verdict-flag')).toHaveCount(3, { timeout: 30_000 })
+  await expect(dialog.getByText('Used at home')).toBeVisible()
+  const api = (await (await request.post('/v1/home/investments', { data: { profile: { ...PROFILE, battery: null, solar: { ...PROFILE.solar, capacity_kwp: 0 } }, lifetime_years: 25, annual_savings_degradation: 0.005,
+    options: [{ label: '4 kWp', capex_eur: 5500, battery: null, solar_kwp_added: 4, upkeep_eur_per_year: 60 }] } })).json()).payload
+  const pb = api.options[0].by_policy.no_battery.simple_payback_years
+  await expect(dialog.locator('.verdict-flag').first()).toContainText(pb == null ? "Doesn't pay back" : `Pays for itself in ${pb.toFixed(1)} years`)
+  await dialog.getByRole('button', { name: 'Batteries' }).click() // the other question starts afresh
+  await expect(dialog.locator('.verdict-flag')).toHaveCount(0)
 })

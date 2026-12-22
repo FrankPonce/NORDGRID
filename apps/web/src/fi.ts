@@ -154,7 +154,7 @@ export const fi: Record<string, string> = {
   'One of its houses has a battery': 'Yhdessä taloista on akku',
   'It charges while power is cheap and runs the house while power is dear. This plan was calculated for the prices you just changed.': 'Se latautuu, kun sähkö on halpaa, ja syöttää taloa, kun sähkö on kallista. Suunnitelma laskettiin juuri muuttamillesi hinnoille.',
   'Is that battery worth its price?': 'Onko akku hintansa arvoinen?',
-  'This is one example house at assumed prices. A house with a heat pump and solar saves more, and income from balancing the grid is not counted.': 'Tämä on yksi esimerkkitalo oletetuilla hinnoilla. Talo, jossa on lämpöpumppu ja aurinkopaneelit, säästää enemmän, eikä sähköverkon tasapainottamisesta saatavaa tuloa ole laskettu mukaan.',
+  'This is one example house at assumed prices. The saving includes income from balancing the grid at last year’s prices, a market that has fallen steeply. A house with a heat pump and solar saves more.': 'Tämä on yksi esimerkkitalo oletetuilla hinnoilla. Säästöön sisältyy tulo sähköverkon tasapainottamisesta viime vuoden hinnoilla, ja ne ovat laskeneet jyrkästi. Talo, jossa on lämpöpumppu ja aurinkopaneelit, säästää enemmän.',
   'The same house over the last year of prices.': 'Sama talo viime vuoden hinnoilla.',
   'The same house over {n} days of prices, scaled up to a year.': 'Sama talo {n} päivän hinnoilla, vuodeksi laskettuna.',
   'The battery only knows what a real one would, never the future.': 'Akku tietää vain sen, minkä oikeakin tietäisi, ei koskaan tulevaa.',

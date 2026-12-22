@@ -137,10 +137,13 @@ class InvestReq(BaseModel):
     profile: dict = Field(default_factory=dict)
     profile_id: str | None = Field(None, description="Stored private profile (needs private:read)")
     options: list[dict]
-    lifetime_years: int = 12
+    lifetime_years: int = 15
     discount_rate: float = 0.04
     annual_savings_degradation: float = 0.02
     price_escalation: float = 0.0
+    balancing_share: float = Field(
+        0.75, ge=0, le=1, description="Household's part of grid-balancing (FCR-D) income after the aggregator; 0 leaves it out"
+    )
 
 
 class SceneCreateReq(BaseModel):
@@ -412,6 +415,7 @@ def investments(req: InvestReq, request: Request) -> dict:
         req.discount_rate,
         req.annual_savings_degradation,
         req.price_escalation,
+        req.balancing_share,
     )
 
 

@@ -67,6 +67,26 @@ function Cabinet({ opt, selected, onSelect, label }: { opt: Opt; selected: boole
   )
 }
 
+/** Panels on a tilted frame, one per kWp. */
+function Panels({ opt, selected, onSelect, label }: { opt: Opt; selected: boolean; onSelect: () => void; label: string }) {
+  const n = Math.round(opt.solar ?? 0), cols = Math.min(4, Math.ceil(Math.sqrt(n))), rows = Math.ceil(n / cols)
+  const w = 0.29, h = 0.42
+  return (
+    <group onClick={(e) => { e.stopPropagation(); onSelect() }}
+      onPointerOver={() => { document.body.style.cursor = 'pointer' }} onPointerOut={() => { document.body.style.cursor = '' }}>
+      <group position={[0, 0.12, 0.35]} rotation={[-0.75, 0, 0]}>
+        {Array.from({ length: n }, (_, k) => (
+          <group key={k} position={[(k % cols - (cols - 1) / 2) * w, h / 2 + Math.floor(k / cols) * h, 0]}>
+            <mesh castShadow receiveShadow><boxGeometry args={[w * 0.95, h * 0.96, 0.03]} /><meshStandardMaterial color={selected ? '#B9C6D2' : '#7C8A97'} metalness={0.7} roughness={0.35} /></mesh>
+            <mesh position={[0, 0, 0.017]}><planeGeometry args={[w * 0.89, h * 0.91]} /><meshStandardMaterial color="#16335C" metalness={0.5} roughness={0.22} emissive="#1D4A86" emissiveIntensity={selected ? 0.55 : 0.3} /></mesh>
+          </group>
+        ))}
+      </group>
+      <Html position={[0, 0.35 + rows * h * 0.7, 0]} center zIndexRange={[20, 0]}><span className="flow-tag">{label}</span></Html>
+    </group>
+  )
+}
+
 /** Year slabs rising one after another; heights in € via EUR_PER_UNIT. */
 function SavingsTower({ tower, reducedMotion }: { tower: Tower; reducedMotion: boolean }) {
   const t0 = useRef<number | null>(null)
@@ -152,7 +172,7 @@ export default function Invest3D({ opts, towers, focus, onFocus, reducedMotion, 
   const n = opts.length
   return (
     <Canvas shadows dpr={[1, 1.75]} camera={{ position: [1.4, 6.2, 13.5], fov: 34 }} onPointerMissed={() => onFocus(-1)}
-      role="group" aria-label="Battery options as cabinets sized by kWh; after comparing, yearly savings stack up against a ribbon at the installed price. The table view has the same numbers.">
+      role="group" aria-label="Options as battery cabinets sized by kWh or solar panels sized by kWp; after comparing, yearly savings stack up against a ribbon at the installed price. The table view has the same numbers.">
       <color attach="background" args={['#070B10']} />
       <fog attach="fog" args={['#070B10', 16, 34]} />
       <SoftShadows size={16} samples={10} focus={0.6} />
@@ -169,7 +189,8 @@ export default function Invest3D({ opts, towers, focus, onFocus, reducedMotion, 
             <RoundedBox args={[2.5, 0.2, 1.6]} radius={0.05} position={[0.4, 0.1 - 0.2, 0]} receiveShadow castShadow>
               <meshStandardMaterial color={focus === i ? '#1A2632' : '#121A22'} roughness={0.9} />
             </RoundedBox>
-            <Cabinet opt={o} selected={focus === i} onSelect={() => onFocus(i)} label={`${o.capacity} kWh`} />
+            {o.solar ? <Panels opt={o} selected={focus === i} onSelect={() => onFocus(i)} label={`${o.solar} kWp`} />
+              : <Cabinet opt={o} selected={focus === i} onSelect={() => onFocus(i)} label={`${o.capacity} kWh`} />}
             {tw && <SavingsTower key={tw.years.join(',') + tw.capex} tower={tw} reducedMotion={reducedMotion} />}
             <PriceRibbon capex={o.capex} met={tw ? tw.payback != null : null} />
             {children && (!narrow || i === focus) && (

@@ -5,7 +5,7 @@ The decision and its reasons: [ADR-0012](decisions/ADR-0012-real-data-in-public.
 
 | Source | Used for | Terms, as stated by the source | Show | Pass on |
 |---|---|---|---|---|
-| [Fingrid Open Data](https://data.fingrid.fi/en/about) | Demand, generation, flows, capacities, carbon intensity, day-ahead forecasts | CC BY 4.0. Free key; 10,000 requests a day, one per 2 seconds | Yes | Yes |
+| [Fingrid Open Data](https://data.fingrid.fi/en/about) | Demand, generation, flows, capacities, carbon intensity, day-ahead forecasts, reserve prices | CC BY 4.0. Free key; 10,000 requests a day, one per 2 seconds | Yes | Yes |
 | [Pörssisähkövahti](https://porssisahkovahti.fi/api) | Finnish prices, day by day, from 2023 | In every response: free to use with attribution and a link, cache at least 15 minutes | Yes | Two days per request |
 | [Sähkötin](https://sahkotin.fi/api) | Finnish prices, long periods, and the reserve for the one above | Open API, free for non-commercial use; says Nord Pool owns the price data | Yes | Two days per request |
 | [Elpriset just nu.se](https://www.elprisetjustnu.se/elpris-api) | SE1 and SE3 prices | Free for anyone, for anything; asks for a credit | Yes | Two days per request |
@@ -34,6 +34,8 @@ No. The site runs without one. Two keys are optional:
 * The official NTC datasets for the Swedish borders contain only sporadic zero rows in 2025-2026 (consistent with
   Nordic flow-based market coupling); FI-EE capacities stop in Oct 2026. The model therefore uses a documented proxy
   (99.5th percentile of the previous 30 days of measured flow per direction) where no official value exists.
+* Fingrid hourly reserve prices, EUR/MW per hour: [FCR-D up (318)](https://data.fingrid.fi/en/datasets/318) and
+  [FCR-D down (283)](https://data.fingrid.fi/en/datasets/283), published 22:45 the day before. CC BY 4.0, shipped with the site.
 * Fingrid once-a-day day-ahead forecasts: consumption (165), wind (246), solar (247), published 12:00 EET on D-1
   per the dataset descriptions; stored with `published_at_basis = publication_rule`.
 * Day-ahead prices for SE1, SE3, EE and NO4: from the sources above on the public site, from Energy-Charts in a private archive.
@@ -52,3 +54,9 @@ No. The site runs without one. Two keys are optional:
 ## Open questions
 1. Ask Elering whether its Estonian prices may be shown. Until then the model uses them and the site does not show them.
 2. Commercial use would need new terms for Sähkötin and Open-Meteo, and a price licence.
+
+## Example prices on the Investment page (checked 2026-12-22)
+* Batteries: 11.5 kWh with a 10 kW inverter 6,700 EUR, 15.4 kWh with 10 kW 8,200 EUR installed ([Savon Aurinkosähkö](https://savonaurinkosahko.fi/kotiakku/)).
+  The 5 kWh option is our own estimate. Other sellers and guides give [6,000 to 9,000 EUR for 10 kWh](https://selectra.fi/uusiutuva-energia/kotiakku).
+* Solar: guides give 1,000 to 1,800 EUR per kWp ([aurinkopaneeliopas](https://aurinkopaneeliopas.com/)), one seller about 860
+  ([Uudenmaan Aurinkovoima](https://uudenmaanaurinkovoima.fi/aurinkopaneelien-hinta)). The page uses 1,050 to 1,375.

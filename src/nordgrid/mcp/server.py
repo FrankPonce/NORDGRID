@@ -322,12 +322,25 @@ def home_backtest(start_day: str, end_day: str, profile: dict | None = None) -> 
     name="home_compare_investments",
     description="Compare up to 4 battery/solar options over the last 365 days, planned without hindsight (by_policy.optimised; by_policy.perfect is the upper bound): annual simulated "
     "savings, NPV, simple payback (null if it never pays back), break-even capex and sensitivity. Each "
-    "option: {label, capex_eur, battery:{capacity_kwh,...}|null, solar_kwp_added, own_use_w}.",
+    "option: {label, capex_eur, battery:{capacity_kwh,...}|null, solar_kwp_added, own_use_w, upkeep_eur_per_year}. Solar alone: use battery null, lifetime_years 25, and read by_policy.no_battery; to value a first solar roof set the profile's solar.capacity_kwp to 0. "
+    " Savings include grid-balancing income (FCR-D), of which the household keeps "
+    "balancing_share after its aggregator (default 0.75; 0 leaves it out); bill_savings_eur and balancing_income_eur give the split.",
 )
 def home_compare_investments(
-    options: list[dict], profile: dict | None = None, lifetime_years: int = 12, discount_rate: float = 0.04
+    options: list[dict],
+    profile: dict | None = None,
+    lifetime_years: int = 15,
+    discount_rate: float = 0.04,
+    balancing_share: float = home.BALANCING_SHARE,
 ) -> dict:
-    return _call(home.compare_investments, profile or {}, options, lifetime_years, discount_rate)
+    return _call(
+        home.compare_investments,
+        profile or {},
+        options,
+        lifetime_years,
+        discount_rate,
+        balancing_share=balancing_share,
+    )
 
 
 @server.tool(
@@ -336,7 +349,11 @@ def home_compare_investments(
     "as a background job. Returns job_id; poll jobs_get.",
 )
 def home_compare_investments_full_year(
-    options: list[dict], profile: dict | None = None, lifetime_years: int = 12, discount_rate: float = 0.04
+    options: list[dict],
+    profile: dict | None = None,
+    lifetime_years: int = 15,
+    discount_rate: float = 0.04,
+    balancing_share: float = home.BALANCING_SHARE,
 ) -> dict:
     return _call(
         jobs.submit_investment,
@@ -346,6 +363,7 @@ def home_compare_investments_full_year(
             "options": options,
             "lifetime_years": lifetime_years,
             "discount_rate": discount_rate,
+            "balancing_share": balancing_share,
         },
     )
 
@@ -493,7 +511,7 @@ def compare_batteries(annual_kwh: int = 6000, solar_kwp: float = 6) -> str:
     return (
         f"For a Finnish home using {annual_kwh} kWh a year with {solar_kwp} kWp of solar, call home_compare_investments "
         "with 5, 10 and 15 kWh batteries. Ask me for the prices I was quoted; do not invent them. Report yearly saving, "
-        "payback and NPV for each, say plainly if none pays back, and state that savings are simulated."
+        "the part of it that is grid-balancing income (a market that has fallen steeply), payback and NPV for each, say plainly if none pays back, and state that savings are simulated."
     )
 
 

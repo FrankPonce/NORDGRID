@@ -7,13 +7,18 @@
 - **The village and the house stand in a landscape.** Uneven grass, asphalt with markings, a stony shore, moving water, pools of lamp
   light and sky reflections; forest beyond the house's price dial. All computed in the browser, no new downloads.
 - Small text is about 8 % larger and lighter on every page.
-- The battery verdict says what it leaves out (income from grid balancing) and, on short price histories, how few days it rests on.
+- **Grid balancing counts in the battery's payback.** The battery sells spare power as disturbance reserve (FCR-D) beside lowering
+  the bill, within Fingrid's rules and at real hourly prices, after the aggregator's share. The page shows both parts. New setting
+  `balancing_share` in the API and MCP; 0 leaves it out. The examples are now packages on sale, with 10 kW inverters, and the default
+  lifetime is 15 years instead of 12. The page also shows the payback at 2025's balancing prices (ADR-0014).
+- On short price histories the battery verdict says how few days it rests on. On phones the result card is no longer cut off.
 - **The solar forecast's range can be trusted more.** Its 80 % range held 65 % of the daylight hours; now 78 % (T20).
 - **Battery payback without hindsight.** Every quarter-hour of the last 365 days is replayed. The battery knows only published
   prices, its past week and its meter. Its electronics' own use is counted; wear is no longer subtracted on top of the purchase
   price. This replaces both the 36-day estimate, which was about 40 % too high for the default house, and the slower full-year job.
 
 ### Added
+- **Are solar panels worth it?** The Investment page compares sizes of solar roof the way it compares batteries.
 - **Guided tour** (`?tour` starts it): the Nordics at night, a drop in Finnish wind, the village that pays the new prices, one house's
   battery plan, and whether the battery is worth its price. It drives the real pages, so every number is computed on the spot.
   Pause, step or leave at any point; with reduced motion it only moves when told to.

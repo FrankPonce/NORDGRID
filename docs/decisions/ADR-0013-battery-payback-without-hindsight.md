@@ -1,6 +1,6 @@
 # ADR-0013: Battery payback without hindsight
 
-Status: accepted (2026-12-22) · Requirements: PR-03 · Replaces the investment method of ADR-0005
+Status: accepted (2026-12-22) · Requirements: PR-03 · Replaces the investment method of ADR-0005 · Extended by ADR-0014 (`_v2`)
 
 ## Problem
 The old comparison had four faults. Two made batteries look better, one made them look worse, one could do either.

@@ -47,6 +47,37 @@ def seed_prices(store: Store, start: date, end: date, step_min: int = 15) -> Non
     store.upsert_observations(rows)
 
 
+def seed_reserve(store: Store, start: date, end: date) -> None:
+    """SYNTHETIC hourly FCR-D prices, EUR/MW: dearest at night, as in Finland when little water power runs."""
+    import math
+
+    from ..data.sources import fingrid_published
+
+    t, stop = (datetime.combine(d, time(0), BRU).astimezone(UTC) for d in (start, end))
+    rows = []
+    while t < stop:
+        e = t + timedelta(hours=1)
+        for metric, level in (("fcr_d_up_eur_mw", 4.0), ("fcr_d_down_eur_mw", 3.0)):
+            pub, basis = fingrid_published(metric, t, e)
+            rows.append(
+                {
+                    "source_id": "synthetic",
+                    "metric": metric,
+                    "zone": "FI",
+                    "interval_start_utc": iso(t),
+                    "interval_end_utc": iso(e),
+                    "value": round(level * (1 + 0.6 * math.cos(2 * math.pi * (t.hour - 1) / 24)), 2),
+                    "unit": "EUR/MW",
+                    "published_at": iso(pub),
+                    "published_at_basis": basis,
+                    "ingested_at": iso(pub),
+                    "payload_sha256": None,
+                }
+            )
+        t = e
+    store.upsert_observations(rows)
+
+
 def seed_fi_day(store: Store, day: date) -> None:
     """SYNTHETIC Fingrid series for the 31 days before `day` plus neighbour prices (the FI fixture with offsets),
     so the Finland market model can run on `day`. Relabels FI fixture prices as energy_charts, as the model reads them."""

@@ -161,8 +161,8 @@ export const api = {
     call<{ explanations: { action: string; reason: string; binding_constraints: string[] }[] }>(
       `/v1/runs/${runId}/explain?interval_index=${index}`,
     ),
-  investments: (profile: Partial<Profile>, options: object[]) =>
-    call<InvestResult>('/v1/home/investments', { method: 'POST', body: JSON.stringify({ profile, options }) }),
+  investments: (profile: Partial<Profile>, options: object[], terms: object = {}) =>
+    call<InvestResult>('/v1/home/investments', { method: 'POST', body: JSON.stringify({ profile, options, ...terms }) }),
   benchmarks: () => call<BenchResult>('/v1/benchmarks'),
   marketScene: (day?: string) => call<MarketScene>(`/v1/market/scene${day ? `?day=${day}` : ''}`),
   simulate: (body: SimulateBody) => call<SimResult>('/v1/market/simulate', { method: 'POST', body: JSON.stringify(body) }),
@@ -192,6 +192,11 @@ export const api = {
 export type FinanceRow = {
   label: string
   annual_savings_eur: number
+  /** the two parts of annual_savings_eur */
+  bill_savings_eur: number
+  balancing_income_eur: number
+  payback_years_if_balancing_paid_nothing: number | null
+  payback_years_if_balancing_paid_as_in_2025: number | null
   npv_eur: number
   simple_payback_years: number | null
   break_even_capex_eur: number
@@ -199,8 +204,9 @@ export type FinanceRow = {
 }
 
 export type InvestResult = {
-  options: { label: string; capex_eur: number; own_use_w: number; own_use_eur_per_year: number; by_policy: Record<string, FinanceRow> }[]
+  options: { label: string; capex_eur: number; own_use_w: number; own_use_eur_per_year: number; upkeep_eur_per_year: number; solar: { produced_kwh_per_year: number; used_at_home: number | null }; by_policy: Record<string, FinanceRow> }[]
   method: { id: string; description: string; sample_period: string[]; days: number; skipped_days_missing_prices: string[] }
+  balancing: { counted: boolean; household_share: number; availability: number; hours_with_prices: number; paid_eur_per_kw_year: number }
   disclaimer: string
   finance: { lifetime_years: number; discount_rate: number; annual_savings_degradation?: number; price_escalation?: number }
 }

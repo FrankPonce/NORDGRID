@@ -1,0 +1,513 @@
+{
+ "method": "year_without_hindsight_v2",
+ "lifetime_years": {
+  "battery": 15,
+  "solar": 25
+ },
+ "rows": [
+  {
+   "solar_on_the_same_home_without_panels": {
+    "4 kWp": {
+     "price_eur": 5500.0,
+     "produced_kwh_per_year": 3341.7,
+     "used_at_home": 0.549,
+     "annual_savings_eur": 276.12,
+     "simple_payback_years": 20.93,
+     "npv_eur": -1394.63
+    },
+    "6 kWp": {
+     "price_eur": 7000.0,
+     "produced_kwh_per_year": 5012.6,
+     "used_at_home": 0.415,
+     "annual_savings_eur": 369.34,
+     "simple_payback_years": 19.86,
+     "npv_eur": -1508.68
+    },
+    "10 kWp": {
+     "price_eur": 10500.0,
+     "produced_kwh_per_year": 8354.3,
+     "used_at_home": 0.28,
+     "annual_savings_eur": 529.5,
+     "simple_payback_years": 20.83,
+     "npv_eur": -2627.42
+    }
+   },
+   "period": "2024",
+   "days": [
+    "2024-01-02",
+    "2024-12-31",
+    365
+   ],
+   "home": "6,000 kWh, no solar",
+   "reserve_eur_per_kw_year_to_household": 184.47,
+   "batteries": {
+    "11.5 kWh, 10 kW": {
+     "price_eur": 6700.0,
+     "annual_savings_eur": 1678.96,
+     "bill_savings_eur": 65.21,
+     "balancing_income_eur": 1613.74,
+     "simple_payback_years": 4.12,
+     "payback_years_if_balancing_paid_as_in_2025": 6.23,
+     "npv_eur": 9806.9
+    },
+    "15.4 kWh, 10 kW": {
+     "price_eur": 8200.0,
+     "annual_savings_eur": 1697.14,
+     "bill_savings_eur": 79.24,
+     "balancing_income_eur": 1617.9,
+     "simple_payback_years": 5.03,
+     "payback_years_if_balancing_paid_as_in_2025": 7.62,
+     "npv_eur": 8485.71
+    }
+   }
+  },
+  {
+   "solar_on_the_same_home_without_panels": {
+    "4 kWp": {
+     "price_eur": 5500.0,
+     "produced_kwh_per_year": 3341.7,
+     "used_at_home": 0.549,
+     "annual_savings_eur": 276.12,
+     "simple_payback_years": 20.93,
+     "npv_eur": -1394.63
+    },
+    "6 kWp": {
+     "price_eur": 7000.0,
+     "produced_kwh_per_year": 5012.6,
+     "used_at_home": 0.415,
+     "annual_savings_eur": 369.34,
+     "simple_payback_years": 19.86,
+     "npv_eur": -1508.68
+    },
+    "10 kWp": {
+     "price_eur": 10500.0,
+     "produced_kwh_per_year": 8354.3,
+     "used_at_home": 0.28,
+     "annual_savings_eur": 529.5,
+     "simple_payback_years": 20.83,
+     "npv_eur": -2627.42
+    }
+   },
+   "period": "2024",
+   "days": [
+    "2024-01-02",
+    "2024-12-31",
+    365
+   ],
+   "home": "6,000 kWh, 6 kWp solar",
+   "reserve_eur_per_kw_year_to_household": 184.47,
+   "batteries": {
+    "11.5 kWh, 10 kW": {
+     "price_eur": 6700.0,
+     "annual_savings_eur": 1797.3,
+     "bill_savings_eur": 198.15,
+     "balancing_income_eur": 1599.16,
+     "simple_payback_years": 3.84,
+     "payback_years_if_balancing_paid_as_in_2025": 5.59,
+     "npv_eur": 10970.46
+    },
+    "15.4 kWh, 10 kW": {
+     "price_eur": 8200.0,
+     "annual_savings_eur": 1837.42,
+     "bill_savings_eur": 225.82,
+     "balancing_income_eur": 1611.6,
+     "simple_payback_years": 4.63,
+     "payback_years_if_balancing_paid_as_in_2025": 6.72,
+     "npv_eur": 9864.86
+    }
+   }
+  },
+  {
+   "solar_on_the_same_home_without_panels": {
+    "4 kWp": {
+     "price_eur": 5500.0,
+     "produced_kwh_per_year": 3341.7,
+     "used_at_home": 0.833,
+     "annual_savings_eur": 382.22,
+     "simple_payback_years": 14.9,
+     "npv_eur": 182.93
+    },
+    "6 kWp": {
+     "price_eur": 7000.0,
+     "produced_kwh_per_year": 5012.6,
+     "used_at_home": 0.71,
+     "annual_savings_eur": 535.31,
+     "simple_payback_years": 13.49,
+     "npv_eur": 959.02
+    },
+    "10 kWp": {
+     "price_eur": 10500.0,
+     "produced_kwh_per_year": 8354.3,
+     "used_at_home": 0.536,
+     "annual_savings_eur": 770.97,
+     "simple_payback_years": 14.07,
+     "npv_eur": 962.85
+    }
+   },
+   "period": "2024",
+   "days": [
+    "2024-01-02",
+    "2024-12-31",
+    365
+   ],
+   "home": "18,000 kWh with heat pump, 8 kWp solar",
+   "reserve_eur_per_kw_year_to_household": 184.47,
+   "batteries": {
+    "11.5 kWh, 10 kW": {
+     "price_eur": 6700.0,
+     "annual_savings_eur": 1805.27,
+     "bill_savings_eur": 231.04,
+     "balancing_income_eur": 1574.23,
+     "simple_payback_years": 3.82,
+     "payback_years_if_balancing_paid_as_in_2025": 5.51,
+     "npv_eur": 11048.79
+    },
+    "15.4 kWh, 10 kW": {
+     "price_eur": 8200.0,
+     "annual_savings_eur": 1894.17,
+     "bill_savings_eur": 291.78,
+     "balancing_income_eur": 1602.39,
+     "simple_payback_years": 4.49,
+     "payback_years_if_balancing_paid_as_in_2025": 6.41,
+     "npv_eur": 10422.85
+    }
+   }
+  },
+  {
+   "solar_on_the_same_home_without_panels": {
+    "4 kWp": {
+     "price_eur": 5500.0,
+     "produced_kwh_per_year": 3486.5,
+     "used_at_home": 0.537,
+     "annual_savings_eur": 267.94,
+     "simple_payback_years": 21.6,
+     "npv_eur": -1516.18
+    },
+    "6 kWp": {
+     "price_eur": 7000.0,
+     "produced_kwh_per_year": 5229.7,
+     "used_at_home": 0.404,
+     "annual_savings_eur": 355.01,
+     "simple_payback_years": 20.71,
+     "npv_eur": -1721.71
+    },
+    "10 kWp": {
+     "price_eur": 10500.0,
+     "produced_kwh_per_year": 8716.2,
+     "used_at_home": 0.27,
+     "annual_savings_eur": 502.78,
+     "simple_payback_years": 22.0,
+     "npv_eur": -3024.67
+    }
+   },
+   "period": "2025",
+   "days": [
+    "2025-01-01",
+    "2025-12-31",
+    365
+   ],
+   "home": "6,000 kWh, no solar",
+   "reserve_eur_per_kw_year_to_household": 121.9,
+   "batteries": {
+    "11.5 kWh, 10 kW": {
+     "price_eur": 6700.0,
+     "annual_savings_eur": 1072.95,
+     "bill_savings_eur": 90.49,
+     "balancing_income_eur": 982.46,
+     "simple_payback_years": 6.61,
+     "payback_years_if_balancing_paid_as_in_2025": 6.6,
+     "npv_eur": 3848.85
+    },
+    "15.4 kWh, 10 kW": {
+     "price_eur": 8200.0,
+     "annual_savings_eur": 1082.96,
+     "bill_savings_eur": 95.71,
+     "balancing_income_eur": 987.24,
+     "simple_payback_years": 8.13,
+     "payback_years_if_balancing_paid_as_in_2025": 8.12,
+     "npv_eur": 2447.28
+    }
+   }
+  },
+  {
+   "solar_on_the_same_home_without_panels": {
+    "4 kWp": {
+     "price_eur": 5500.0,
+     "produced_kwh_per_year": 3486.5,
+     "used_at_home": 0.537,
+     "annual_savings_eur": 267.94,
+     "simple_payback_years": 21.6,
+     "npv_eur": -1516.18
+    },
+    "6 kWp": {
+     "price_eur": 7000.0,
+     "produced_kwh_per_year": 5229.7,
+     "used_at_home": 0.404,
+     "annual_savings_eur": 355.01,
+     "simple_payback_years": 20.71,
+     "npv_eur": -1721.71
+    },
+    "10 kWp": {
+     "price_eur": 10500.0,
+     "produced_kwh_per_year": 8716.2,
+     "used_at_home": 0.27,
+     "annual_savings_eur": 502.78,
+     "simple_payback_years": 22.0,
+     "npv_eur": -3024.67
+    }
+   },
+   "period": "2025",
+   "days": [
+    "2025-01-01",
+    "2025-12-31",
+    365
+   ],
+   "home": "6,000 kWh, 6 kWp solar",
+   "reserve_eur_per_kw_year_to_household": 121.9,
+   "batteries": {
+    "11.5 kWh, 10 kW": {
+     "price_eur": 6700.0,
+     "annual_savings_eur": 1182.07,
+     "bill_savings_eur": 207.41,
+     "balancing_income_eur": 974.66,
+     "simple_payback_years": 5.96,
+     "payback_years_if_balancing_paid_as_in_2025": 5.95,
+     "npv_eur": 4921.72
+    },
+    "15.4 kWh, 10 kW": {
+     "price_eur": 8200.0,
+     "annual_savings_eur": 1223.76,
+     "bill_savings_eur": 236.18,
+     "balancing_income_eur": 987.58,
+     "simple_payback_years": 7.12,
+     "payback_years_if_balancing_paid_as_in_2025": 7.12,
+     "npv_eur": 3831.61
+    }
+   }
+  },
+  {
+   "solar_on_the_same_home_without_panels": {
+    "4 kWp": {
+     "price_eur": 5500.0,
+     "produced_kwh_per_year": 3486.5,
+     "used_at_home": 0.824,
+     "annual_savings_eur": 377.6,
+     "simple_payback_years": 15.09,
+     "npv_eur": 114.16
+    },
+    "6 kWp": {
+     "price_eur": 7000.0,
+     "produced_kwh_per_year": 5229.7,
+     "used_at_home": 0.694,
+     "annual_savings_eur": 522.42,
+     "simple_payback_years": 13.83,
+     "npv_eur": 767.43
+    },
+    "10 kWp": {
+     "price_eur": 10500.0,
+     "produced_kwh_per_year": 8716.2,
+     "used_at_home": 0.518,
+     "annual_savings_eur": 742.85,
+     "simple_payback_years": 14.62,
+     "npv_eur": 544.81
+    }
+   },
+   "period": "2025",
+   "days": [
+    "2025-01-01",
+    "2025-12-31",
+    365
+   ],
+   "home": "18,000 kWh with heat pump, 8 kWp solar",
+   "reserve_eur_per_kw_year_to_household": 121.9,
+   "batteries": {
+    "11.5 kWh, 10 kW": {
+     "price_eur": 6700.0,
+     "annual_savings_eur": 1210.67,
+     "bill_savings_eur": 273.02,
+     "balancing_income_eur": 937.65,
+     "simple_payback_years": 5.81,
+     "payback_years_if_balancing_paid_as_in_2025": 5.8,
+     "npv_eur": 5202.88
+    },
+    "15.4 kWh, 10 kW": {
+     "price_eur": 8200.0,
+     "annual_savings_eur": 1297.31,
+     "bill_savings_eur": 343.57,
+     "balancing_income_eur": 953.74,
+     "simple_payback_years": 6.69,
+     "payback_years_if_balancing_paid_as_in_2025": 6.69,
+     "npv_eur": 4554.7
+    }
+   }
+  },
+  {
+   "solar_on_the_same_home_without_panels": {
+    "4 kWp": {
+     "price_eur": 5500.0,
+     "produced_kwh_per_year": 3460.2,
+     "used_at_home": 0.541,
+     "annual_savings_eur": 300.97,
+     "simple_payback_years": 19.12,
+     "npv_eur": -1025.16
+    },
+    "6 kWp": {
+     "price_eur": 7000.0,
+     "produced_kwh_per_year": 5190.3,
+     "used_at_home": 0.408,
+     "annual_savings_eur": 404.12,
+     "simple_payback_years": 18.07,
+     "npv_eur": -991.53
+    },
+    "10 kWp": {
+     "price_eur": 10500.0,
+     "produced_kwh_per_year": 8650.4,
+     "used_at_home": 0.273,
+     "annual_savings_eur": 582.18,
+     "simple_payback_years": 18.85,
+     "npv_eur": -1844.1
+    }
+   },
+   "period": "last 365 days",
+   "days": [
+    "2025-12-23",
+    "2026-12-22",
+    365
+   ],
+   "home": "6,000 kWh, no solar",
+   "reserve_eur_per_kw_year_to_household": 37.87,
+   "batteries": {
+    "11.5 kWh, 10 kW": {
+     "price_eur": 6700.0,
+     "annual_savings_eur": 395.22,
+     "bill_savings_eur": 112.88,
+     "balancing_income_eur": 282.33,
+     "simple_payback_years": null,
+     "payback_years_if_balancing_paid_as_in_2025": 6.95,
+     "npv_eur": -2814.38
+    },
+    "15.4 kWh, 10 kW": {
+     "price_eur": 8200.0,
+     "annual_savings_eur": 398.4,
+     "bill_savings_eur": 114.7,
+     "balancing_income_eur": 283.7,
+     "simple_payback_years": null,
+     "payback_years_if_balancing_paid_as_in_2025": 8.6,
+     "npv_eur": -4283.03
+    }
+   }
+  },
+  {
+   "solar_on_the_same_home_without_panels": {
+    "4 kWp": {
+     "price_eur": 5500.0,
+     "produced_kwh_per_year": 3460.2,
+     "used_at_home": 0.541,
+     "annual_savings_eur": 300.97,
+     "simple_payback_years": 19.12,
+     "npv_eur": -1025.16
+    },
+    "6 kWp": {
+     "price_eur": 7000.0,
+     "produced_kwh_per_year": 5190.3,
+     "used_at_home": 0.408,
+     "annual_savings_eur": 404.12,
+     "simple_payback_years": 18.07,
+     "npv_eur": -991.53
+    },
+    "10 kWp": {
+     "price_eur": 10500.0,
+     "produced_kwh_per_year": 8650.4,
+     "used_at_home": 0.273,
+     "annual_savings_eur": 582.18,
+     "simple_payback_years": 18.85,
+     "npv_eur": -1844.1
+    }
+   },
+   "period": "last 365 days",
+   "days": [
+    "2025-12-23",
+    "2026-12-22",
+    365
+   ],
+   "home": "6,000 kWh, 6 kWp solar",
+   "reserve_eur_per_kw_year_to_household": 37.87,
+   "batteries": {
+    "11.5 kWh, 10 kW": {
+     "price_eur": 6700.0,
+     "annual_savings_eur": 522.93,
+     "bill_savings_eur": 249.5,
+     "balancing_income_eur": 273.43,
+     "simple_payback_years": 14.66,
+     "payback_years_if_balancing_paid_as_in_2025": 6.25,
+     "npv_eur": -1558.74
+    },
+    "15.4 kWh, 10 kW": {
+     "price_eur": 8200.0,
+     "annual_savings_eur": 546.98,
+     "bill_savings_eur": 264.86,
+     "balancing_income_eur": 282.12,
+     "simple_payback_years": null,
+     "payback_years_if_balancing_paid_as_in_2025": 7.45,
+     "npv_eur": -2822.31
+    }
+   }
+  },
+  {
+   "solar_on_the_same_home_without_panels": {
+    "4 kWp": {
+     "price_eur": 5500.0,
+     "produced_kwh_per_year": 3460.2,
+     "used_at_home": 0.826,
+     "annual_savings_eur": 410.96,
+     "simple_payback_years": 13.82,
+     "npv_eur": 610.21
+    },
+    "6 kWp": {
+     "price_eur": 7000.0,
+     "produced_kwh_per_year": 5190.3,
+     "used_at_home": 0.696,
+     "annual_savings_eur": 572.18,
+     "simple_payback_years": 12.59,
+     "npv_eur": 1507.24
+    },
+    "10 kWp": {
+     "price_eur": 10500.0,
+     "produced_kwh_per_year": 8650.4,
+     "used_at_home": 0.521,
+     "annual_savings_eur": 826.39,
+     "simple_payback_years": 13.09,
+     "npv_eur": 1786.8
+    }
+   },
+   "period": "last 365 days",
+   "days": [
+    "2025-12-23",
+    "2026-12-22",
+    365
+   ],
+   "home": "18,000 kWh with heat pump, 8 kWp solar",
+   "reserve_eur_per_kw_year_to_household": 37.87,
+   "batteries": {
+    "11.5 kWh, 10 kW": {
+     "price_eur": 6700.0,
+     "annual_savings_eur": 582.46,
+     "bill_savings_eur": 333.76,
+     "balancing_income_eur": 248.7,
+     "simple_payback_years": 12.94,
+     "payback_years_if_balancing_paid_as_in_2025": 6.22,
+     "npv_eur": -973.47
+    },
+    "15.4 kWh, 10 kW": {
+     "price_eur": 8200.0,
+     "annual_savings_eur": 663.75,
+     "bill_savings_eur": 405.99,
+     "balancing_income_eur": 257.75,
+     "simple_payback_years": 14.05,
+     "payback_years_if_balancing_paid_as_in_2025": 7.04,
+     "npv_eur": -1674.28
+    }
+   }
+  }
+ ]
+}

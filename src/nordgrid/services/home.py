@@ -787,6 +787,9 @@ INVEST_LABELS = {
 }
 REPLAY_DAYS = 365
 MIN_REPLAY_DAYS = 28
+BALANCING_SHARE = 0.75  # aggregators keep 20 to 30% (docs/data_sources.md)
+BALANCING_2025 = 196.0  # EUR for 1 kW offered up and down in every hour of 2025, before the aggregator (Fingrid 318 and 283)
+BALANCING_AVAILABILITY = 0.83  # part of the year a home battery is really in the market, as Finnish sellers report
 OWN_USE_W = 20.0  # HTW Berlin measured 4 to 64 W in its 2026 battery inspection
 
 
@@ -852,6 +855,37 @@ def _year(p: HouseholdProfile, step_h: float) -> dict:
     }  # fmt: skip
 
 
+def _balancing(y: dict, share: float) -> tuple[controller.Balancing | None, float]:
+    """FCR-D prices of the same hours, as they reach the household, and the part of the hours that have one."""
+    if not share:
+        return None, 0.0
+    starts, store = y["starts"], get_store()
+    first, last = starts[0] - timedelta(days=7), starts[-1] + timedelta(hours=1)
+    paid, seen, known = [], [], np.ones(len(starts), bool)
+    for metric in ("fcr_d_up_eur_mw", "fcr_d_down_eur_mw"):
+        store.ensure(metric, "FI", first, last)
+        at = {parse_iso(r["interval_start_utc"]): r["value"] for r in store.observations(metric, "FI", first, last)}
+        hours = [t.replace(minute=0) for t in starts]
+        real = np.array([at.get(t, np.nan) for t in hours])
+        expected = {}
+        for t in dict.fromkeys(hours):  # offers go in the day before, so only earlier days can be known
+            past = [at[u] for u in (t - timedelta(days=k) for k in range(1, 8)) if u in at]
+            expected[t] = sum(past) / len(past) if past else 0.0
+        known &= np.isfinite(real)
+        paid.append(real)
+        seen.append(np.array([expected[t] for t in hours]))
+    if not known.any():
+        return None, 0.0
+    k = share * BALANCING_AVAILABILITY / 1000  # EUR/MW to EUR/kW
+    up, down = (np.where(known, x, 0.0) * k for x in paid)
+    return controller.Balancing(up, down, seen[0] * k, seen[1] * k), float(known.mean())
+
+
+def _paid(m: controller.Balancing, covered: float) -> float:
+    """EUR a year for 1 kW offered both ways in every hour, as it reaches the household."""
+    return max(float((m.up + m.down).mean()) * 8760 / covered, 1e-9)
+
+
 def _bills(y: dict, p: Problem, s: Schedule) -> dict[str, float]:
     """What the household pays each month: no wear and no other cost that is not on a bill."""
     out, m = {}, np.array(y["month"])
@@ -867,10 +901,11 @@ def _bills(y: dict, p: Problem, s: Schedule) -> dict[str, float]:
 def compare_investments(
     profile: dict | HouseholdProfile,
     options: list[dict],
-    lifetime_years: int = 12,
+    lifetime_years: int = 15,  # 6,000 cycles, the usual rating of home batteries, at about one a day
     discount_rate: float = 0.04,
     annual_savings_degradation: float = 0.02,
     price_escalation: float = 0.0,
+    balancing_share: float = BALANCING_SHARE,
     step_h: float = 0.25,
     progress: Callable[[float], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
@@ -881,6 +916,8 @@ def compare_investments(
         raise NordgridError("INVALID_INPUT", f"Provide 1..{MAX_INVEST_OPTIONS} options")
     if not (1 <= lifetime_years <= 30 and -0.05 <= discount_rate <= 0.3):
         raise NordgridError("INVALID_INPUT", "lifetime_years 1..30, discount_rate -0.05..0.30")
+    if not 0 <= balancing_share <= 1:
+        raise NordgridError("INVALID_INPUT", "balancing_share must be 0..1 (0 leaves balancing income out)")
     todo = []
     for opt in options:
         label = str(opt.get("label") or "option")[:60]
@@ -889,13 +926,16 @@ def compare_investments(
             bat = Battery.model_validate(opt["battery"]) if opt.get("battery") else None
             add_pv = float(opt.get("solar_kwp_added", 0.0))
             own_w = float(opt.get("own_use_w", OWN_USE_W)) if bat else 0.0
+            upkeep = float(opt.get("upkeep_eur_per_year", 0.0))
         except (KeyError, TypeError, ValueError, ValidationError) as e:
             raise NordgridError(
                 "INVALID_INPUT", f"Option '{label}': needs capex_eur and battery/solar_kwp_added ({e})"
             ) from e
-        if capex < 0 or add_pv < 0 or not 0 <= own_w <= 1000:
-            raise NordgridError("INVALID_INPUT", f"Option '{label}': capex, solar and own_use_w must not be negative")
-        todo.append((label, capex, bat, add_pv, own_w))
+        if capex < 0 or add_pv < 0 or upkeep < 0 or not 0 <= own_w <= 1000:
+            raise NordgridError(
+                "INVALID_INPUT", f"Option '{label}': capex, solar, upkeep and own_use_w must not be negative"
+            )
+        todo.append((label, capex, bat, add_pv, own_w, upkeep))
 
     def tick(f: float) -> None:
         if cancelled and cancelled():
@@ -906,6 +946,7 @@ def compare_investments(
     tick(0.0)
     y = _year(p, step_h)
     scale = REPLAY_DAYS / y["days"]
+    market, covered = _balancing(y, balancing_share if any(o[2] for o in todo) else 0.0)
 
     def problem(bat: Battery | None, add_pv: float, own_w: float) -> tuple[Problem, np.ndarray, np.ndarray]:
         grow = 1.0
@@ -926,15 +967,15 @@ def compare_investments(
     q0, _, _ = problem(None, 0.0, 0.0)
     ref = _bills(y, q0, simulate(q0, np.zeros(q0.n), "no_battery"))
     results = []
-    for k, (label, capex, bat, add_pv, own_w) in enumerate(todo):
+    for k, (label, capex, bat, add_pv, own_w, upkeep) in enumerate(todo):
         q, load_seen, sun_seen = problem(bat, add_pv, own_w)
         by_policy = {}
         for i, pol in enumerate(("optimised", "self_consumption", "perfect") if q.has_battery else ("no_battery",)):
             tick((k + (i + 1) / 4) / len(todo))
             if pol == "optimised":
-                sp = controller.replay(q, y["day"], y["hour"], load_seen, sun_seen)
+                sp = controller.replay(q, y["day"], y["hour"], load_seen, sun_seen, market)
             elif pol == "perfect":
-                sp = controller.replay_perfect(q)
+                sp = controller.replay_perfect(q, market)
             else:
                 sp = policy_setpoints(q, pol)
             follow = pol == "self_consumption" or not (bat and bat.allow_export_from_battery)
@@ -948,24 +989,44 @@ def compare_investments(
                     "Raise the grid connection limit or lower the use.",
                 )
             bills = _bills(y, q, s)
-            monthly = {m: round(ref[m] - bills[m], 3) for m in ref}
-            annual = (sum(ref.values()) - sum(bills.values())) * scale
+            on_bill = (sum(ref.values()) - sum(bills.values())) * scale
+            income, offer = np.zeros(q.n), (0.0, 0.0)
+            if market and q.has_battery:
+                income = controller.balancing_income(q, s, market)
+                offer = tuple(float(x.mean()) for x in controller.offered(q, s, market))
+            months = np.array(y["month"])
+            monthly = {m: round(ref[m] - bills[m] + float(income[months == m].sum()), 3) for m in ref}
+            balancing = float(income.sum()) * scale / (covered or 1.0)
+            annual = on_bill + balancing - upkeep
+            terms = (lifetime_years, discount_rate, annual_savings_degradation, price_escalation)
+            alone = _finance(capex, on_bill - upkeep, *terms)
+            then = balancing * BALANCING_2025 * balancing_share * BALANCING_AVAILABILITY / _paid(market, covered) if market else 0.0
+            as_2025 = _finance(capex, on_bill + then - upkeep, *terms)
             by_policy[pol] = {
                 "label": INVEST_LABELS[pol],
                 "annual_savings_eur": round(annual, 2),
+                "bill_savings_eur": round(on_bill, 2),
+                "balancing_income_eur": round(balancing, 2),
+                "balancing_offer_kw": {"up": round(offer[0], 2), "down": round(offer[1], 2)},
+                "payback_years_if_balancing_paid_nothing": alone["simple_payback_years"],
+                "payback_years_if_balancing_paid_as_in_2025": as_2025["simple_payback_years"],
                 "monthly_savings_eur": monthly,
                 "discharged_kwh_per_year": round(float(s.discharge_kw.sum()) * step_h * scale, 1),
-                **_finance(
-                    capex, annual, lifetime_years, discount_rate, annual_savings_degradation, price_escalation
-                ),
+                **_finance(capex, annual, *terms),
             }
         own_kwh = own_w * 8.76
+        made = float(q.pv_kw.sum())
         results.append(
             {
                 "label": label,
                 "capex_eur": capex,
                 "battery": bat.model_dump() if bat else None,
                 "solar_kwp_added": add_pv,
+                "upkeep_eur_per_year": upkeep,
+                "solar": {  # all panels on the roof, added ones included; what is not used at home is sold
+                    "produced_kwh_per_year": round(made * step_h * scale, 1),
+                    "used_at_home": round(1 - float(s.export_kw.sum()) / made, 3) if made else None,
+                },
                 "own_use_w": own_w,
                 "own_use_eur_per_year": round(own_kwh * float(q.buy.mean()), 2),
                 "by_policy": by_policy,
@@ -976,12 +1037,13 @@ def compare_investments(
     payload = {
         "options": results,
         "method": {
-            "id": "year_without_hindsight_v1",
+            "id": "year_without_hindsight_v2",
             "description": (
                 f"All {y['days']} complete days from {first} to {last}, one after another, in steps of "
                 f"{round(step_h * 60)} minutes. The battery decides from prices published so far, its past week of use "
                 "and its own meter; it never sees the future. Savings are the difference between the two electricity "
-                "bills, including what the battery's electronics use. Battery wear is not charged as money: it guides "
+                "bills, including what the battery's electronics use"
+                f"{', plus what the battery earns from grid balancing (FCR-D)' if market else ''}. Battery wear is not charged as money: it guides "
                 "the control, and ageing is in the yearly fade."
             ),
             "sample_period": [first.isoformat(), last.isoformat()],
@@ -995,6 +1057,14 @@ def compare_investments(
             "annual_savings_degradation": annual_savings_degradation,
             "price_escalation": price_escalation,
         },
+        "balancing": {
+            "counted": market is not None,
+            "product": "FCR-D up and down, hourly market",
+            "household_share": balancing_share,
+            "availability": BALANCING_AVAILABILITY,
+            "hours_with_prices": round(covered, 4),
+            "paid_eur_per_kw_year": round(_paid(market, covered), 2) if market else 0.0,
+        },
         "savings_are": "simulated",
         "disclaimer": (
             f"Historical simulation with {'your imported' if measured else 'synthetic household'} load"
@@ -1002,16 +1072,27 @@ def compare_investments(
             "Not a promise of future savings."
         ),
     }
-    payload["run_id"] = _save_run("investment", {"options": options, "profile": p.model_dump()}, payload)
+    payload["run_id"] = _save_run(
+        "investment", {"options": options, "balancing_share": balancing_share, "profile": p.model_dump()}, payload
+    )
     warnings = []
     if y["skipped"]:
         warnings.append(f"{len(y['skipped'])} day(s) skipped because published prices or use were incomplete.")
     if y["days"] < REPLAY_DAYS - 15:
         warnings.append(f"Only {y['days']} days of history available; the annual figure is extrapolated from them.")
+    if market:
+        warnings.append(
+            "Balancing income is last year's level carried forward. This market has fallen steeply: an hour-by-hour offer of "
+            "1 kW each way earned about 297 EUR in 2024, 196 EUR in 2025 and 60 EUR in 2026, before the aggregator's share."
+        )
+        if covered < 0.95:
+            warnings.append(f"Reserve prices exist for {covered:.0%} of the hours; balancing income is scaled up from them.")
+    elif balancing_share and any(o[2] for o in todo):
+        warnings.append("No reserve prices are available for this period, so grid-balancing income is not counted.")
     return envelope(
         payload,
         units={**UNITS, "npv": "EUR", "payback": "years"},
-        sources=source_refs(get_store(), y["source_ids"] + ["synthetic"]),
+        sources=source_refs(get_store(), y["source_ids"] + ["synthetic"] + (["fingrid"] if market else [])),
         assumptions=[BASE_ASSUMPTIONS[0], *BASE_ASSUMPTIONS[4:]]
         + [
             "Synthetic use and sun vary from day to day around the profile; the battery only sees the past and its meter.",
@@ -1019,7 +1100,17 @@ def compare_investments(
             "Fixed charges identical across alternatives are excluded.",
             "Savings decline by annual_savings_degradation per year (capacity fade).",
             f"The battery's electronics draw own_use_w all year (default {OWN_USE_W:.0f} W; HTW Berlin measured 4 to 64 W).",
-        ],
+        ]
+        + (
+            [
+                f"Balancing: the battery offers spare power as FCR-D up and down, keeping the power and the 20 minutes of energy "
+                f"Fingrid requires. It earns the hour's market price, of which the household gets {balancing_share:.0%} after the "
+                f"aggregator, for {BALANCING_AVAILABILITY:.0%} of the time. Income is before tax.",
+                "Activations are short and rare in this product; their energy is not counted. FCR-N is left out.",
+            ]
+            if market
+            else []
+        ),
         warnings=warnings,
         data_status="synthetic_load+published_prices",
     )

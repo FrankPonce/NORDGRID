@@ -112,10 +112,11 @@ def _run(job_id: str, request: dict) -> None:
         res = home.compare_investments(
             request.get("profile") or {},
             request["options"],
-            request.get("lifetime_years", 12),
+            request.get("lifetime_years", 15),
             request.get("discount_rate", 0.04),
             request.get("annual_savings_degradation", 0.02),
             request.get("price_escalation", 0.0),
+            request.get("balancing_share", home.BALANCING_SHARE),
             progress=progress,
             cancelled=lambda: job_id in _cancel,
         )

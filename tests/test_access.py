@@ -146,7 +146,7 @@ def test_full_year_job_progress_cancel_and_ownership(store):
     # fixture prices cover about 40 days only: the job must say how many days it used
     assert status["status"] in ("done", "error"), status
     if status["status"] == "done":
-        assert status["result"]["method"]["id"] == "year_without_hindsight_v1"
+        assert status["result"]["method"]["id"] == "year_without_hindsight_v2"
         assert status["result"]["method"]["days"] < 60
     # cancellation of a second job
     j2 = c.post("/v1/jobs/investments", json=body, headers=alice).json()["payload"]["job_id"]

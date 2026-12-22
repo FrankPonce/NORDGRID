@@ -18,13 +18,24 @@ optimiser. The optimiser sees the whole day's published prices and the synthetic
 with respect to load uncertainty).
 
 ## Investment
-`year_without_hindsight_v1`: the last 365 complete days in quarter-hours, one after another. The battery decides from the prices
+`year_without_hindsight_v2`: the last 365 complete days in quarter-hours, one after another. The battery decides from the prices
 published so far (the next day's arrive at 14:00), the average of its past seven days and its own meter. The saving is the
 difference between two electricity bills. It includes 20 W for the battery's electronics
 ([HTW Berlin measured 4 to 64 W](https://solar.htw-berlin.de/studien/stromspeicher-inspektion-2026/)). Wear guides the control but
-is not charged as money, because the purchase price already pays for the battery. Savings fade 2 %/yr, NPV at 4 %, payback only if
+is not charged as money, because the purchase price already pays for the battery. Savings fade 2 %/yr over 15 years, NPV at 4 %, payback only if
 reached within the lifetime. `perfect` knows the whole year and is the upper bound. Synthetic homes vary from day to day around
 their profile; one year of prices is one sample, so other years can differ (ADR-0013).
+
+**Grid balancing** is part of the saving (`balancing_income_eur`; `balancing_share=0` leaves it out). The battery offers spare power
+as FCR-D up and down, the disturbance reserves Finnish home-battery aggregators sell. An offer keeps the power and the 20 minutes of
+energy in table 10 of the [Nordic requirements](https://www.fingrid.fi/globalassets/dokumentit/fi/sahkomarkkinat/reservit/technical-requirements-for-frequency-containment-reserve-provision-in-the-nordic-synchronous-area_14.5.2025.pdf)
+and is one amount for a whole hour. The controller weighs it against the bill, expecting the past week's average price for that hour;
+it is paid the real hourly price. The household gets 75 % after the aggregator and is in the market 83 % of the time. Energy from
+the short activations, taxes and FCR-N are left out. Last year's price level is carried through the whole lifetime, which is the
+weakest assumption here, so the page also gives the payback at 2025's level. See the table in ADR-0014.
+
+**Solar panels** use the same replay: the house without panels against the house with them. 25 years, 0.5 % fade a year, 60 EUR a year
+put aside for one new inverter. Power the house cannot use is sold at the spot price less a margin.
 
 ## Market scenarios in homes and communities
 A scenario changes wind, nuclear, demand or border capacity in the hourly market model. The model runs with and without the

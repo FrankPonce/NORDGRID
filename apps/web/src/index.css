@@ -450,6 +450,7 @@ meter { width: 100%; height: 6px; }
   .market, .showroom, .tomorrow { position: static; min-height: 100%; }
   .showroom { position: fixed; overflow: auto; }
   .showroom .insight { padding-top: 16px; }
+  .showroom > * { flex-shrink: 0; } /* the page scrolls: do not squeeze the result card */
   .showroom-actions { position: static; transform: none; width: auto; margin: 10px 16px 24px; }
   .showroom-fine { position: static; padding: 0 16px 16px; text-align: left; }
   .showroom-table, .tomorrow-flat { position: static; margin: 10px 16px; }

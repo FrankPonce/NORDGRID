@@ -24,19 +24,20 @@
 
 NORDGRID is an interactive laboratory for the Nordic power system. Switch off a nuclear reactor, and it models the new
 electricity price in Finland, what that does to a village sharing solar and batteries, and what it adds to one house's bill.
+Ask whether a battery or a solar roof is worth buying, and it replays a year of real prices for your house to find out.
 
 **[Take the two-minute tour](https://nord-grid.vercel.app/?tour)**, or explore on your own.
 
 You see it as one continuous zoom: from a 3D map of the Nordics lit by its prices, into a village at night, into your own
-house. Behind the picture are a market model, a battery optimiser, forecasts tested against Finland's grid operator, and an
-API that gives people, programs and AI agents the same numbers.
+house. Underneath are a market model, a battery controller that earns from both the electricity and the grid-balancing market,
+forecasts tested against Finland's grid operator, and an API that gives people, programs and AI agents the same numbers.
 
 > *Understand energy. Simulate decisions.*
 
 | | |
 |---|---|
 | **Problem** | Power prices now change every 15 minutes, and advice about batteries, solar and contracts rarely shows its assumptions or how often it has been right. |
-| **Approach** | Model the market, the forecasts and the home in one place. Solve each decision exactly, check the plan with separate code, and show the assumptions beside the result. |
+| **Approach** | Model the market, the forecasts and the home in one place. Find the best plan with a solver, check it with separate code, and show the assumptions beside the result. |
 | **The twist** | People, the REST API and AI agents call the same services, so all three get the same numbers. |
 | **Live** | [nord-grid.vercel.app](https://nord-grid.vercel.app), on real data: published prices, and measured demand, generation, flows and carbon intensity. A made-up demo set is one click away. |
 | **Status** | Deployed and tested on every push. A research project, advisory only: it controls no devices, and the savings it shows are simulations. |
@@ -48,8 +49,8 @@ API that gives people, programs and AI agents the same numbers.
 | [![Market page: zone prices and flows between Finland, Sweden, Norway and Estonia on a 3D map](docs/images/market.jpg)](https://nord-grid.vercel.app/#simulate/market) | [![Household page: a 3D house inside a ring of the day's prices, showing when to charge the battery](docs/images/home.jpg)](https://nord-grid.vercel.app/#simulate/household) |
 | **A village that shares** | **What if the wind doubled?** |
 | [![Community page: six homes at night sharing a battery, solar roof and car chargers](docs/images/village-evening.jpg)](https://nord-grid.vercel.app/#simulate/community) | [![Market scenario: twice the wind, with the new prices and the effect on one house's bill](docs/images/scenario.jpg)](https://nord-grid.vercel.app/?wind=200#simulate/market) |
-| **Does a battery pay back?** | **What the research says** |
-| [![Investment page: three battery sizes compared, with none of them paying back](docs/images/showroom.jpg)](https://nord-grid.vercel.app/#simulate/household/investment) | [![Research page: experiments with their answers](docs/images/lab.jpg)](https://nord-grid.vercel.app/#research) |
+| **Do a battery or solar panels pay back?** | **What the research says** |
+| [![Investment page: three battery sizes compared, with the years each takes to pay for itself](docs/images/showroom.jpg)](https://nord-grid.vercel.app/#simulate/household/investment) | [![Research page: experiments with their answers](docs/images/lab.jpg)](https://nord-grid.vercel.app/#research) |
 
 <sub>Screenshots use synthetic demo data, except Research, whose results are real. Terrain: NOAA ETOPO 2022.</sub>
 
@@ -59,13 +60,14 @@ API that gives people, programs and AI agents the same numbers.
 
 | | |
 |---:|---|
-| **1.4 million** | measurements in the archive, each stamped with the time it became public: prices since 2023, the Finnish grid since 2024 |
+| **1.5 million** | measurements in the archive, each stamped with the time it became public: prices since 2023, the Finnish grid since 2024 |
 | **277,000** | forecast values scored against what really happened, over up to three years |
 | **5** | price areas on the map: Finland, northern and central Sweden, northern Norway and Estonia |
+| **35,040** | quarter-hours replayed for every battery you compare: a full year, in which it never sees the future |
 | **8** | battery strategies replayed for two synthetic homes over 350 days of real prices, without one broken constraint |
 | **Under 50 ms** | to find the best battery plan for a day, at quarter-hour steps |
 | **47 and 39** | REST endpoints and MCP tools, on the same services as the web app |
-| **206** | automated tests: 146 in Python and 60 in a real browser, with accessibility scans |
+| **239** | automated tests: 173 in Python and 66 in a real browser, with accessibility scans |
 | **18** | 3D models, all generated by code in Blender, on measured terrain |
 
 ---
@@ -77,7 +79,8 @@ API that gives people, programs and AI agents the same numbers.
 | 🧭&nbsp;**Explore** | What if the wind stopped, a reactor went offline, or I bought a battery? | Three guided experiments with their findings, any past day, and the day-ahead forecast beside Fingrid's own |
 | 🗺️&nbsp;**Simulate:&nbsp;market** | Why is electricity expensive, and what would change that? | Prices and flows by zone; change wind, nuclear, demand or borders and see the modelled price, CO₂ and household bill. Compare up to four scenarios side by side |
 | 🏘️&nbsp;**Simulate:&nbsp;community** | What if homes shared their solar and batteries? | A 3D village you build yourself, run alone or together, with four ways to split the gain |
-| 🏠&nbsp;**Simulate:&nbsp;household** | How can I cut my electricity bill? | An optimal schedule for solar and battery, the cheapest hours for appliances, spot against fixed price, and whether a battery pays back |
+| 🏠&nbsp;**Simulate:&nbsp;household** | How can I cut my electricity bill? | An optimal schedule for solar and battery, the cheapest hours for appliances, and spot against fixed price |
+| 💶&nbsp;**Simulate:&nbsp;investment** | Is a battery or a solar roof worth buying? | Payback for the sizes and prices you were quoted, from lower bills and grid-balancing income, at last year's balancing prices and at 2025's |
 | 🧪&nbsp;**Research** | How far can you trust this? | Every experiment with its answer, method, limits and the command that reproduces it |
 
 ---
@@ -93,10 +96,16 @@ difference is on its side.
 | Small solar, average error per site and hour | **0.128 kWh** | 0.331 for the baseline |
 | How often the 80 % demand range holds, after calibration | **81 %** | 65 % before |
 | National demand, average error | 322 MW | 332 for Fingrid's forecast; too close to call |
-| Battery value kept without knowing the future, replanning hourly | **76 % and 94 %** | 52 % and 71 % with one plan a day |
+| Battery value kept without knowing the future | **93 % and 96 %** | 52 % and 71 % with one plan a day |
+| Payback of an 11.5 kWh, 10 kW battery at €6,700, home with solar | **3.8 and 6.0 years** at 2024 and 2025 prices | 14.7 at the last 12 months' prices |
+| Payback of 6 kWp of solar at €7,000 | **12.6 years** with a heat pump and 18,000 kWh a year | 18.1 in a home using 6,000 kWh |
 | Fingrid's CO₂ intensity, rebuilt from its sources | **within 2.1 g/kWh** | Fingrid's published series |
 
-<sub>Battery values are for two synthetic homes over 350 days. Periods, methods and limits: [docs/results.md](docs/results.md)
+The battery's payback swings because the market it earns from does. Keeping 1 kW on standby in both directions all year paid about
+€297 in 2024, €196 in 2025 and €60 in 2026, before the aggregator's share.
+
+<sub>Homes are synthetic, prices are real, and paybacks are simulations. "Value kept" covers two homes over 350 days. The payback
+home uses 6,000 kWh a year and has 6 kWp of solar; the solar row uses the last 12 months' prices. Periods, methods and limits: [docs/results.md](docs/results.md)
 and the [model cards](docs/model_cards).</sub>
 
 ---
@@ -119,15 +128,18 @@ flowchart LR
 - **A market you can change.** A linear program meets Finland's demand from its power plants and the cables to four neighbouring
   areas. The price comes out of the solution, so removing a reactor or doubling the wind changes it for a reason you can trace.
   Neighbours' prices are inputs and stay as they were.
-- **The best plan, proven.** Batteries, cars, appliances and whole villages are scheduled by a mathematical solver, which finds
-  the optimum and not just a good guess. Separate code then checks every physical limit.
+- **The best plan, checked.** A mathematical solver schedules batteries, cars, appliances and whole villages for the lowest cost.
+  Separate code then checks every physical limit.
+- **Payback without hindsight.** The battery decides from published prices, its past week and its own meter. It weighs the bill against
+  standing by for Fingrid's disturbance reserve, within Fingrid's power and energy rules, and is paid the real hourly price. On a
+  test home, a separate optimisation of the same year came within 3 % ([ADR-0014](docs/decisions/ADR-0014-grid-balancing-income.md)).
 - **One experiment, three scales.** A market scenario carries into the village and the house with the same day and settings, and
   an id that reproduces it. The link runs one way, and a sensitivity test shows how much its approximation matters.
 - **Forecasts tested without peeking.** A model sees only what was public at the time. Live predictions are stored before the
   market closes, chained by hash so they cannot be edited, and scored later.
 - **Built for agents too.** An AI agent can run the same scenarios through MCP, and each answer carries its sources, units,
   assumptions and warnings.
-- **Fair sharing.** The gain from a shared battery can be split four ways, and every split adds up to the same total.
+- **Fair sharing.** Neighbours can split the gain from a shared battery four ways, and every split adds up to the same total.
 - **For everyone.** English and Finnish, phone to desktop. The 3D views have a table or flat view, and pages are scanned for
   WCAG 2.1 AA in CI.
 
@@ -188,10 +200,10 @@ print(client.compare_scenarios([{"label": "Calm", "wind_scale": 0.25}], day="202
 
 ## 🔐 Data and credits
 
-- **Fingrid Open Data** (CC BY 4.0): demand, generation, flows and CO₂. **Open-Meteo** (CC BY 4.0): weather.
+- **Fingrid Open Data** (CC BY 4.0): demand, generation, flows, CO₂ and reserve prices. **Open-Meteo** (CC BY 4.0): weather.
 - **Prices on the public site:** [Pörssisähkövahti](https://porssisahkovahti.fi/), [Sähkötin](https://sahkotin.fi/),
-  [Elpriset just nu.se](https://www.elprisetjustnu.se/) and [Hva koster strømmen.no](https://www.hvakosterstrommen.no/). Shown with
-  their permission; for long price series, ask them. What each source allows: [data sources](docs/data_sources.md).
+  [Elpriset just nu.se](https://www.elprisetjustnu.se/) and [Hva koster strømmen.no](https://www.hvakosterstrommen.no/). Their terms
+  allow showing the prices; for long series, ask them. What each source allows: [data sources](docs/data_sources.md).
 - **Terrain:** NOAA ETOPO 2022. **3D models:** made for this project in Blender.
 - Some Fingrid and Open-Meteo conventions come from the MIT-licensed TaseHinta project (Team EDISS #1, Since AI 2026).
 - **Licence:** [MIT](LICENSE) for the code, documentation and 3D models. Data keeps its providers' terms.

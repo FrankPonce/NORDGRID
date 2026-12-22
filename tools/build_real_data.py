@@ -2,7 +2,7 @@
 
 uv run python tools/build_real_data.py            # from the archive in data/ (nordgrid-worker keeps it current)
 
-Only Fingrid Open Data and Open-Meteo forecasts (both CC BY 4.0) go in. Prices are never written to a file here: the site fetches them itself.
+Only Fingrid Open Data and Open-Meteo forecasts (both CC BY 4.0) go in. Electricity prices are never written to a file here (reserve prices are Fingrid Open Data): the site fetches them itself.
 """
 
 import io
@@ -37,7 +37,7 @@ def weather(store, t0: datetime, t1: datetime) -> np.ndarray:
 
 
 def main() -> None:
-    from nordgrid.data.live import BUNDLED
+    from nordgrid.data.live import BUNDLED, RESERVE
     from nordgrid.data.store import Store, iso, parse_iso
     from nordgrid.domain.fi_market import hourly
 
@@ -47,9 +47,9 @@ def main() -> None:
     t1 = last.replace(hour=0, minute=0, second=0, microsecond=0)  # whole UTC days only
     out = {"t0": np.array(iso(t0))}
     for m in BUNDLED:
-        out[m] = hourly(store, m, "FI", t0, t1, "fingrid").round(1).astype("float32")
+        out[m] = hourly(store, m, "FI", t0, t1, "fingrid").round(2 if m in RESERVE else 1).astype("float32")
         print(f"{m:32s} {np.isfinite(out[m]).mean():6.1%} of hours")
-    assert not any("price" in k for k in out)
+    assert not any("price" in k for k in out)  # day-ahead prices have other owners
     out["weather"] = weather(store, t0, t1)
     path = ROOT / "deploy" / "grid_history.npz"
     with zipfile.ZipFile(path, "w", zipfile.ZIP_LZMA) as z:

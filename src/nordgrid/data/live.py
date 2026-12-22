@@ -45,7 +45,8 @@ DAY = (
     "cap_ee_fi_mw", "cap_fi_ee_mw",
 )
 SURPLUS = ("smallscale_solar_surplus_kwh", "smallscale_solar_sites")
-BUNDLED = (*DAY, *SURPLUS)
+RESERVE = ("fcr_d_up_eur_mw", "fcr_d_down_eur_mw")  # what a battery can earn; Fingrid Open Data, so it may ship
+BUNDLED = (*DAY, *SURPLUS, *RESERVE)
 
 
 def _days(start: datetime, end: datetime, tz) -> list[date]:
@@ -248,6 +249,8 @@ class LiveStore(Store):
         days = _days(max(start, self._t1), min(end, now + timedelta(days=2)), UTC)
         if metric in SURPLUS:
             group = SURPLUS
+        elif metric in RESERVE:
+            group = RESERVE
         elif len(days) <= 3:
             group = DAY
         else:
