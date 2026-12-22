@@ -15,6 +15,7 @@ if (process.platform === 'win32') {
 export default defineConfig({
   testDir: './e2e',
   timeout: 60_000,
+  expect: { timeout: process.env.CI ? 15_000 : 5_000 }, // CI draws the 3D scenes without a graphics card and can stall for seconds
   retries: 0,
   fullyParallel: true,
   workers: process.env.CI ? 2 : 4,
