@@ -1,16 +1,16 @@
-// Scenarios side by side (#compare): the day as it was beside up to four changes, one row per question.
+// Scenarios side by side: the day as it was beside up to four changes, one row per question.
 import { Minus, Plus, X } from 'lucide-react'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { api, ApiError, type CompareColumn, type CompareResult, type DriversResult, type Profile, type ScenarioIn } from '../api'
 import { DemoData } from '../demo'
+import { ASIS, nameOf, same, toMarket, useExperiment, type Scenario } from '../experiment'
 import { eur, fmtDate, num } from '../format'
 import { MIX_COLOR } from '../palette'
-import { startDay } from '../start'
+import { go } from '../route'
 import DayPicker from './DayPicker'
 import './pages.css'
 
-type Draft = { label: string; wind: number; demand: number; nuclear: number; transfer: number }
-const ASIS = { wind: 100, demand: 100, nuclear: 0, transfer: 100 }
+type Draft = Scenario & { label: string }
 const IDEAS: Draft[] = [
   { ...ASIS, label: 'Calm day', wind: 25 },
   { ...ASIS, label: 'Lose a big reactor', nuclear: 1600 },
@@ -20,10 +20,7 @@ const IDEAS: Draft[] = [
   { ...ASIS, label: 'Calm and cold', wind: 25, demand: 110 },
 ]
 const MAX = 4
-const toBody = (d: Draft): ScenarioIn => {
-  const t = d.transfer / 100
-  return { label: d.label, wind_scale: d.wind / 100, demand_scale: d.demand / 100, nuclear_outage_mw: d.nuclear, capacity_scale: { se1: t, se3: t, ee: t } }
-}
+const toBody = (d: Draft): ScenarioIn => ({ label: d.label, ...toMarket(d) })
 export const SOURCE: [string, string, string][] = [
   ['nuclear', 'Nuclear', MIX_COLOR.nuclear], ['hydro', 'Hydro', MIX_COLOR.hydro], ['wind', 'Wind', MIX_COLOR.wind],
   ['chp_district_heat', 'CHP, district heat', MIX_COLOR.chp_district_heat], ['chp_industry', 'CHP, industry', MIX_COLOR.chp_industry],
@@ -92,12 +89,13 @@ function Why({ day }: { day: string }) {
 
 export default function ComparePage({ profile }: { profile: Partial<Profile> }) {
   const demo = useContext(DemoData)
-  const [day, setDay] = useState<string | null>(null)
-  const [drafts, setDrafts] = useState<Draft[]>([IDEAS[0], IDEAS[1], IDEAS[2]])
+  const x = useExperiment()
+  const { day, setDay } = x
+  // the experiment you came with is the first column
+  const [drafts, setDrafts] = useState<Draft[]>(() => (x.changed ? [{ ...x.scenario, label: nameOf(x.scenario) }, ...IDEAS.filter((i) => !same(i, x.scenario) && i.label !== nameOf(x.scenario)).slice(0, 2)] : IDEAS.slice(0, 3)))
   const [res, setRes] = useState<CompareResult | null>(null)
   const [err, setErr] = useState<ApiError | null>(null)
   const [busy, setBusy] = useState(false)
-  useEffect(() => { void startDay().then(setDay) }, [])
   const body = JSON.stringify(drafts.map(toBody))
   const home = JSON.stringify(profile)
   useEffect(() => { // a short pause so that holding a stepper sends one request, not ten
@@ -112,7 +110,7 @@ export default function ComparePage({ profile }: { profile: Partial<Profile> }) 
     }, 350)
     return () => { live = false; window.clearTimeout(t) }
   }, [day, body, home, drafts.length])
-  const edit = (i: number, p: Partial<Draft>) => setDrafts(drafts.map((d, k) => (k === i ? { ...d, ...p, label: IDEAS.some((x) => x.label === d.label) ? `Own scenario ${i + 1}` : d.label } : d)))
+  const edit = (i: number, p: Partial<Draft>) => setDrafts(drafts.map((d, k) => (k === i ? { ...d, ...p, label: !d.label.startsWith('Own scenario ') ? `Own scenario ${i + 1}` : d.label } : d)))
   const cols = res?.columns ?? []
   const base = cols[0]
   const [lo, hi] = useMemo(() => { const a = (res?.columns ?? []).flatMap((c) => c.price); return [Math.min(0, ...a), Math.max(1, ...a)] }, [res])
@@ -153,6 +151,7 @@ export default function ComparePage({ profile }: { profile: Partial<Profile> }) 
                       <Step label="Demand" unit=" %" value={drafts[i - 1].demand} step={5} min={80} max={120} set={(v) => edit(i - 1, { demand: v })} />
                       <Step label="Nuclear outage" unit=" MW" value={drafts[i - 1].nuclear} step={400} min={0} max={4400} set={(v) => edit(i - 1, { nuclear: v })} />
                       <Step label="Transfer" unit=" %" value={drafts[i - 1].transfer} step={25} min={0} max={150} set={(v) => edit(i - 1, { transfer: v })} />
+                      <button className="linklike" onClick={() => { const { label: _, ...s } = drafts[i - 1]; x.setScenario(s); go('simulate/market') }}>Open this scenario</button>
                     </details>)}
                 </th>
               ))}
@@ -183,7 +182,7 @@ export default function ComparePage({ profile }: { profile: Partial<Profile> }) 
         <h2>How to read this</h2>
         <ul className="plain">
           <li>CO₂ is Fingrid’s estimate for the day{demo ? ' (synthetic here)' : ''}, plus the change the model gives. Only direct combustion counts.</li>
-          <li>The household is the one set up on the Household page. It pays the {demo ? 'synthetic' : 'published'} prices plus the model’s change.</li>
+          <li>The household is the one set up on the Household scale. It pays the {demo ? 'synthetic' : 'published'} prices plus the model’s change.</li>
           <li>When a scenario runs short of power, its price is the model’s ceiling and means only “very tight”.</li>
         </ul>
       </section>

@@ -3,7 +3,9 @@
 //   beads on a cable ∝ average kW (ivory = from a neighbour or the shared equipment, amber = from the grid,
 //   lilac = sold), windows ∝ use, panels ∝ solar used, light column = stored / usable battery energy.
 import { Line, OrbitControls, PerformanceMonitor, useGLTF } from '@react-three/drei'
+import { drawnInSoftware, Handover, type Shared } from './handover'
 import { Html } from './Html'
+import { Warm } from './Warm'
 import { EffectComposer, TiltShift2 } from '@react-three/postprocessing'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
@@ -12,7 +14,7 @@ import { C } from '../palette'
 import { sunElevation } from './sun'
 
 export const IVORY = '#F6EBD2' // energy passed between homes
-export type VillageHome = { key: number; kind: 'house' | 'flat' | 'block'; label: string; solarKwp: number; batteryKwh: number; car: boolean }
+export type VillageHome = { key: number; kind: 'house' | 'flat' | 'block'; label: string; solarKwp: number; batteryKwh: number; car: boolean; /** the house of the household scale */ own?: boolean }
 export type Flows = { load: number; car: number; solar: number; battery: number; soc: number; net: number; local: number }
 type Props = {
   homes: VillageHome[]; flows: Flows[] | null
@@ -21,12 +23,12 @@ type Props = {
   startUtc: string | null
   selected: number | null // key of a home
   onSelect: (key: number | null) => void
-  text: { kw: (x: number) => string; grid: string; common: string; hint: string }
+  text: { kw: (x: number) => string; grid: string; common: string; hint: string; loading: string }
   reducedMotion: boolean; resetKey: number
 }
 
 const M = '/models/twin/' // own work (tools/blender/build_models.py)
-const FILES = ['house_village', 'apartment', 'carport', 'charger', 'car', 'battery_container', 'pine'].map((f) => `${M}${f}.glb`)
+const FILES = ['house_village', 'apartment', 'carport', 'charger', 'car', 'battery_container', 'pine', 'birch', 'lamp', 'garden', 'sauna', 'city'].map((f) => `${M}${f}.glb`)
 FILES.forEach((f) => useGLTF.preload(f))
 const S = 0.31 // model metres -> scene units
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
@@ -34,20 +36,24 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 // plots round the square: tall buildings go to the back so they hide nothing
 const PLOTS: { at: [number, number]; turn: number }[] = [
   { at: [-6.6, -5.4], turn: 0.16 }, { at: [0, -6.3], turn: 0 }, { at: [6.6, -5.4], turn: -0.16 },
-  { at: [-8.6, 1.5], turn: 0.3 }, { at: [8.6, 1.5], turn: -0.3 }, { at: [-4.9, 6.9], turn: 0.1 }, { at: [4.9, 6.9], turn: -0.1 },
+  { at: [-8.6, 1.5], turn: 0.3 }, { at: [8.6, 1.5], turn: -0.42 /* seen from the same side as in the household view */ }, { at: [-4.9, 6.9], turn: 0.1 }, { at: [4.9, 6.9], turn: -0.1 },
 ]
 const BACK = [1, 2, 0], ANY = [3, 4, 0, 2, 5, 6, 1]
+const OWN_PLOT = 4
 const SQUARE = V(0, 0.06, 2.05), GATE = V(0, 0.06, 10.4)
-const CLADDING = ['#2B3742', '#4A3530', '#3A443F', '#55514A', '#33404F', '#46403A']
+// Nordic paint: falu red, ochre, sage, sky, cream. Your own house keeps the dark cladding it has in the household view.
+const CLADDING = ['#A97B34', '#5F7565', '#8A2F22', '#6F8797', '#A97B34', '#A39A86', '#5F7565']
 
 /** Which plot each home stands on. Flats share one building; keys keep a home in place while others come and go. */
 function place(homes: VillageHome[]) {
   const free = new Set(PLOTS.map((_, i) => i)), out = new Map<number, number>()
+  const own = homes.find((h) => h.own)
+  if (own) { free.delete(OWN_PLOT); out.set(own.key, OWN_PLOT) } // always the same address
   const take = (order: number[]) => { const p = order.find((i) => free.has(i)) ?? 0; free.delete(p); return p }
   for (const h of homes) if (h.kind === 'block') out.set(h.key, take([...BACK, ...ANY]))
   const flats = homes.filter((h) => h.kind === 'flat')
   if (flats.length) { const p = take([...BACK, ...ANY]); flats.forEach((h) => out.set(h.key, p)) }
-  for (const h of homes) if (h.kind === 'house') out.set(h.key, take(ANY))
+  for (const h of homes) if (h.kind === 'house' && !h.own) out.set(h.key, take(ANY))
   return out
 }
 
@@ -76,7 +82,7 @@ type Mats = Map<string, THREE.MeshStandardMaterial>
 const glow = (mats: Mats, key: string, color: string, k: number) => { const m = mats.get(key); if (m) { m.emissive.set(color); m.emissiveIntensity = k } }
 const show = (m: THREE.Object3D, group: string, on: boolean) => m.traverse((o) => { if (o.name.startsWith(`${group}__`)) o.visible = on })
 
-function House({ home, flow, dark, tint }: { home: VillageHome; flow: Flows | null; dark: boolean; tint: string }) {
+function House({ home, flow, dark, tint }: { home: VillageHome; flow: Flows | null; dark: boolean; tint?: string }) {
   const { m, mats } = useModel('house_village', tint)
   useEffect(() => {
     show(m, 'pv', home.solarKwp > 0); show(m, 'battery', home.batteryKwh > 0)
@@ -160,6 +166,61 @@ function Level({ at, fill, h }: { at: [number, number]; fill: number; h: number 
   )
 }
 
+/** Many copies of one model, one draw call per material. */
+function Many({ file, at, lit }: { file: string; at: THREE.Matrix4[]; lit?: number }) {
+  const { scene } = useGLTF(`${M}${file}.glb`)
+  const parts = useMemo(() => {
+    const a: { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }[] = []
+    scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) a.push({ geometry: m.geometry, material: (m.material as THREE.MeshStandardMaterial).clone() }) })
+    return a
+  }, [scene])
+  useEffect(() => { for (const p of parts) if (p.material.name === 'Emit_Window') { p.material.emissive.set('#FFC878'); p.material.emissiveIntensity = lit ?? 0 } }, [parts, lit])
+  return <>{parts.map((p) => <instancedMesh key={`${p.geometry.uuid}${at.length}`} args={[p.geometry, p.material, at.length]} castShadow receiveShadow
+    ref={(m) => { if (m) { at.forEach((s, i) => m.setMatrixAt(i, s)); m.instanceMatrix.needsUpdate = true } }} />)}</>
+}
+const spot = (x: number, z: number, turn = 0, k = 1) => new THREE.Matrix4().compose(V(x, 0, z), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), turn), V(S * k, S * k, S * k))
+const BIRCHES = [[-4.1, -4.4, 1], [3.5, -7.6, 2], [-9.9, 4.4, 3], [-6.4, 3.6, 1.2], [6.2, 4.6, 2.2], [10.6, 4.1, 0.4], [-2.2, 8.2, 2.7], [2.3, 8.0, 0.9], [-8.4, -2.2, 0.2], [4.1, -3.9, 1.7]].map(([x, z, a], i) => spot(x, z, a, 0.8 + (i % 4) * 0.13))
+const LAMP_SPOTS = [[-6.35, -1.6], [-2.2, -3.75], [2.2, -3.75], [6.35, -1.6], [-6.35, 3.2], [6.35, 3.2], [-0.85, 5.4], [0.85, 8.2]]
+const LAMP_AT = LAMP_SPOTS.map(([x, z]) => spot(x, z))
+
+/** A plot as people keep it: hedge, fence, path, flowers. Scenery, like the birches, the lamps, the sauna and the town. */
+const Garden = () => { const { m } = useModel('garden'); return <primitive object={m} scale={S} /> }
+
+function Sauna({ dark }: { dark: boolean }) {
+  const { m, mats } = useModel('sauna')
+  useEffect(() => glow(mats, 'body|Emit_Window', '#FFB866', dark ? 1.1 : 0.05), [mats, dark])
+  return <primitive object={m} scale={S} position={[-11.9, 0, -4.3]} rotation={[0, 0.75, 0]} />
+}
+
+const HAZE = new THREE.Color('#0C1822') // distance: the town must never compete with the homes
+/** The town across the water. Its windows light up with the evening; they stand for no data. */
+function Town({ dark }: { dark: number }) {
+  const { scene } = useGLTF(`${M}city.glb`)
+  const m = useMemo(() => {
+    const c = scene.clone(true)
+    c.traverse((o) => { const x = o as THREE.Mesh; if (!x.isMesh) return; const k = (x.material as THREE.MeshStandardMaterial).clone(); k.color.lerp(HAZE, 0.62); x.material = k })
+    return c
+  }, [scene])
+  useEffect(() => m.traverse((o) => {
+    const a = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+    if (a?.name === 'Emit_Window') { a.emissive.set('#FFB866'); a.emissiveIntensity = 0.06 + dark * 0.85 }
+  }), [m, dark])
+  return <primitive object={m} />
+}
+
+/** Ground that melts into the page instead of ending in an edge. */
+function Shore({ color }: { color: THREE.Color }) {
+  const fade = useMemo(() => {
+    const c = document.createElement('canvas'); c.width = c.height = 256
+    const g = c.getContext('2d')!, r = g.createRadialGradient(128, 128, 0, 128, 128, 128)
+    r.addColorStop(0, '#fff'); r.addColorStop(0.62, '#fff'); r.addColorStop(1, '#000')
+    g.fillStyle = r; g.fillRect(0, 0, 256, 256)
+    return new THREE.CanvasTexture(c)
+  }, [])
+  // only behind the water, where the town stands: towards the viewer the village still floats like the other models
+  return <mesh position={[0, -0.12, -19]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.5, 0.62, 1]}><circleGeometry args={[25, 64]} /><meshStandardMaterial color={color} roughness={1} transparent alphaMap={fade} depthWrite={false} /></mesh>
+}
+
 function Pines() {
   const { scene } = useGLTF(`${M}pine.glb`)
   const parts = useMemo(() => { const a: THREE.Mesh[] = []; scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) a.push(o as THREE.Mesh) }); return a }, [scene])
@@ -169,7 +230,7 @@ function Pines() {
     const out: THREE.Matrix4[] = [], o = new THREE.Object3D()
     for (let i = 0; i < 400 && out.length < 74; i++) {
       const a = rnd() * Math.PI * 2, r = 9.6 + rnd() * 3.6, x = Math.cos(a) * r * 1.12, z = Math.sin(a) * r
-      if (z > 3.2 || PLOTS.some((p) => Math.hypot(p.at[0] - x, p.at[1] - z) < 2.9)) continue // open towards the viewer
+      if (z > 3.2 || PLOTS.some((p) => Math.hypot(p.at[0] - x, p.at[1] - z) < 3.1) || Math.hypot(x + 11.9, z + 4.3) < 2.2) continue // open towards the viewer
       o.position.set(x, 0, z); o.rotation.y = rnd() * 6; o.scale.setScalar(S * (0.75 + rnd() * 0.75)); o.updateMatrix(); out.push(o.matrix.clone())
     }
     return out
@@ -202,6 +263,10 @@ function World({ homes, flows, common, grid, startUtc, selected, onSelect, text,
   const az = ((hour - 12) / 24) * Math.PI * 2 // south is towards the viewer
   const sun: [number, number, number] = [-Math.sin(az) * 16, 4 + Math.max(0, elev) * 18, Math.cos(az) * 16]
   const plotOf = useMemo(() => place(homes), [homes])
+  const shared = useMemo<Shared>(() => {
+    const p = PLOTS[OWN_PLOT].at, whole = { at: [0, 0, 0] as [number, number, number], r: 13.4 }
+    return { market: whole, household: homes.some((h) => h.own) ? { at: [p[0], 0.88, p[1]], r: 1.395 } : whole }
+  }, [homes])
   const flats = homes.map((h, i) => ({ h, i })).filter(({ h }) => h.kind === 'flat')
   const flatSlots = [2, 3, 4, 5, 0, 1] // middle floor first
   const flatLit = useMemo(() => flats.map(({ i }, k) => ({ slot: flatSlots[k], load: flows?.[i]?.load ?? 0 })), [homes, flows]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -221,12 +286,18 @@ function World({ homes, flows, common, grid, startUtc, selected, onSelect, text,
       <directionalLight position={sun} intensity={0.35 + day * 1.7} color={day > 0.1 ? '#FFE9C4' : '#A9BCE0'} castShadow={!lite} shadow-mapSize={[1536, 1536]}
         shadow-camera-left={-15} shadow-camera-right={15} shadow-camera-top={15} shadow-camera-bottom={-15} shadow-camera-far={60} shadow-bias={-0.0005} />
 
-      <mesh position={[0, -0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[60, 64]} /><meshBasicMaterial color="#070B10" toneMapped={false} /></mesh>
+      <mesh position={[0, -0.3, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[60, 64]} /><meshBasicMaterial color="#070B10" toneMapped={false} /></mesh>
       <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.12, 1, 1]} receiveShadow><circleGeometry args={[13.4, 96]} /><meshStandardMaterial color={ground('#12211D', '#2A4338')} roughness={1} /></mesh>
+      <Shore color={ground('#0F1A1A', '#22352F')} />
+      <mesh position={[0, -0.06, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.12, 1, 1]}><circleGeometry args={[15.3, 96]} /><meshStandardMaterial color={ground('#0B1A26', '#1D3F55')} roughness={0.35} metalness={0.2} /></mesh>
+      <Suspense fallback={null}>
+        <Town dark={1 - day} /><Sauna dark={dark} />
+        <Many file="birch" at={BIRCHES} /><Many file="lamp" at={LAMP_AT} lit={dark ? 2.2 : 0.05} />
+      </Suspense>
       <mesh position={[0, 0, 0.7]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><shapeGeometry args={[roadShape, 24]} /><meshStandardMaterial color={ground('#1B222A', '#39434D')} roughness={0.95} /></mesh>
-      <mesh position={[0, -0.005, 8.9]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[0.95, 8.4]} /><meshStandardMaterial color={ground('#1B222A', '#39434D')} roughness={0.95} /></mesh>
+      <mesh position={[0, -0.005, 8.9]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[0.95, 8.6]} /><meshStandardMaterial color={ground('#1B222A', '#39434D')} roughness={0.95} /></mesh>
       <mesh position={[0, 0.004, 0.7]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[9, 5]} /><meshStandardMaterial color={ground('#222A32', '#48525B')} roughness={0.95} /></mesh>
-      <Suspense fallback={null}><Pines /></Suspense>
+      <Suspense fallback={null}><Pines /><Handover id="community" shared={shared} /></Suspense>
 
       {PLOTS.map((p, i) => !used.has(i) ? (
         <Line key={i} points={[[-1.5, -1.2], [1.5, -1.2], [1.5, 1.2], [-1.5, 1.2], [-1.5, -1.2]].map(([x, z]) => V(p.at[0] + x * Math.cos(p.turn) + z * Math.sin(p.turn), 0.01, p.at[1] - x * Math.sin(p.turn) + z * Math.cos(p.turn)))} color="#54776C" lineWidth={1} dashed dashSize={0.25} gapSize={0.2} />
@@ -240,9 +311,10 @@ function World({ homes, flows, common, grid, startUtc, selected, onSelect, text,
           <group key={h.kind === 'flat' ? 'flats' : h.key} position={[p.at[0], 0, p.at[1]]} rotation={[0, p.turn, 0]}>
             <mesh position={[0, 0.002, 0.15]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[w * 2, 3.7]} /><meshStandardMaterial color={ground('#192E27', '#355646')} roughness={1} /></mesh>
             {selected != null && here.includes(selected) && <Line points={[[-w, -1.7], [w, -1.7], [w, 2], [-w, 2], [-w, -1.7]].map(([x, z]) => V(x, 0.03, z))} color={C.turquoise} lineWidth={2.5} />}
+            {h.kind === 'house' && <Suspense fallback={null}><Garden /></Suspense>}
             <group onClick={pick(h.key)} {...hover}>
               <Suspense fallback={null}>
-                {h.kind === 'house' ? <House home={h} flow={f} dark={dark} tint={CLADDING[h.key % CLADDING.length]} />
+                {h.kind === 'house' ? <House home={h} flow={f} dark={dark} tint={h.own ? undefined : CLADDING[h.key % CLADDING.length]} />
                   : <Apartment lit={h.kind === 'block' ? 'all' : flatLit} dark={dark} solar={f?.solar ?? 0} solarKwp={h.kind === 'block' ? h.solarKwp : 0} tint={h.kind === 'block' ? '#3B4752' : '#4B453D'} />}
               </Suspense>
             </group>
@@ -303,26 +375,21 @@ function Fit() {
 /** Sharp along the middle of the picture, softer towards the top and bottom; one pass across, one down. */
 const FOCUS = { start: [0, 0.5] as [number, number], end: [1, 0.5] as [number, number], taper: 0.46, blur: 0.2, samples: 11 }
 
-/** True when the browser draws WebGL on the processor: two or three frames a second, and the page freezes meanwhile. */
-function drawnInSoftware() {
-  const gl = document.createElement('canvas').getContext('webgl2'), info = gl?.getExtension('WEBGL_debug_renderer_info')
-  const name = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : ''
-  gl?.getExtension('WEBGL_lose_context')?.loseContext()
-  return /swiftshader|llvmpipe|softpipe|basic render/i.test(name)
-}
-
 export default function VillageScene(props: Props) {
   const [software] = useState(drawnInSoftware) // then draw only when something changes: beads stand still, the page answers
   const [blur, setBlur] = useState(!software)
+  const [ready, setReady] = useState(false)
   const [settled, setSettled] = useState(false) // loading models and preparing shaders is slow everywhere; judge after that
   useEffect(() => { const id = window.setTimeout(() => setSettled(true), 8000); return () => window.clearTimeout(id) }, [])
-  return (
-    <Canvas shadows={!software} frameloop={software ? 'demand' : 'always'} flat dpr={blur ? [1, 1.75] : 1} gl={{ antialias: true }} camera={{ position: [11, 24, 31], fov: 25, near: 1, far: 140 }}
+  return (<>
+    {!ready && <div className="stage-loading">{props.text.loading}</div>}
+    <Canvas resize={{ offsetSize: true }} shadows={!software} frameloop={!ready ? 'never' : software ? 'demand' : 'always'} flat dpr={blur ? [1, 1.75] : 1} gl={{ antialias: true }} camera={{ position: [11, 24, 31], fov: 25, near: 1, far: 140 }}
       onPointerMissed={() => props.onSelect(null)} role="group" aria-label={props.text.hint}>
       <color attach="background" args={['#070B10']} />
       <fog attach="fog" args={['#070B10', 48, 90]} />
       <Fit />
       <World {...props} lite={!blur} />
+      <Suspense fallback={null}><Warm files={FILES} inEffects={!software} onReady={() => setReady(true)} /></Suspense>
       {/* tilt-shift: the homes stay sharp, the near and far edges blur as in a photo of a miniature. Labels are page text, so never blurred */}
       {settled && blur && <PerformanceMonitor bounds={() => [18, 60]} onDecline={() => setBlur(false)} />}{/* a slow device keeps the village and drops the blur and shadows */}
       {blur && <EffectComposer multisampling={4}>
@@ -332,5 +399,5 @@ export default function VillageScene(props: Props) {
       {/* no wheel zoom: the page scrolls on to the tables */}
       <OrbitControls key={props.resetKey} target={[0, 0.6, 0.9]} enablePan={false} enableZoom={false} maxPolarAngle={1.2} minPolarAngle={0.4} />
     </Canvas>
-  )
+  </>)
 }

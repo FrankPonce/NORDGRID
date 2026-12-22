@@ -175,9 +175,9 @@ components:
 
 Every surface is an instrument console over a precise model. A blue-black ground (#070b10) carries real Nordic terrain and matte graphite models authored in Blender; data is not painted on but emitted as light from named parts and as particles along the conductors, each in a colour that means one thing. Smoked-glass panels with hairline borders float over the scene at the edges, and every figure is set in a mono with tabular numerals so it reads like a meter, not a marketing number.
 
-The Overview is the way in: one question per scale of the energy system, each with today's finding. Every other main screen keeps its question on a quiet line and puts the finding under it as the headline (the insight strip), with the analyst detail in mono beneath. The 3D model fills the centre as the evidence; the exact figures sit in a slim instrument panel on the right, the controls in one rail bottom-left, the time scrubber bottom-centre. Density is that of a cockpit, not a dashboard: few panels, all small, the scene owns the viewport.
+Explore is the way in: three questions as guided experiments, each with its finding and a tag saying what kind of number it is. Every other main screen keeps its question on a quiet line and puts the finding under it as the headline (the insight strip), with the analyst detail in mono beneath. The 3D model fills the centre as the evidence; the exact figures sit in a slim instrument panel on the right, the controls in one rail bottom-left, the time scrubber bottom-centre. Density is that of a cockpit, not a dashboard: few panels, all small, the scene owns the viewport.
 
-The system explicitly refuses the toy diorama (paper, tilt-shift, pastel low-poly) and the KPI-card dashboard. Motion belongs to data: particles along flows, rotors turning with wind output, one eased camera move per selection. Nothing else moves on its own.
+The system explicitly refuses the toy diorama (paper, tilt-shift, pastel low-poly) and the KPI-card dashboard. Motion belongs to data: particles along flows, rotors turning with wind output, one eased camera move per selection. Between the scales of Simulate the picture makes one continuous zoom (map, village, house). Nothing else moves on its own.
 
 **Key Characteristics:**
 - Blue-black ground with matte graphite models; light is the only saturated material.
@@ -230,7 +230,7 @@ A near-black cool ground and a steel-blue text family, against which five emitte
 **Character:** A sober news grotesk for the sentence that states the decision, and an engineering mono for every number that proves it. The pairing reads as an operator console with a plain-spoken caption.
 
 ### Hierarchy
-- **Display** (500, clamp(1.8rem, 3.2vw, 2.9rem), 1.08, -0.025em, balanced): the Overview headline only, with a 1.02rem text-secondary lede at 54ch. The shared-link headline is smaller (clamp(1.35rem, 3vw, 1.85rem), max 26ch); sheet titles are 1.35rem.
+- **Display** (500, clamp(1.8rem, 3.2vw, 2.9rem), 1.08, -0.025em, balanced): the Explore headline only, with a 1.02rem text-secondary lede at 54ch. The shared-link headline is smaller (clamp(1.35rem, 3vw, 1.85rem), max 26ch); sheet titles are 1.35rem.
 - **Headline** (500, clamp(1.35rem, 2.1vw, 1.95rem), 1.18, -0.015em, balanced): the finding, set as the screen's h1; 1.1rem on phones. Emphasised spans are not italic, they take charge-turquoise (or bad).
 - **Question** (400, 0.92rem, text-secondary; 0.85rem on phones): the sentence the screen answers, 6px above the finding. It stays put while the finding changes. Sentence case, never a tracked label.
 - **Title** (500, 0.86-0.95rem): panel and sheet section heads, in text-secondary inside panels.
@@ -248,13 +248,13 @@ A near-black cool ground and a steel-blue text family, against which five emitte
 
 The scene is full-bleed and fixed; instruments float over it in fixed positions with a 20px edge gutter. Investment is a full-screen dialog without the masthead. A 46px blurred masthead runs across the top (wordmark, navigation, status chip). The insight strip sits top-left (62px down, max 420-430px wide on Market and Household), the view tools top-right, the instrument panel right (300px wide, 102px down), the control rail bottom-left (272px), the time scrubber bottom-centre (420px) and the colophon bottom-right. Spacing inside panels steps 4, 8, 12, 16px; ledgers are a two-column grid with 7px by 12px gaps.
 
-The Overview is the one text-led screen: a column up to 690px (58% of the width) on the left holds the headline, the lede and six hairline-separated rows; the market map fades in behind it from 48% as an unlabelled, non-interactive backdrop.
+Explore is the one text-led screen: a column on the left holds the headline and the hairline-separated experiments; the market map fades in behind it from 40% as an unlabelled, non-interactive backdrop.
 
 Breakpoints, as shipped:
 - **Above 1180px:** the full console as described.
 - **961-1180px (laptop windows, tablets):** the colophon hides, panels narrow to 268px, the rail to 260px, and the scrubber stretches between 300px insets.
-- **640-960px (compact laptop windows):** a two-column grid: insight and view tools, then the scene (height from the viewport) with a 244px panel beside it and the scrubber docked under the scene. The rail follows in two columns. The status chip stays in the masthead without "Not live". On the Overview the map becomes a 300px band above the text.
-- **Below 640px (phones):** one scrolling column: sticky masthead whose links scroll sideways, the status chip on its own line, the insight, view tools, the scene (38vh, 32vh on Household, min 240px), the scrubber directly under the scene, then the panel, the single-column rail and the colophon. The analyst line and the map's flow tags hide; the Market panel lists the flows. Household sets its view tools beside the status chip and drops the scrubber legend. The Overview shows the map, then the text, with rows in one column.
+- **640-960px (compact laptop windows):** a two-column grid: insight and view tools, then the scene (height from the viewport) with a 244px panel beside it and the scrubber docked under the scene. The rail follows in two columns. The status chip stays in the masthead without "Not live". On Explore the map becomes a band above the text.
+- **Below 640px (phones):** one scrolling column: sticky masthead whose links scroll sideways, the status chip on its own line, the insight, view tools, the scene (38vh, 32vh on Household, min 240px), the scrubber directly under the scene, then the panel, the single-column rail and the colophon. The analyst line and the map's flow tags hide; the Market panel lists the flows. Household sets its view tools beside the status chip and drops the scrubber legend. Explore shows the map, then the text.
 
 **The Decision First Rule.** On Market, Household, Forecast and Investment, at every width, the question and its finding come before the model, and the figures after it. On phones the scrubber stays attached to the scene it moves.
 
@@ -268,7 +268,7 @@ Depth comes from the 3D scene itself (lighting, hillshaded terrain, fog in the h
 - **Note glow** (`box-shadow: 0 0 8px <tone>`): the status dot on a 3D note, in the flow colour it reports.
 
 ### Named Rules
-**The Light Is Data Rule.** Glow appears only where data is: emissive `Emit_*` parts, flow particles, price-lit terrain, note dots. Nothing glows for decoration.
+**The Light Is Data Rule.** Glow appears only where data is: emissive `Emit_*` parts, flow particles, price-lit terrain, note dots. Two exceptions, both named as illustration: the town lights and floodlights on the map and the town behind the village.
 
 ## Shapes
 
@@ -298,16 +298,19 @@ A 300px glass panel right with a title in text-secondary, a fine-print subtitle,
 A glass bar bottom-centre: play, previous, a draggable clock face (mono time 1.7rem plus interval and price), next, then a 10px track with a 2px white "now" mark, and a dial key of 8 by 3px swatches. The track marks what the finding is about: charge window in turquoise and use window in lime on Household, hours split from SE1 in faint price-steel with the widest in white on Market, the peak hour in white on Forecast (which has no play button).
 
 ### Navigation
-The masthead lists Overview, Market, Household, Forecast, Investment and Research lab, text-secondary at 0.86rem with 6px 10px padding and 4px corners; hover adds a 3.5% white raise; the current page takes a 10% turquoise fill with a 35% turquoise inset ring. Investment and Research lab open as dialogs over the current page. The 3D/flat toggle lives in the view tools, not here.
+The masthead lists Explore, Simulate and Research, text-secondary at 0.86rem with 6px 10px padding and 4px corners; hover adds a 3.5% white raise; the current page takes a 10% turquoise fill with a 35% turquoise inset ring. Under it, Simulate has the scale bar: Market, Community and Household on one line, then the experiment being carried (its name, what was changed, the day, its ID, the way back to the day as it was, and the way on to the next scale). Investment opens as a dialog over Household. The 3D/flat toggle lives in the view tools, not here.
 
 ### Status Chip
 One status, not a switch: a hairline-bordered group at the right of the masthead (its own line on phones) naming what kind of numbers are on screen. The current one, filled in text-secondary with ground text, is Replay, Simulation, Forecast or Forecast replay; "Not live" follows in text-tertiary. "Demo data" comes first when the server runs on synthetic data. Each carries a title that explains it. Investment covers the masthead, so it repeats the status as a small tag after its question.
 
-### Overview Rows
-A plain list, not cards: hairlines between rows, the scale name (Market, Household, Investment, Forecast, Research, Community) in a 6.4rem column, the question at 500 weight and 1.02rem, today's finding under it at 0.88rem, and an arrow at the right. The whole row is the link; hover turns the question and arrow turquoise and moves the arrow 3px. Community is planned: greyed, no arrow, not clickable.
+### Experiment Rows
+A plain list, not cards: hairlines between rows, the question at 500 weight, what it lets you do, the finding at 0.88rem with its kind (Simulated, Forecast, Synthetic, Published), and an arrow at the right. The whole row is the link; hover turns the question and arrow turquoise and moves the arrow 6px.
+
+### Village (signature)
+A neighbourhood on a small island: each home on its plot, the shared equipment on the square, a town across the water. Neighbours are painted in Nordic house colours; your own house keeps the dark cladding of the household view and always stands on the same plot, seen from the same side. Only cables, windows of the homes, panels, battery columns and labels carry data. Scenery (gardens, trees, lamps, sauna, town) is muted and hazy so that it never competes with them. The tilt-shift blur is allowed here only.
 
 ### Dialogs
-The Research lab and the market brief are glass sheets (max 880px) over a scrim; Investment fills the screen. All three behave the same: focus moves into the dialog, Tab stays inside, Escape closes it, and focus returns to what opened it.
+The market brief is a glass sheet (max 880px) over a scrim; Investment fills the screen. Both behave the same: focus moves into the dialog, Tab stays inside, Escape closes it, and focus returns to what opened it.
 
 ### Inputs / Fields
 Number inputs are 100px wide, ground-raised with a hairline-strong border, 4px corners and mono text. Focus everywhere is a 2px turquoise outline at 2px offset; the caret, selection tint and native accent are turquoise.
@@ -316,7 +319,7 @@ Number inputs are 100px wide, ground-raised with a hairline-strong border, 4px c
 Glass callouts anchored to model parts by a thin leader line: 12px text, a 6px status dot glowing in the flow colour it reports, a mono detail line. Clickable notes select their part; on narrow screens unselected notes collapse to dots. Tags along flows and price tags are small near-opaque ground chips with mono 12px figures.
 
 ### Market Map (signature)
-One continuous landscape of the Nordics from NOAA ETOPO 2022: measured heights drawn 35 times taller than true scale (the legend says so), hillshaded in graphite. Each bidding zone is lit by its price through `priceFill`, on the ground, on contours every 100 m and along its outline. Countries outside the model and zones without a price stay dark. Particle streams run along the interconnectors, more particles for more megawatts, amber into Finland and lilac out. Generation models are sized and lit by output, not to scale; an hour without generation data shows none. A scenario adds a turquoise outline floating above Finland. Clicking a zone or its label frames it with one eased camera move. The flat map uses the same outlines, colours and figures. Coastlines are measured; land borders are simplified, and the flat map says so.
+One continuous landscape of the Nordics from NOAA ETOPO 2022: measured heights drawn 35 times taller than true scale (the legend says so), hillshaded in graphite. Each bidding zone is lit by its price through `priceFill`, on the ground, on contours every 100 m and along its outline. Countries outside the model and zones without a price stay dark. Particle streams run along the interconnectors, more particles for more megawatts, amber into Finland and lilac out. Generation models are sized and lit by output, not to scale; an hour without generation data shows none. A scenario adds a turquoise outline floating above Finland. Clicking a zone or its label frames it with one eased camera move. The ground is kept dark at every hour, so its brightness only ever means price. Over it, Finland's towns and roads shine faintly as seen from orbit, in the same warm yellow as the village windows, with weaker lights across the borders: an illustration (rough population, made-up scatter), always named as one, stronger after dark. Small floodlights at the foot of every power station wash its walls in the same yellow, equally at any output, so only the coloured parts speak of megawatts. The flat map uses the same outlines, colours and figures. Coastlines are measured; land borders are simplified, and the flat map says so.
 
 ### Twin Models (Blender)
 All models are own work, built procedurally by `tools/blender/build_models.py` and exported as glTF to `public/models/twin/`. Base materials are matte: Twin_Graphite, Twin_GraphiteDark, Twin_Concrete, Twin_Metal, Twin_Glass, Twin_PV, Twin_Frame. Data is never baked: any part that lights up carries a stable name (`battery_led`, `pv_*`, `window_light_*`, `rotor`) and an `Emit_*` material (Emit_Data, Emit_Window), and the web app sets its emissive colour and strength from solver or market data at runtime (idle at idle-emit, active at intensity up to about 2.4).
@@ -336,9 +339,9 @@ All models are own work, built procedurally by `tools/blender/build_models.py` a
 - **Do** give every dialog the shared keyboard behaviour: focus in, Tab contained, Escape closes, focus returned.
 
 ### Don't:
-- **Don't** build the toy diorama: no paper textures, tilt-shift, pastel low-poly or cutout scenery.
+- **Don't** build the toy diorama: no paper textures, pastel low-poly or cutout scenery. Scenery and tilt-shift belong to the village alone.
 - **Don't** build a KPI-card dashboard: the scene owns the viewport and the figures live in one slim panel.
 - **Don't** colour price with a flow hue, or use a flow colour as decoration.
 - **Don't** bake data colours into model textures; light them at runtime through `Emit_*` materials.
 - **Don't** show a missing value as zero, or draw invented terrain: heights come from the elevation data and their exaggeration is stated.
-- **Don't** animate anything that is not data, beyond one eased camera move per selection.
+- **Don't** animate anything that is not data, beyond one eased camera move per selection and the zoom between scales.

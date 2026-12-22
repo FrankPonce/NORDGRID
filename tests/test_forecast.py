@@ -198,3 +198,20 @@ def test_retracted_versions_leave_the_leaderboard_but_stay_in_the_ledger(trained
     assert engine.verify_chain(trained)["ok"]
     with trained.connect() as c, pytest.raises(Exception, match="append-only"):
         c.execute("DELETE FROM retractions")
+
+
+def test_hours_without_inputs_get_no_forecast(trained, monkeypatch):
+    """Regression: with only the calendar to go on, the model gave every hour the same invented figure."""
+    from nordgrid.services import forecast as svc
+
+    real = svc.F.rows_for_day
+
+    def blank_first_three(*a):
+        rows = real(*a)
+        return [{k: v if k in svc.CALENDAR or k == "t_utc" else None for k, v in r.items()} for r in rows[:3]] + rows[3:]
+
+    monkeypatch.setattr(svc.F, "rows_for_day", blank_first_three)
+    out = svc.forecast_day("demand", date(2026, 3, 28))
+    for band in ("p10", "p50", "p90"):
+        assert out[band][:3] == [None] * 3
+        assert all(v is not None for v in out[band][3:])

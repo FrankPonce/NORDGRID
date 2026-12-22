@@ -44,6 +44,14 @@ server = MCPServer(
 )
 
 
+# one sentence for every tool that can follow a market scenario home
+SCENARIO = (
+    "market_scenario {wind_scale, demand_scale, nuclear_outage_mw, capacity_scale} runs it under a changed market: "
+    "published prices plus the market model's hourly change (an approximation, one way, not coupled clearing); the result "
+    "carries both ids and the unchanged baseline."
+)
+
+
 def _call(fn, *a, **kw) -> dict[str, Any]:
     try:
         return fn(*a, **kw)
@@ -151,10 +159,12 @@ def market_get_drivers(day: str | None = None, reference_day: str | None = None)
     name="everyday_plan_day",
     description="For a home without solar or battery: the cheapest, usual and dearest time to run each appliance or charge "
     "a car on a day, in euros. loads: FlexLoad objects {id, label, kind: appliance|ev, energy_kwh, duration_h, power_kw, "
-    "earliest_hour, latest_hour, usual_hour}; omit for typical ones.",
+    "earliest_hour, latest_hour, usual_hour}; omit for typical ones. " + SCENARIO,
 )
-def everyday_plan_day(day: str, loads: list[dict] | None = None, tariff: dict | None = None) -> dict:
-    return _call(everyday.plan_day, day, loads, tariff)
+def everyday_plan_day(
+    day: str, loads: list[dict] | None = None, tariff: dict | None = None, market_scenario: dict | None = None
+) -> dict:
+    return _call(everyday.plan_day, day, loads, tariff, market_scenario)
 
 
 @server.tool(
@@ -176,7 +186,7 @@ def everyday_compare_contracts(
     description="2-6 homes alone and behind one shared connection with identical equipment: costs, joint schedule and four "
     "ways to split the gain (equal, consumption, contribution, marginal/Shapley), with the worst-off home. members: "
     "[{preset: flat|student|family|solar|battery|car|block, label?, profile?}]. shared_chargers: cars charged at common "
-    "chargers. series: add per-home power per interval (large). Not a legal settlement.",
+    "chargers. series: add per-home power per interval (large). Not a legal settlement. " + SCENARIO,
 )
 def community_simulate(
     day: str,
@@ -185,8 +195,11 @@ def community_simulate(
     shared_solar_kwp: float = 0.0,
     shared_chargers: int = 0,
     series: bool = False,
+    market_scenario: dict | None = None,
 ) -> dict:
-    return _call(community.simulate, day, members, shared_battery, shared_solar_kwp, shared_chargers, series)
+    return _call(
+        community.simulate, day, members, shared_battery, shared_solar_kwp, shared_chargers, series, market_scenario
+    )
 
 
 @server.tool(
@@ -256,7 +269,7 @@ def home_validate_profile(profile: dict | None = None) -> dict:
     "prices; compares no battery, rule-based and MILP-optimised policies. Returns run_id, cost_eur, "
     "baseline_cost_eur, savings_eur and per-interval schedule. objective: min_cost | min_carbon | balanced. "
     "price_basis='forecast' plans on the stored price forecast before prices are published. profile.flexible_loads adds "
-    "appliances and cars.",
+    "appliances and cars. " + SCENARIO,
 )
 def home_optimise(
     day: str,
@@ -267,6 +280,7 @@ def home_optimise(
     dry_run: bool = True,
     carbon_eur_per_kg: float = 0.1,
     price_basis: str = "published",
+    market_scenario: dict | None = None,
 ) -> dict:
     return _call(
         home.optimise,
@@ -278,6 +292,7 @@ def home_optimise(
         dry_run,
         carbon_eur_per_kg=carbon_eur_per_kg,
         price_basis=price_basis,
+        market_scenario=market_scenario,
     )
 
 
@@ -374,9 +389,11 @@ def scene_configure_asset(
     return _call(scene.configure_asset, scene_id, asset_id, parameters, expected_revision)
 
 
-@server.tool(name="scene_run", description="Re-optimise a scene's current scenario revision.")
-def scene_run(scene_id: str, day: str | None = None, horizon_hours: int = 24) -> dict:
-    return _call(scene.run_scene, scene_id, day, horizon_hours)
+@server.tool(name="scene_run", description="Re-optimise a scene's current scenario revision. " + SCENARIO)
+def scene_run(
+    scene_id: str, day: str | None = None, horizon_hours: int = 24, market_scenario: dict | None = None
+) -> dict:
+    return _call(scene.run_scene, scene_id, day, horizon_hours, market_scenario)
 
 
 @server.tool(

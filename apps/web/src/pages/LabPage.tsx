@@ -1,4 +1,4 @@
-// The research lab (#lab): every question we tested, how, what came out, and what it does not show.
+// The research lab (Research): every question we tested, how, what came out, and what it does not show.
 // All sentences are built from the numbers in the response, so the page cannot claim more than the result files do.
 import { useContext, useEffect, useState } from 'react'
 import { api, type BenchResult, type LabExperiment, type LabResult, type LabRow, type RangeRow } from '../api'
@@ -22,8 +22,8 @@ const POLICY: [string, string][] = [
 ]
 const HOME: Record<string, string> = { solar_house: 'House with solar', heat_pump_house: 'House with a heat pump, no solar' }
 const VERDICT = { better: 'Yes', worse: 'No', undecided: 'Too close to call', unknown: 'No answer yet' } as const
-const digitsOf = (e: LabExperiment) => (e.id === 'solar' ? 3 : e.id === 'price' || e.id === 'market' ? 1 : 0)
-const unitOf = (e: LabExperiment) => (e.id === 'solar' ? 'kWh' : e.id === 'price' || e.id === 'market' ? '€/MWh' : e.id === 'emissions' ? 'g/kWh' : 'MW')
+const digitsOf = (e: LabExperiment) => (e.id === 'solar' ? 3 : e.id === 'coupling' ? 2 : e.id === 'price' || e.id === 'market' ? 1 : 0)
+const unitOf = (e: LabExperiment) => (e.id === 'coupling' ? '€' : e.id === 'solar' ? 'kWh' : e.id === 'price' || e.id === 'market' ? '€/MWh' : e.id === 'emissions' ? 'g/kWh' : 'MW')
 const pct = (v: number) => `${Math.round(v * 100)} %`
 const plain = (rows: LabExperiment['rows']) => (rows ?? []) as LabRow[]
 
@@ -47,6 +47,7 @@ function answer(e: LabExperiment): string {
   }
   if (e.id === 'market') return `It misses the real price by ${num(v['market model'], d)} ${u}. Using northern Sweden’s price instead misses by ${num(v['price of northern Sweden (SE1)'], d)}.`
   if (e.id === 'solar' && e.deployed) return `We miss by ${num(v[e.deployed], d)} kWh per site and hour, repeating last week by ${num(v.naive, d)}.`
+  if (e.id === 'coupling' && e.check) { const c = e.check; return `Not much for ordinary hours: the home’s daily bill is within ${num(100 * c.gentle_p95_eur, 1)} cents in 19 of 20 cases, while the scenario itself moves it by up to ${eur(c.effect_p95_eur)}. If all of an hour’s change came in half of the hour, the error could reach ${eur(c.harsh_p95_eur)}, so small differences between scenarios should not be trusted.` }
   if (e.id === 'emissions' && e.check) return `Fingrid publishes one total. We worked out the factor of each source; together they reproduce the total within ${num(e.check.mae_g_per_kwh_check, 1)} g/kWh.`
   return ''
 }
@@ -84,7 +85,7 @@ function Evidence({ e }: { e: LabExperiment }) {
         good={e.id === 'neural' ? 'network better' : 'our model better'} bad={`${nm(e.difference.against === 'FI=SE1' ? 'price of northern Sweden' : e.difference.against)} better`} />}
       {months && months.length > 1 && e.deployed && <Lines label="Average error by month, our model and Fingrid" unit="MW" labels={months.map(([m]) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'short' }))} ticks={12}
         series={[{ label: 'Our model', values: months.map(([, r]) => r[e.deployed!]), color: 'var(--price)' }, { label: 'Fingrid', values: months.map(([, r]) => r.fingrid_tso), color: 'var(--text-3)', dash: true }]} />}
-      {e.check && <p className="small">Check on 2026: the estimate averages {num(e.check.estimate_mean_check, 1)} g/kWh, Fingrid published {num(e.check.published_mean_check, 1)}. R² {e.check.r2_check.toFixed(3)}.</p>}
+      {e.id === 'emissions' && e.check && <p className="small">Check on 2026: the estimate averages {num(e.check.estimate_mean_check, 1)} g/kWh, Fingrid published {num(e.check.published_mean_check, 1)}. R² {e.check.r2_check.toFixed(3)}.</p>}
     </>
   )
 }
@@ -113,11 +114,29 @@ function LiveRecord() {
   )
 }
 
+/** What a scenario reaches and what it does not. The rows come from the server, where a test holds them to the code. */
+function Coupling({ rows }: { rows: LabResult['coupling'] }) {
+  return (
+    <div className="table-scroll" tabIndex={0} role="region" aria-label="What is connected"><table className="models coupling">
+      <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Status</th><th scope="col">How</th></tr></thead>
+      <tbody>{rows.map((r) => <tr key={r.from + r.to}><th scope="row">{r.from}</th><td>{r.to}</td><td className={r.status === 'connected' ? 'yes' : undefined}>{r.status}</td><td>{r.how}</td></tr>)}</tbody>
+    </table></div>
+  )
+}
+
+const REPO = 'https://github.com/FrankPonce/NORDGRID'
+
 export default function LabPage() {
   const demo = useContext(DemoData)
   const [lab, setLab] = useState<LabResult | null>(null)
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => { let live = true; api.lab().then((r) => live && setLab(r.payload)).catch((e) => live && setErr(e.message)); return () => { live = false } }, [])
+  useEffect(() => { // links elsewhere in the app point at one section
+    if (!lab) return
+    const to = sessionStorage.getItem('to')
+    sessionStorage.removeItem('to')
+    if (to) { const el = document.getElementById(`lab-${to}`); el?.scrollIntoView(); el?.focus({ preventScroll: true }) }
+  }, [lab])
   const judged = lab?.experiments.filter((e) => e.verdict && e.verdict !== 'unknown') ?? []
   const count = (v: string) => judged.filter((e) => e.verdict === v).length
   return (
@@ -152,6 +171,11 @@ export default function LabPage() {
             <div className="exp-data"><h3>{e.metric}</h3><Evidence e={e} /></div>
           </section>
         ))}
+        <section className="page-section" id="lab-connected" tabIndex={-1}>
+          <h2>What is connected to what</h2>
+          <p>A market scenario travels one way. The model’s hourly price change is added to the published quarter-hour prices, evenly inside each hour, and homes and communities are planned again on the result. The market is not cleared again with their new use.</p>
+          <Coupling rows={lab.coupling} />
+        </section>
         <section className="page-section">
           <h2>The live record</h2>
           <p>Replays can flatter a model, so every day’s forecasts are also stored before the outcome is known. They cannot be changed afterwards, and they are scored when the outcome is published.</p>
@@ -163,6 +187,15 @@ export default function LabPage() {
             <thead><tr><th scope="col">Model</th><th scope="col">Predicts</th><th scope="col">How it works</th><th scope="col">What it sees</th></tr></thead>
             <tbody>{lab.models.map((m) => <tr key={m.id}><th scope="row">{m.name}<small>{m.role}</small></th><td>{m.task}</td><td>{m.structure}</td><td>{m.inputs}</td></tr>)}</tbody>
           </table></div>
+        </section>
+        <section className="page-section">
+          <h2>Repeat it, or use it from code</h2>
+          <ul className="plain">
+            <li>Every scenario has an ID made from the day, the exact input data, the model version, its settings and the solver. The same calculation gives the same ID, and a corrected price gives a new one. Homes and communities get an ID of their own that contains the market’s.</li>
+            <li><a href="/docs">REST API</a>: the same services this site uses. Send <code>market_scenario</code> with a home, a community or an appliance plan.</li>
+            <li>MCP server for AI agents and a Python SDK: <a href={`${REPO}#readme`}>how to connect</a>.</li>
+            <li><a href={`${REPO}/tree/main/docs/model_cards`}>Model cards</a>, <a href={`${REPO}/blob/main/docs/methodology.md`}>methods</a> and <a href={`${REPO}/tree/main/research`}>experiment code</a>.</li>
+          </ul>
         </section>
         <section className="page-section two">
           <div><h2>Rules we follow</h2><ul className="plain">{lab.rules.map((r) => <li key={r}>{r}</li>)}</ul></div>

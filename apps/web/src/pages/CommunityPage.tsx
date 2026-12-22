@@ -1,12 +1,16 @@
-// Community (#community): a village you build, run alone or together from the solver, and four ways to share the gain.
-import { Box, ChevronLeft, ChevronRight, Minus, Pause, Play, Plus, RotateCcw, Table2, X } from 'lucide-react'
+// Community, the middle scale: a village you build, run alone or together from the solver, and four ways to share the gain.
+import { Box, Minus, Plus, RotateCcw, Table2, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { api, ApiError, type CommunityResult, type Profile } from '../api'
 import { Lines } from '../charts'
-import { Track } from '../components/Chrome'
+import type { Draft } from '../components/Chrome'
+import Clock from '../components/Clock'
+import { toMarket, useExperiment } from '../experiment'
 import { useT } from '../i18n'
 import type { Flows, VillageHome } from '../scene/VillageScene'
-import { startDay } from '../start'
+import Against from '../simulate/Against'
+import { toProfile } from '../simulate/Household'
+import { Withheld } from '../simulate/ScaleBar'
 import DayPicker from './DayPicker'
 import './pages.css'
 
@@ -20,16 +24,18 @@ const METHOD_NOTE: Record<string, string> = {
 /** One home on a plot. Undefined = as the example home comes. */
 type Home = { key: number; preset: string; kwh?: number; solar?: number; battery?: number; car?: boolean }
 type Preset = { id: string; label: string; profile: Partial<Profile> }
-const HOUSES = ['family', 'solar', 'battery', 'car']
+const OWN = 'own' // the house of the household scale: the same house, changed in either place
+const HOUSES = [OWN, 'family', 'solar', 'battery', 'car']
 const batteryOf = (kwh: number) => (kwh ? { capacity_kwh: kwh, max_charge_kw: Math.min(kwh / 2, 50), max_discharge_kw: Math.min(kwh / 2, 50), reserve_kwh: kwh * 0.05 } : null)
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export default function CommunityPage() {
+export default function CommunityPage({ house, setHouse, onReset }: { house: Draft; setHouse: (d: Draft) => void; onReset: () => void }) {
   const { t, eur, num, time } = useT()
-  const [day, setDay] = useState<string | null>(null)
+  const x = useExperiment()
+  const { day, setDay, at, setAt, short } = x
   const [types, setTypes] = useState<Preset[]>([])
   const [car, setCar] = useState<object | null>(null)
-  const [homes, setHomes] = useState<Home[]>(['flat', 'student', 'family', 'battery'].map((preset, key) => ({ key, preset })))
+  const [homes, setHomes] = useState<Home[]>(['flat', 'student', 'family', OWN].map((preset, key) => ({ key, preset })))
   const [battery, setBattery] = useState(0)
   const [solar, setSolar] = useState(0)
   const [chargers, setChargers] = useState(0)
@@ -37,8 +43,6 @@ export default function CommunityPage() {
   const [err, setErr] = useState<ApiError | null>(null)
   const [busy, setBusy] = useState(false)
   const [together, setTogether] = useState(true)
-  const [at, setAt] = useState(48)
-  const [playing, setPlaying] = useState(false)
   const [picked, setPicked] = useState<number | null>(null)
   const [table, setTable] = useState(() => !('WebGLRenderingContext' in window))
   const [resetKey, setResetKey] = useState(0)
@@ -49,20 +53,23 @@ export default function CommunityPage() {
     const y = Number(last.slice(0, 4)) - (last.slice(5) < '06-13' ? 1 : 0)
     if (f.first_interval_start_utc.slice(0, 10) < `${y}-06-11`) setSummer(`${y}-06-12`)
   }).catch(() => {}) }, [])
-  useEffect(() => { void startDay().then(setDay); api.communityPresets().then((x) => { setTypes(x.payload.homes); setCar(x.payload.car) }).catch(setErr) }, [])
-  const label = (id: string) => t(types.find((x) => x.id === id)?.label ?? '…')
+  useEffect(() => { api.communityPresets().then((x) => { setTypes(x.payload.homes); setCar(x.payload.car) }).catch(setErr) }, [])
+  const label = (id: string) => id === OWN ? t('Your house') : t(types.find((x) => x.id === id)?.label ?? '…')
   /** The home as set up: the example's own numbers unless the user changed them. */
   const spec = (h: Home) => {
+    if (h.preset === OWN) return { kwh: house.annual, solar: house.solar, battery: house.capacity, car: false }
     const p = types.find((x) => x.id === h.preset)?.profile
     return { kwh: h.kwh ?? p?.consumption?.annual_kwh ?? 0, solar: h.solar ?? p?.solar?.capacity_kwp ?? 0, battery: h.battery ?? p?.battery?.capacity_kwh ?? 0, car: h.car ?? h.preset === 'car' }
   }
+  const own = JSON.stringify(toProfile(house))
   const keys = homes.map((h) => h.key).join()
   useEffect(() => {
-    if (!day || !types.length) return
+    if (!day || !types.length || short) return
     let live = true
     setBusy(true)
     const timer = window.setTimeout(() => {
       const members = homes.map((h) => {
+        if (h.preset === OWN) return { label: 'Your house', profile: JSON.parse(own) }
         const p = types.find((x) => x.id === h.preset)?.profile
         const profile = {
           ...(h.kwh != null && { consumption: { ...p?.consumption, annual_kwh: h.kwh } }), ...(h.solar != null && { solar: { capacity_kwp: h.solar } }),
@@ -70,19 +77,16 @@ export default function CommunityPage() {
         }
         return Object.keys(profile).length ? { preset: h.preset, profile } : { preset: h.preset }
       })
-      api.community({ day, members, shared_solar_kwp: solar, shared_battery: batteryOf(battery), shared_chargers: chargers, series: true })
+      api.community({ day, members, shared_solar_kwp: solar, shared_battery: batteryOf(battery), shared_chargers: chargers, series: true, market_scenario: x.changed ? toMarket(x.scenario) : null })
         .then((x) => { if (live) { setR({ p: x.payload, keys }); setErr(null) } }).catch((e) => { if (live) { setErr(e); setR(null) } }).finally(() => live && setBusy(false))
     }, 350)
     return () => { live = false; window.clearTimeout(timer) }
-  }, [day, homes, battery, solar, chargers, types, car, keys])
-  const res = r && r.keys === keys ? r.p : null // never draw one village with another village's numbers
+  }, [day, homes, battery, solar, chargers, types, car, keys, own, x.changed, x.scenario, short])
+  // never draw one village with another village's numbers, nor one market with another's
+  const res = r && !short && r.keys === keys && !!r.p.market_scenario === x.changed && r.p.day === day ? r.p : null
+  const m = res?.market_scenario
   const hours = res?.intervals ?? []
   const n = hours.length || 96, i = Math.min(at, n - 1)
-  useEffect(() => {
-    if (!playing) return
-    const id = window.setInterval(() => setAt((x) => (x + 1) % n), calm ? 900 : 260)
-    return () => window.clearInterval(id)
-  }, [playing, n])
 
   const c = res?.series?.[together ? 'together' : 'alone']
   const now = useMemo(() => {
@@ -98,8 +102,10 @@ export default function CommunityPage() {
     }
   }, [c, i, together])
   const kw = (x: number) => `${num(x, 1)} kW`
-  const village: VillageHome[] = homes.map((h) => { const s = spec(h); return { key: h.key, kind: h.preset === 'block' ? 'block' : HOUSES.includes(h.preset) ? 'house' : 'flat', label: label(h.preset), solarKwp: s.solar, batteryKwh: s.battery, car: s.car } })
-  const change = (key: number, v: Partial<Home>) => setHomes((hs) => hs.map((h) => (h.key === key ? { ...h, ...v } : h)))
+  const village: VillageHome[] = homes.map((h) => { const s = spec(h); return { key: h.key, own: h.preset === OWN, kind: h.preset === 'block' ? 'block' : HOUSES.includes(h.preset) ? 'house' : 'flat', label: label(h.preset), solarKwp: s.solar, batteryKwh: s.battery, car: s.car } })
+  const change = (key: number, v: Partial<Home>) => homes.find((h) => h.key === key)?.preset === OWN
+    ? setHouse({ ...house, annual: v.kwh ?? house.annual, solar: v.solar ?? house.solar, capacity: v.battery ?? house.capacity })
+    : setHomes((hs) => hs.map((h) => (h.key === key ? { ...h, ...v } : h)))
   const add = (preset: string) => { const key = Math.max(...homes.map((h) => h.key)) + 1; setHomes([...homes, { key, preset }]) }
   const parts = (res ? t(res.saving_eur >= 0.005 ? 'Together these {n} homes pay {a} instead of {b}: *{x} less* that day.' : 'Sharing gains these {n} homes nothing on this day.', { n: res.homes.length, a: eur(res.cost_together_eur), b: eur(res.cost_alone_eur), x: eur(res.saving_eur) }) : t('What if homes shared their solar and batteries?')).split('*')
   const step = (name: string, v: number, unit: string, set: (x: number) => void, by: number, max: number, min = 0) => (
@@ -111,6 +117,7 @@ export default function CommunityPage() {
   const from = (f: Flows) => (Math.abs(f.net) < 0.05 ? t('nothing in or out') : f.net > 0
     ? (f.local > 0.02 ? t('takes {a}, of which {b} from the village', { a: kw(f.net), b: kw(f.net * f.local) }) : t('takes {a} from the grid', { a: kw(f.net) }))
     : (f.local > 0.02 ? t('gives {a}, of which {b} to the village', { a: kw(-f.net), b: kw(-f.net * f.local) }) : t('sells {a} to the grid', { a: kw(-f.net) })))
+  if (short) return <main className="page"><Withheld onReset={onReset} /></main>
   return (
     <main className="page community" aria-busy={busy}>
       <section className="village" aria-label={t('The village')}>
@@ -126,7 +133,7 @@ export default function CommunityPage() {
           <div className="stage"><Suspense fallback={<div className="stage-loading">{t('Building the village…')}</div>}>
             <VillageScene homes={village} flows={now?.homes ?? null} common={{ batteryKwh: battery, solarKwp: solar, chargers, flow: now?.common ?? null }} grid={{ imp: now?.imp ?? 0, exp: now?.exp ?? 0 }}
               startUtc={hours[i]?.start_utc ?? null} selected={picked} onSelect={setPicked} reducedMotion={calm} resetKey={resetKey}
-              text={{ kw, grid: t(now && now.exp > 0.02 ? 'Sold to the grid' : 'From the grid'), common: t('Shared equipment'), hint: t('3D model of the village. Every home and number in it is also in the panel and in the table view.') }} />
+              text={{ kw, grid: t(now && now.exp > 0.02 ? 'Sold to the grid' : 'From the grid'), common: t('Shared equipment'), loading: t('Building the village…'), hint: t('3D model of the village. Every home and number in it is also in the panel and in the table view.') }} />
           </Suspense></div>
         )}
         <header className="insight">
@@ -145,6 +152,10 @@ export default function CommunityPage() {
         </div>
 
         <aside className="receipt builder" aria-label={t('Build the community')}>
+          {res && m && <Against format={(v) => eur(v)} rows={[
+            { label: t('Each alone'), was: m.baseline.cost_alone_eur, now: res.cost_alone_eur }, { label: t('Together'), was: m.baseline.cost_together_eur, now: res.cost_together_eur },
+            { label: t('Sharing saves'), was: m.baseline.saving_eur, now: res.saving_eur },
+          ]} />}
           <ul>{homes.map((h) => <li key={h.key} className={h.key === picked ? 'is-on' : undefined}>
             <button className="pick" aria-expanded={h.key === picked} onClick={() => setPicked(h.key === picked ? null : h.key)}>{label(h.preset)}</button>
             {homes.length > 2 && <button className="x" onClick={() => { setHomes(homes.filter((x) => x !== h)); if (picked === h.key) setPicked(null) }} aria-label={t('Remove {x}', { x: label(h.preset) })}><X size={14} /></button>}
@@ -153,28 +164,23 @@ export default function CommunityPage() {
               {village[selAt].kind !== 'flat' && <>
                 {step(t('Solar panels'), s.solar, 'kWp', (v) => change(sel.key, { solar: v }), big ? 5 : 1, big ? 60 : 15)}
                 {step(t('Own battery'), s.battery, 'kWh', (v) => change(sel.key, { battery: v }), big ? 10 : 2.5, big ? 100 : 20)}</>}
-              {village[selAt].kind === 'house' && <label className="check"><input type="checkbox" checked={s.car} onChange={(e) => change(sel.key, { car: e.target.checked })} />{t('Electric car')}</label>}
+              {village[selAt].kind === 'house' && sel.preset !== OWN && <label className="check"><input type="checkbox" checked={s.car} onChange={(e) => change(sel.key, { car: e.target.checked })} />{t('Electric car')}</label>}
+              {sel.preset === OWN && <p className="small">{t('The same house as on the household scale.')} <a href="#simulate/household">{t('Open it')}</a></p>}
               {sf && <p className="small">{hours[i] && time(hours[i].start_utc)}: {t('uses {x}', { x: kw(sf.load) })}, {from(sf)}.</p>}
             </div>}
           </li>)}</ul>
           {homes.length < 6 ? <details className="add"><summary><Plus size={14} aria-hidden="true" />{t('Add a home')}</summary>
-            <div className="adders" role="group" aria-label={t('Add a home')}>{types.map((x) => <button key={x.id} className="chip" onClick={() => add(x.id)}>{t(x.label)}</button>)}</div></details>
+            <div className="adders" role="group" aria-label={t('Add a home')}>{!homes.some((h) => h.preset === OWN) && <button className="chip" onClick={() => add(OWN)}>{t('Your house')}</button>}{types.map((x) => <button key={x.id} className="chip" onClick={() => add(x.id)}>{t(x.label)}</button>)}</div></details>
             : <p className="small">{t('Six homes is the most this model handles.')}</p>}
           <h2>{t('On the square, for everyone')}</h2>
           {step(t('Shared battery'), battery, 'kWh', setBattery, 10, 100)}{step(t('Shared solar'), solar, 'kWp', setSolar, 5, 50)}{step(t('Car chargers'), chargers, '', setChargers, 1, 6)}
         </aside>
 
-        <section className="clock" aria-label={t('Time of day')}>
-          <button className="tok big" onClick={() => setPlaying(!playing)} aria-label={playing ? t('Pause the day') : t('Play the day')}>{playing ? <Pause size={17} /> : <Play size={17} />}</button>
-          <button className="tok" onClick={() => setAt((i - 1 + n) % n)} aria-label={t('Previous quarter-hour')}><ChevronLeft size={16} /></button>
-          <div className="clock-face" role="slider" tabIndex={0} aria-label={t('Quarter-hour of the day')} aria-valuemin={0} aria-valuemax={n - 1} aria-valuenow={i} aria-valuetext={hours[i] ? time(hours[i].start_utc) : '–'}
-            onKeyDown={(e) => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 4, PageDown: -4 }[e.key]; if (d) { e.preventDefault(); setAt((i + d + n) % n) } else if (e.key === 'Home') { e.preventDefault(); setAt(0) } else if (e.key === 'End') { e.preventDefault(); setAt(n - 1) } }}>
-            <span className="clock-time">{hours[i] ? time(hours[i].start_utc) : '––:––'}</span><span className="clock-sub">{t('Helsinki time')}</span>
-          </div>
-          <button className="tok" onClick={() => setAt((i + 1) % n)} aria-label={t('Next quarter-hour')}><ChevronRight size={16} /></button>
-          <Track n={n} value={i} onPick={setAt} marks={c ? c.passed_on_kw.flatMap((x, k) => (x > 0.05 ? [{ from: k, to: k, kind: 'local' as const }] : [])) : []} label={t('Day timeline: marked when power is passed on inside the village')} />
-          <p className="dial-key" aria-hidden="true"><span><i className="k-local" /> {t('from the village')}</span><span><i className="k-import" /> {t('from the grid')}</span><span><i className="k-export" /> {t('sold')}</span></p>
-        </section>
+        <Clock unit="quarter" n={n} value={i} onPick={setAt} speed={calm ? 900 : 260} big={4} time={hours[i] ? time(hours[i].start_utc) : '––:––'}
+          price={res ? hours.map((k) => k.price_eur_mwh) : null} before={m?.baseline.price_eur_mwh}
+          marks={c ? c.passed_on_kw.flatMap((v, k) => (v > 0.05 ? [{ from: k, to: k, kind: 'local' as const }] : [])) : []} trackLabel={t('Day timeline: marked when power is passed on inside the village')}>
+          <span><i className="k-local" /> {t('from the village')}</span><span><i className="k-import" /> {t('from the grid')}</span><span><i className="k-export" /> {t('sold')}</span>
+        </Clock>
       </section>
 
       <div className="inner">

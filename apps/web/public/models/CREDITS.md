@@ -12,6 +12,7 @@ All 3D models are NORDGRID's own work, authored procedurally in Blender 5.3 and 
 - `twin/house_village.glb` — the same house with its parts merged, for the community village; `twin/apartment.glb` (four floors,
   six flats with their own lights), `twin/carport.glb`, `twin/charger.glb`, `twin/car.glb`, `twin/battery_container.glb`,
   `twin/pine.glb`.
+- `twin/garden.glb`, `twin/birch.glb`, `twin/lamp.glb`, `twin/sauna.glb`, `twin/city.glb` — scenery round the homes. It stands for no data.
 - `twin/turbine.glb`, `twin/nuclear.glb`, `twin/chp.glb`, `twin/dam.glb` — generation fleet for the market map.
 
 Parts that light up carry names (`battery_led`, `pv_*`, `window_light_*`, `rotor`) and `Emit_*` materials; the web

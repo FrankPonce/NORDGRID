@@ -22,7 +22,7 @@ function Step({ label, value, unit, onLess, onMore }: { label: string; value: st
   )
 }
 
-export default function InvestSheet({ profile, onClose, reducedMotion }: { profile: Partial<Profile>; onClose: () => void; reducedMotion: boolean }) {
+export default function InvestSheet({ profile, scenario, onClose, reducedMotion }: { profile: Partial<Profile>; /** a market scenario is set: it does not reach this page */ scenario: boolean; onClose: () => void; reducedMotion: boolean }) {
   const demo = useContext(DemoData)
   const [opts, setOpts] = useState<Opt[]>(DEFAULT_OPTS)
   const [res, setRes] = useState<InvestResult | null>(null)
@@ -162,7 +162,7 @@ export default function InvestSheet({ profile, onClose, reducedMotion }: { profi
           </div>
         )}
         <button className="verdict-btn" onClick={run} disabled={busy}>{busy ? 'Replaying 36 sampled days per option…' : stale ? 'Compare again' : 'Compare options'}</button>
-        <p className="small">Installed prices are assumptions; change them to the quotes you were given.</p>
+        <p className="small">Installed prices are assumptions; change them to the quotes you were given.{scenario && ' Your market scenario does not count here: one changed day cannot stand for a year of prices.'}</p>
         {err && <p className="warn" role="alert">{err}</p>}
         {live && !job && live.method.id !== 'full_year_v1' && (
           <p className="small">Sampled from 36 days. <button className="linklike" onClick={fullYear}>Replay every day of the last year</button> for the exact figure (about a minute per option).</p>

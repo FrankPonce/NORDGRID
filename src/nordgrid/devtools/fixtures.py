@@ -80,12 +80,18 @@ def seed_fi_day(store: Store, day: date) -> None:
             "reserve_small_mw",
         )
     )
+    # Three cold days early in the month when every border ran full. The model reads border capacity from the 95th percentile of
+    # the past 30 days of flow, so without them the cables would look full every day and no scenario would have room to import.
+    cold = {"flow_fi_se1_mw": -900, "flow_fi_se3_mw": -1400, "flow_fi_ee_mw": -1100}
+    cold["consumption_mw"] = -sum(cold.values())
     rows = []
     for m in FI_SERIES:
         if m not in base:
             continue
         for k, h in enumerate(hours):
             wobble = 400 * np.sin(k / 24 * 2 * np.pi) if m in ("consumption_mw", "flow_fi_se1_mw") else 0.0
+            if 48 <= k < 120:
+                wobble += cold.get(m, 0)
             rows.append(
                 {
                     "source_id": "fingrid",

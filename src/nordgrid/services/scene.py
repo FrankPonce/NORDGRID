@@ -71,7 +71,9 @@ def _wrap(m: dict, warnings: list[str] | None = None) -> dict:
     )
 
 
-def create(profile: dict | None = None, day: str | None = None, run: bool = False) -> dict:
+def create(
+    profile: dict | None = None, day: str | None = None, run: bool = False, market_scenario: dict | None = None
+) -> dict:
     p = home._validate(profile or {})
     sid, scn = new_id("scene"), new_id("scn")
     with get_store().connect() as c:
@@ -96,7 +98,7 @@ def create(profile: dict | None = None, day: str | None = None, run: bool = Fals
     }
     _save(m)
     if run:
-        return run_scene(sid)
+        return run_scene(sid, market_scenario=market_scenario)
     return _wrap(m)
 
 
@@ -143,12 +145,15 @@ def configure_asset(scene_id: str, asset_id: str, parameters: dict, expected_rev
     return _wrap(m, ["Scenario changed; previous results invalidated. Call scene.run to re-optimise."])
 
 
-def run_scene(scene_id: str, day: str | None = None, horizon_hours: int = 24) -> dict:
+def run_scene(
+    scene_id: str, day: str | None = None, horizon_hours: int = 24, market_scenario: dict | None = None
+) -> dict:
+    """market_scenario applies to this run only: it changes the prices, not the home."""
     m = _load(scene_id)
     d = day or m.get("day_local")
     if not d:
         raise NordgridError("INVALID_INPUT", "No day given for this scene")
-    res = home.optimise(_scenario(m), d, horizon_hours, scenario=(m["scenario_id"], m["revision"]))
+    res = home.optimise(_scenario(m), d, horizon_hours, scenario=(m["scenario_id"], m["revision"]), market_scenario=market_scenario)
     m.update(
         run_id=res["payload"]["run_id"],
         result_status="current",
@@ -156,6 +161,8 @@ def run_scene(scene_id: str, day: str | None = None, horizon_hours: int = 24) ->
         interval_index=0,
         data_refs={"run": f"/v1/runs/{res['payload']['run_id']}"},
     )
+    link = res["payload"]["market_scenario"]
+    m["market_scenario_id"] = link["scenario_id"] if link else None
     _save(m)
     res["payload"]["scene"] = m
     return res

@@ -13,7 +13,7 @@ from ..domain import flex
 from ..domain.models import Battery, FlexLoad, Solar
 from ..domain.optimiser import InfeasibleError
 from ..domain.synthetic import solar_profile_kw
-from . import home
+from . import home, scenario
 from .common import NordgridError, envelope, get_store, source_refs
 
 MIN_MEMBERS, MAX_MEMBERS = 2, 6
@@ -94,6 +94,7 @@ def simulate(
     shared_solar_kwp: float = 0.0,
     shared_chargers: int = 0,
     series: bool = False,
+    market_scenario: dict | None = None,
 ) -> dict:
     """members: [{label?, preset?, profile?}]. Independent and joint schedules with identical total equipment.
 
@@ -124,6 +125,10 @@ def simulate(
         src |= set(ids)
     if len(tariffs) > 1:
         raise NordgridError("INVALID_INPUT", "All homes must share one tariff: they share one connection")
+    real, m = problems, None
+    if market_scenario is not None:
+        m = scenario.price_change(d, market_scenario)
+        problems = [scenario.apply(p, m["change"]) for p in problems]
     p0 = problems[0]
     pv_shared = solar_profile_kw(p0.starts_utc, p0.dt_h, roof, home._validate({}).location)
     n = len(problems)
@@ -133,6 +138,7 @@ def simulate(
         costs = C.coalition_costs(problems, shared, pv_shared, cars)
         joint = C.solve_group(problems, shared, pv_shared, cars)
         solo = [C.solve_group([p], C.slice_battery(shared, 1 / n), pv_shared / n, C.slice_cars(cars, 1 / n)) for p in problems]
+        before = _baseline(real, shared, pv_shared, cars) if m else None
     except InfeasibleError as e:
         raise NordgridError("INFEASIBLE", str(e), e.details, "Reduce the load or the number of homes.") from e
     alone = np.array([costs[(i,)] for i in range(n)])
@@ -165,6 +171,10 @@ def simulate(
     return envelope(
         {
             "day": d.isoformat(),
+            **scenario.simulation_id(
+                "community", [members, shared_battery, shared_solar_kwp, shared_chargers], problems, m and m["scenario_id"]
+            ),
+            "market_scenario": m and scenario.describe(m, before),
             "homes": [
                 {
                     "label": labels[i],
@@ -185,6 +195,7 @@ def simulate(
             "intervals": [
                 {
                     "start_utc": iso(t),
+                    "price_eur_mwh": round(float(p0.spot_eur_mwh[i]), 4),
                     "import_kw": round(float(joint.import_kw[i]), 4),
                     "export_kw": round(float(joint.export_kw[i]), 4),
                     "solar_kw": round(float(joint.pv_used_kw[i]), 4),
@@ -206,9 +217,24 @@ def simulate(
             "Cars charge at the cheapest times inside their window, alone and together alike. Appliances run at their usual "
             "times. Homes are synthetic and share weather and noise.",
             *home.BASE_ASSUMPTIONS[1:4],
+            *(scenario.ASSUMPTIONS if m else []),
         ],
-        data_status="synthetic_load+published_prices",
+        data_status="synthetic_load+scenario_prices" if m else "synthetic_load+published_prices",
     )
+
+
+def _baseline(problems, shared, pv_shared, cars) -> dict:
+    """The same homes and equipment on the same day with nothing changed in the market."""
+    n = len(problems)
+    solo = [C.solve_group([p], C.slice_battery(shared, 1 / n), pv_shared / n, C.slice_cars(cars, 1 / n)) for p in problems]
+    joint = C.solve_group(problems, shared, pv_shared, cars)
+    alone = sum(g.cost_eur for g in solo)
+    return {
+        "cost_alone_eur": round(alone, 4),
+        "cost_together_eur": round(joint.cost_eur, 4),
+        "saving_eur": round(alone - joint.cost_eur, 4),
+        "price_eur_mwh": [round(float(x), 4) for x in problems[0].spot_eur_mwh],
+    }
 
 
 def _series(problems, joint, solo, shared, pv_shared, cars) -> dict:

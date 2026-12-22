@@ -98,9 +98,8 @@ def snapshot(scene_id: str, include_details: bool) -> tuple[dict, bool]:
         "price_sources": [{"name": r["name"], "licence": r["licence"]} for r in price_sources]
         if prices_ok
         else [],
-        "notices": []
-        if prices_ok
-        else ["Prices omitted: their source is not cleared for public redistribution."],
+        "notices": ([] if prices_ok else ["Prices omitted: their source is not cleared for public redistribution."])
+        + (["What-if result: run under a changed market, not the prices of the real day."] if run.get("market_scenario") else []),
         "savings_are": "simulated",
     }
     if full:

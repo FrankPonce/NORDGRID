@@ -3,6 +3,7 @@
 // particle streams (density ∝ measured MW; amber = into Finland, lilac = out). Finland's generation fleet is Blender
 // models sized by MW; exact shares are in the panel. Camera: drei CameraControls (eased framing of the selected zone).
 import { CameraControls, Environment, Grid, Lightformer, Line, useGLTF } from '@react-three/drei'
+import { Handover, type Shared } from '../scene/handover'
 import { Html } from '../scene/Html'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { EffectComposer, Vignette } from '@react-three/postprocessing'
@@ -12,6 +13,8 @@ import type { MarketScene } from '../api'
 import { num } from '../format'
 import { C, MIX_COLOR, priceFill } from '../palette'
 import { LINKS, ZONES } from './geo'
+import { Lamps, flood, type Lamp } from './Floodlights'
+import { TownLights } from './Lights'
 import { OUTLINES, ZONE_CODE, groundAt, indexAt, loadTerrain, lonLat, rise, toWorld, type Terrain } from './terrain'
 
 const LIFT = 0.03 // outlines float just above the ground
@@ -33,6 +36,7 @@ void main() {
   vec3 light = uLight[vZone]; float glow = uGlow[vZone];
   vec3 col = mix(vec3(0.006, 0.010, 0.015), vec3(0.070, 0.092, 0.115), shade) * mix(0.5, 1.0, glow);
   col += light * glow * (0.035 + 0.13 * shade) * (vZone == uSelected ? 1.8 : 1.0);
+  col *= 0.52; // seen at night at every hour, so that brightness still only ever means price
   float c = vMetres / 100.0; float w = fwidth(c);
   float line = (1.0 - smoothstep(0.0, 1.3, abs(fract(c - 0.5) - 0.5) / max(w, 1e-4))) * (1.0 - smoothstep(0.25, 0.7, w)) * step(0.5, c);
   col += light * line * 0.22 * glow;
@@ -77,6 +81,9 @@ function terrainGeometry(t: Terrain) {
   return g
 }
 
+/** The scene also hears clicks on the labels above it. Those are the labels' own, not the ground's behind them. */
+const onMap = (e: MouseEvent) => e.target instanceof HTMLCanvasElement
+
 /** One continuous landscape: every zone lit by its price, neighbours outside the model left dark. */
 function Land({ t, prices, selected, onSelect }: { t: Terrain; prices: Record<string, number | null | undefined>; selected: string | null; onSelect?: (id: string | null) => void }) {
   const geometry = useMemo(() => terrainGeometry(t), [t])
@@ -85,13 +92,14 @@ function Land({ t, prices, selected, onSelect }: { t: Terrain; prices: Record<st
     uGlow: { value: new Array<number>(9).fill(0) },
     uSelected: { value: -1 },
   }), [])
+  const mat = useRef<THREE.ShaderMaterial>(null)
   useEffect(() => {
     for (const [id, code] of Object.entries(ZONE_CODE)) {
       const p = prices[id]
       uniforms.uLight.value[code].set(p == null ? '#22323F' : priceFill(p))
       uniforms.uGlow.value[code] = p == null ? 0.25 : 1
     }
-    uniforms.uSelected.value = selected ? ZONE_CODE[selected] : -1
+    if (mat.current) mat.current.uniforms.uSelected.value = selected ? ZONE_CODE[selected] : -1 // a number is copied, not shared
   }, [prices, selected, uniforms])
   const zoneAt = (p: THREE.Vector3) => {
     const i = indexAt(t, p.x, p.z)
@@ -100,10 +108,10 @@ function Land({ t, prices, selected, onSelect }: { t: Terrain; prices: Record<st
   }
   return (
     <group>
-      <mesh geometry={geometry} raycast={() => null}><shaderMaterial vertexShader={VERT} fragmentShader={FRAG} uniforms={uniforms} side={THREE.DoubleSide} /></mesh>
+      <mesh geometry={geometry} renderOrder={-2} raycast={() => null}><shaderMaterial ref={mat} vertexShader={VERT} fragmentShader={FRAG} uniforms={uniforms} side={THREE.DoubleSide} /></mesh>
       {/* a flat pick surface: cheaper than testing every triangle of the landscape */}
       {onSelect && (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.1, 0]} onClick={(e) => { e.stopPropagation(); onSelect(zoneAt(e.point)) }}
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.1, 0]} onClick={(e) => { e.stopPropagation(); if (onMap(e.nativeEvent)) onSelect(zoneAt(e.point)) }}
           onPointerMove={(e) => { document.body.style.cursor = zoneAt(e.point) ? 'pointer' : '' }} onPointerOut={() => { document.body.style.cursor = '' }}>
           <planeGeometry args={[40, 40]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
@@ -112,6 +120,7 @@ function Land({ t, prices, selected, onSelect }: { t: Terrain; prices: Record<st
   )
 }
 
+const FI_TAG: [number, number] = [26.6, 66.9] // over Lapland, so that it covers neither the power stations nor the village
 /** A zone's outline as light in its price colour, its label, and the scenario marker when there is one. */
 function Zone({ id, t, price, ghost, base, selected, onSelect, bare }: { id: string; t: Terrain; price: number | null | undefined; ghost?: number; base?: number; selected: boolean; onSelect: (id: string) => void; bare?: boolean }) {
   const z = ZONES[id]
@@ -119,7 +128,7 @@ function Zone({ id, t, price, ghost, base, selected, onSelect, bare }: { id: str
     const [x, y] = toWorld(p)
     return new THREE.Vector3(x, groundAt(t, x, y) + LIFT, y)
   })), [id, t])
-  const [lx, lz] = toWorld(z.label)
+  const [lx, lz] = toWorld(id === 'FI' ? FI_TAG : z.label)
   const light = priceFill(price)
   return (
     <group>
@@ -190,20 +199,21 @@ function Stream({ id, from, to, mw, reducedMotion, bare }: { id: string; from: [
 const GLB = { nuclear: '/models/twin/nuclear.glb', chp: '/models/twin/chp.glb', dam: '/models/twin/dam.glb',
   turbine: '/models/twin/turbine.glb', house: '/models/twin/house.glb' }
 Object.values(GLB).forEach((u) => useGLTF.preload(u))
-const SITES: Record<string, { at: [number, number]; ref: number }> = {
-  nuclear: { at: [22.2, 61.3], ref: 4400 },            // Olkiluoto
-  hydro: { at: [25.6, 66.4], ref: 3000 },              // Kemijoki
-  wind: { at: [24.4, 64.5], ref: 7000 },               // Ostrobothnia
-  chp_district_heat: { at: [25.2, 60.55], ref: 3000 }, // Helsinki
-  chp_industry: { at: [27.6, 61.9], ref: 2000 },       // Kymi / Saimaa mills
-  reserve_small: { at: [23.9, 62.1], ref: 600 },       // Pirkanmaa
+// `turn`: a quarter-turn or less, so that the plants do not stand in rank and file
+const SITES: Record<string, { at: [number, number]; ref: number; turn: number }> = {
+  nuclear: { at: [22.3, 61.3], ref: 4400, turn: -0.35 },            // Olkiluoto
+  hydro: { at: [27.3, 65.75], ref: 3000, turn: 0.2 },               // the Kemijoki and the Iijoki
+  wind: { at: [24.9, 63.9], ref: 7000, turn: 0 },                   // Ostrobothnia
+  chp_district_heat: { at: [24.1, 60.95], ref: 3000, turn: 0.22 },  // Helsinki region
+  chp_industry: { at: [28.2, 61.7], ref: 2000, turn: -0.4 },        // Kymi / Saimaa mills
+  reserve_small: { at: [25.3, 62.3], ref: 600, turn: 0.1 },         // central Finland
 }
-const sizeOf = (mw: number, ref: number) => 2.1 * (mw <= 1 ? 0.35 : 0.55 + 0.75 * Math.sqrt(Math.min(mw, ref * 1.4) / ref))
+const sizeOf = (mw: number, ref: number) => 1.55 * (mw <= 1 ? 0.35 : 0.55 + 0.75 * Math.sqrt(Math.min(mw, ref * 1.4) / ref))
 
 /** One Blender model: emission follows output (0..1); an optional node spins (turbine rotor). */
-function TwinModel({ url, scale, level, color, spin = 0, reducedMotion }: { url: string; scale: number; level: number; color: string; spin?: number; reducedMotion: boolean }) {
+function TwinModel({ url, scale, level, color, spin = 0, reducedMotion, utc }: { url: string; scale: number; level: number; color: string; spin?: number; reducedMotion: boolean; utc?: string }) {
   const { scene } = useGLTF(url)
-  const model = useMemo(() => {
+  const { model, lamps, night } = useMemo(() => {
     const m = scene.clone(true)
     m.traverse((o) => {
       const mesh = o as THREE.Mesh
@@ -212,8 +222,8 @@ function TwinModel({ url, scale, level, color, spin = 0, reducedMotion }: { url:
       mesh.receiveShadow = true
       mesh.material = (mesh.material as THREE.Material).clone()
     })
-    return m
-  }, [scene])
+    return { model: m, ...flood(m, url) }
+  }, [scene, url])
   const rotor = useMemo(() => model.getObjectByName('rotor') ?? null, [model])
   useEffect(() => {
     model.traverse((o) => {
@@ -226,26 +236,29 @@ function TwinModel({ url, scale, level, color, spin = 0, reducedMotion }: { url:
     })
   }, [model, level, color])
   useFrame((_, dt) => { if (rotor && !reducedMotion) rotor.rotation.z -= dt * spin })
-  return <primitive object={model} scale={scale} />
+  return <group scale={scale}><primitive object={model} /><Lamps lamps={lamps} night={night} utc={utc} /></group>
 }
 
-function WindFarm({ mw, reducedMotion }: { mw: number; reducedMotion: boolean }) {
+function WindFarm({ mw, ground, reducedMotion, utc }: { mw: number; /** the ground's height at each turbine, seen from the farm's middle */ ground: (x: number, z: number) => number; reducedMotion: boolean; utc?: string }) {
   const n = Math.max(1, Math.min(7, Math.round(mw / 1000)))   // one model turbine per ~1 GW
   const level = Math.min(1, mw / 7000)
-  const spots: [number, number][] = [[0, 0], [0.34, -0.2], [-0.32, -0.22], [0.14, 0.32], [-0.22, 0.3], [0.48, 0.16], [-0.5, 0.04]]
+  const spots: [number, number][] = [[-0.14, 0.04], [0.16, -0.1], [0.02, 0.3], [-0.3, -0.2], [0.34, 0.16], [-0.38, 0.24], [0.4, -0.3]]
   return (
     <group>
       {spots.slice(0, n).map(([x, z], i) => (
-        <group key={i} position={[x, 0, z]} rotation={[0, -0.35, 0]}>
-          <TwinModel url={GLB.turbine} scale={0.17} level={level} color={MIX_COLOR.wind} spin={level > 0.01 ? 1 + level * 4 : 0} reducedMotion={reducedMotion} />
+        <group key={i} position={[x, ground(x, z), z]} rotation={[0, -0.35, 0]}>
+          <TwinModel url={GLB.turbine} scale={0.17} level={level} color={MIX_COLOR.wind} spin={level > 0.01 ? 1 + level * 4 : 0} reducedMotion={reducedMotion} utc={utc} />
         </group>
       ))}
     </group>
   )
 }
 
+const VILLAGE_AT: [number, number] = [28.0, 64.15], VILLAGE_R = 0.52
+const PINES = [[-0.48, -0.12, 0.05], [-0.36, -0.3, 0.06], [0.33, -0.28, 0.055], [0.47, -0.14, 0.045], [-0.5, 0.2, 0.045], [0.5, 0.2, 0.05], [0.24, -0.4, 0.045]]
+const STREET: Lamp[] = [[-0.12, 0.05, 0.16, 0.13], [0.12, 0.05, 0.16, 0.13], [-0.2, 0.05, -0.12, 0.13], [0.2, 0.05, -0.12, 0.13]]
 // Footprint radius of each model in its own units (before scaling).
-const FOOT: Record<string, number> = { nuclear: 0.55, hydro: 0.75, wind: 0.62, chp_district_heat: 0.45, chp_industry: 0.45, reserve_small: 0.36 }
+const FOOT: Record<string, number> = { nuclear: 0.4, hydro: 0.46, wind: 0.4, chp_district_heat: 0.36, chp_industry: 0.36, reserve_small: 0.38 }
 
 function insidePoly(poly: [number, number][], [x, z]: [number, number]) {
   let inside = false
@@ -257,7 +270,7 @@ function insidePoly(poly: [number, number][], [x, z]: [number, number]) {
 }
 
 /** Models are far larger than real plants, so at true coordinates they would hang over the coast or overlap. Relax the layout: each footprint
- *  (a ring of 12 points) must lie on Finland, and footprints must not overlap; offenders slide inland. */
+ *  (a ring of 12 points) must lie on Finland, and footprints must not overlap, nor cover the example village; offenders slide inland. */
 function settle(start: Record<string, [number, number]>, radius: Record<string, number>) {
   const poly = OUTLINES.FI[0].map(toWorld)
   const cx = poly.reduce((a, p) => a + p[0], 0) / poly.length
@@ -265,7 +278,7 @@ function settle(start: Record<string, [number, number]>, radius: Record<string, 
   const pos: Record<string, [number, number]> = Object.fromEntries(Object.entries(start).map(([k, v]) => [k, [...v] as [number, number]]))
   const fits = (k: string) => Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2)
     .every((a) => insidePoly(poly, [pos[k][0] + Math.cos(a) * radius[k], pos[k][1] + Math.sin(a) * radius[k]]))
-  const keys = Object.keys(pos)
+  const keys = Object.keys(pos), [vx, vz] = toWorld(VILLAGE_AT)
   for (let it = 0; it < 80; it++) {
     let moved = false
     for (let a = 0; a < keys.length; a++) for (let b = a + 1; b < keys.length; b++) {
@@ -280,6 +293,10 @@ function settle(start: Record<string, [number, number]>, radius: Record<string, 
       }
     }
     for (const k of keys) {
+      const dx = pos[k][0] - vx, dz = pos[k][1] - vz, d = Math.hypot(dx, dz) || 1e-3, need = radius[k] + VILLAGE_R
+      if (d < need) { pos[k] = [vx + (dx / d) * (need + 0.01), vz + (dz / d) * (need + 0.01)]; moved = true }
+    }
+    for (const k of keys) {
       if (!fits(k)) {
         pos[k] = [pos[k][0] + (cx - pos[k][0]) * 0.08, pos[k][1] + (cz - pos[k][1]) * 0.08]
         moved = true
@@ -290,37 +307,69 @@ function settle(start: Record<string, [number, number]>, radius: Record<string, 
   return pos
 }
 
-function Plants({ mix, t, reducedMotion }: { mix: Record<string, number>; t: Terrain; reducedMotion: boolean }) {
-  const sc = (k: string) => (k === 'wind' ? 1.9 : sizeOf(mix[k] ?? 0, SITES[k].ref))
+function Plants({ mix, t, reducedMotion, utc }: { mix: Record<string, number>; t: Terrain; reducedMotion: boolean; utc?: string }) {
+  const sc = (k: string) => (k === 'wind' ? 2.1 : sizeOf(mix[k] ?? 0, SITES[k].ref))
   const lvl = (k: string) => Math.min(1, (mix[k] ?? 0) / SITES[k].ref)
   // Layout depends only on the (rounded) model sizes, so it re-settles when sizes change noticeably, not every frame.
   const sizeKey = Object.keys(SITES).map((k) => sc(k).toFixed(1)).join(',')
   const pos = useMemo(() => settle(
     Object.fromEntries(Object.keys(SITES).map((k) => [k, toWorld(SITES[k].at)])),
-    Object.fromEntries(Object.keys(SITES).map((k) => [k, FOOT[k] * sc(k) + 0.08])),
+    Object.fromEntries(Object.keys(SITES).map((k) => [k, FOOT[k] * sc(k) + 0.06])),
   ), [sizeKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  const at = (k: string) => [pos[k][0], groundAt(t, ...pos[k]) + 0.03, pos[k][1]] as [number, number, number]
+  const place = (k: string) => ({ position: [pos[k][0], groundAt(t, ...pos[k]), pos[k][1]] as [number, number, number], rotation: [0, SITES[k].turn, 0] as [number, number, number], scale: sc(k) })
   return (
     <group>
-      <group position={at('nuclear')} scale={sc('nuclear')}>
-        <TwinModel url={GLB.nuclear} scale={0.11} level={lvl('nuclear')} color={MIX_COLOR.nuclear} reducedMotion={reducedMotion} />
+      <group {...place('nuclear')}>
+        <TwinModel url={GLB.nuclear} scale={0.11} level={lvl('nuclear')} color={MIX_COLOR.nuclear} reducedMotion={reducedMotion} utc={utc} />
       </group>
-      <group position={at('hydro')} scale={sc('hydro')}>
-        <TwinModel url={GLB.dam} scale={0.1} level={lvl('hydro')} color={MIX_COLOR.hydro} reducedMotion={reducedMotion} />
+      <group {...place('hydro')}>
+        <TwinModel url={GLB.dam} scale={0.1} level={lvl('hydro')} color={MIX_COLOR.hydro} reducedMotion={reducedMotion} utc={utc} />
       </group>
-      <group position={at('wind')} scale={sc('wind')}><WindFarm mw={mix.wind ?? 0} reducedMotion={reducedMotion} /></group>
+      <group {...place('wind')}><WindFarm mw={mix.wind ?? 0} ground={(x, z) => (groundAt(t, pos.wind[0] + x * sc('wind'), pos.wind[1] + z * sc('wind')) - groundAt(t, ...pos.wind)) / sc('wind')} reducedMotion={reducedMotion} utc={utc} /></group>
       {(['chp_district_heat', 'chp_industry'] as const).map((k) => (
-        <group key={k} position={at(k)} scale={sc(k)}>
-          <TwinModel url={GLB.chp} scale={0.19} level={lvl(k)} color={MIX_COLOR[k]} reducedMotion={reducedMotion} />
+        <group key={k} {...place(k)}>
+          <TwinModel url={GLB.chp} scale={0.19} level={lvl(k)} color={MIX_COLOR[k]} reducedMotion={reducedMotion} utc={utc} />
         </group>
       ))}
-      <group position={at('reserve_small')} scale={sc('reserve_small')}>
+      <group {...place('reserve_small')}>
         {[[-0.2, 0, 0.3], [0.05, 0.12, -0.2], [0.28, -0.05, 0.5]].map(([x, z, r], i) => (
           <group key={i} position={[x, 0, z]} rotation={[0, r, 0]}>
-            <TwinModel url={GLB.house} scale={0.022} level={lvl('reserve_small')} color={MIX_COLOR.reserve_small} reducedMotion={reducedMotion} />
+            <TwinModel url={GLB.house} scale={0.022} level={lvl('reserve_small')} color={MIX_COLOR.reserve_small} reducedMotion={reducedMotion} utc={utc} />
           </group>
         ))}
       </group>
+    </group>
+  )
+}
+
+/** The example village of the next scale, standing on the map. Where it stands is made up; the way into it is not. */
+function Village({ t, label, utc }: { t: Terrain; label: string; utc?: string }) {
+  const { scene: house } = useGLTF('/models/twin/house_village.glb')
+  const { scene: flats } = useGLTF('/models/twin/apartment.glb')
+  const { scene: pine } = useGLTF('/models/twin/pine.glb')
+  const [x, z] = toWorld(VILLAGE_AT), y = groundAt(t, x, z) + 0.01
+  const pines = useMemo(() => PINES.map(([px, pz, s]) => { const m = pine.clone(true); m.position.set(px, 0, pz); m.scale.setScalar(s); return m }), [pine])
+  const homes = useMemo(() => ([[house, -0.27, 0.05, 0.3], [house, 0.27, 0.05, -0.42], [flats, 0, -0.2, 0]] as const).map(([src, hx, hz, turn]) => {
+    const m = src.clone(true)
+    m.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh) return
+      const mat = (mesh.material as THREE.MeshStandardMaterial).clone()
+      if (mat.name === 'Emit_Window' || mat.name === 'Twin_Glass') { mat.emissive.set('#FFB866'); mat.emissiveIntensity = 1.2 }
+      mesh.material = mat
+    })
+    m.position.set(hx, 0, hz); m.rotation.y = turn; m.scale.setScalar(0.0235)
+    return m
+  }), [house, flats])
+  const shared = useMemo<Shared>(() => ({ community: { at: [x, y, z], r: VILLAGE_R }, household: { at: [x + 0.27, y + 0.06, z + 0.05], r: 0.11 } }), [x, y, z])
+  return (
+    <group position={[x, y, z]}>
+      {[...homes, ...pines].map((m, i) => <primitive key={i} object={m} />)}
+      <Lamps lamps={STREET} utc={utc} />
+      <Html position={[0, 0.05, VILLAGE_R + 0.36]} center zIndexRange={[12, 0]}>
+        <a className="note village-link" href="#simulate/community">{label}</a>
+      </Html>
+      <Handover id="market" shared={shared} />
     </group>
   )
 }
@@ -342,7 +391,7 @@ function Camera({ focus, resetKey, bare }: { focus: string | null; resetKey: num
   return <CameraControls ref={ref} minDistance={6} maxDistance={55} maxPolarAngle={1.2} smoothTime={0.6} enabled={!bare} />
 }
 
-function World({ scene, hour, ghostFi, baseFi, focus, onFocus, reducedMotion, bare }: Props) {
+function World({ scene, hour, ghostFi, baseFi, focus, onFocus, reducedMotion, bare, village }: Props) {
   const t = use(loadTerrain())
   const fi = scene.zones.FI
   const mix = useMemo(() => Object.fromEntries(Object.entries(fi.mix_mw).map(([k, v]) => [k, Math.max(0, v[hour] ?? 0)])), [fi, hour])
@@ -350,6 +399,7 @@ function World({ scene, hour, ghostFi, baseFi, focus, onFocus, reducedMotion, ba
   return (
     <>
       <Land t={t} prices={prices} selected={focus} onSelect={bare ? undefined : onFocus} />
+      <TownLights t={t} utc={scene.hours_utc[hour]} />
       {Object.keys(ZONES).filter((id) => !ZONES[id].context).map((id) => (
         <Zone key={id} id={id} t={t} price={prices[id]} ghost={id === 'FI' ? ghostFi : undefined} base={baseFi} selected={focus === id} onSelect={onFocus} bare={bare} />
       ))}
@@ -358,17 +408,19 @@ function World({ scene, hour, ghostFi, baseFi, focus, onFocus, reducedMotion, ba
         return mw == null ? null : <Stream key={z} id={z} from={l.from} to={l.to} mw={mw} reducedMotion={reducedMotion} bare={bare} />
       })}
       {/* no measured generation for this hour: no plants, rather than plants at zero */}
-      {Object.values(fi.mix_mw).some((s) => s[hour] != null) && <Plants mix={mix} t={t} reducedMotion={reducedMotion} />}
+      {Object.values(fi.mix_mw).some((s) => s[hour] != null) && <Plants mix={mix} t={t} reducedMotion={reducedMotion} utc={scene.hours_utc[hour]} />}
+      {village && <Village t={t} label={village} utc={scene.hours_utc[hour]} />}
     </>
   )
 }
 
 type Props = { scene: MarketScene; hour: number; ghostFi?: number; /** the model's price without the change: what the scenario compares with */ baseFi?: number; focus: string | null; onFocus: (z: string | null) => void; reducedMotion: boolean
-  /** the Overview's backdrop: no labels, no picking, fixed camera */ bare?: boolean }
+  /** the Overview's backdrop: no labels, no picking, fixed camera */ bare?: boolean
+  /** name of the example village; given where the next scale can be reached from the map */ village?: string }
 
 export default function Market3D({ resetKey = 0, ...props }: Props & { resetKey?: number }) {
   return (
-    <Canvas shadows dpr={[1, 1.75]} camera={{ position: [1.5, 30, 24], fov: 32 }} onPointerMissed={() => props.onFocus(null)}
+    <Canvas resize={{ offsetSize: true }} shadows dpr={[1, 1.75]} camera={{ position: [1.5, 30, 24], fov: 32 }} onPointerMissed={(e) => { if (onMap(e)) props.onFocus(null) }}
       role="group" aria-label="3D market map on real terrain: zones lit by price, interconnector flows as particle streams. The flat map offers the same data.">
       <color attach="background" args={['#070B10']} />
       {/* studio light from local Lightformers: soft reflections without downloading an HDR */}

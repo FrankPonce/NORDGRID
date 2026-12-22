@@ -18,6 +18,10 @@ Every response has `data_status` (published, forecast, simulated, synthetic), `w
 - Spot or fixed contract: POST /v1/everyday/contracts
 - Homes sharing solar, a battery or car chargers: POST /v1/community/simulate (`series: true` adds every home's power per quarter-hour)
 - Price alerts: POST /v1/alerts/preview, show the consent text to the owner, then POST /v1/alerts. Needs a token with the write scope.
+- Follow one market scenario into a home, a community or an appliance plan: add `market_scenario` to those requests. The answer has the scenario beside the unchanged day, and the ids of both
+
+## Pages
+- /#explore, /#simulate/market, /#simulate/community, /#simulate/household, /#research
 
 ## Rules
 - Errors have a `code` and a `next_step`. UNAVAILABLE means the data does not exist: do not fill it in.

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 const DAY = '2026-03-10' // inside the synthetic fixture prices
-// the UI's default house (App.tsx DEFAULT/toProfile)
+// the UI's default house (App.tsx DEFAULT, Household.tsx toProfile)
 const PROFILE = {
   consumption: { annual_kwh: 6000, heating: 'none', source: 'synthetic' },
   solar: { capacity_kwp: 6, tilt_deg: 35, azimuth_deg: 180 },
@@ -14,7 +14,7 @@ async function open(page: Page) {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(`/?day=${DAY}`)
-  await expect(page.locator('.receipt h2')).toContainText('10 Mar 2026')
+  await expect(page.locator('.receipt h2')).toContainText('10 Mar 2026', { timeout: 15_000 })
   return errors
 }
 
@@ -36,9 +36,9 @@ test('the clock is a keyboard slider and never re-solves', async ({ page }) => {
   page.on('request', (r) => { if (r.url().includes('/run') || r.url().includes('/optimise')) solves++ })
   const face = page.getByRole('slider', { name: 'Quarter-hour of the day' })
   await face.focus()
-  await expect(page.locator('.clock-time')).toHaveText('08:30')
+  await expect(page.locator('.clock-time')).toHaveText('17:00')
   await page.keyboard.press('ArrowRight')
-  await expect(page.locator('.clock-time')).toHaveText('08:45')
+  await expect(page.locator('.clock-time')).toHaveText('17:15')
   await page.keyboard.press('Home')
   await expect(page.locator('.clock-time')).toHaveText('00:00')
   await expect(face).toHaveAttribute('aria-valuenow', '0')
@@ -118,28 +118,35 @@ test.describe('phone', () => {
 })
 
 test('market brief shows fact-checked text and its facts', async ({ page }) => {
-  await page.goto(`/?day=${DAY}#market`)
+  await page.goto(`/?day=${DAY}#explore/day`)
   await page.getByRole('button', { name: 'Market brief' }).click()
   const dialog = page.getByRole('dialog', { name: /Market brief/ })
   await dialog.getByRole('button', { name: 'Previous day' }).click()
   await expect(dialog.getByText(/structured facts behind this text/)).toBeVisible({ timeout: 15_000 })
 })
 
-test('the overview is the way in: one question per scale, answered from the same services', async ({ page }) => {
+test('the way in: three experiments with computed findings, each number labelled, one click from its scenario', async ({ page, request }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1, name: 'Understand energy. Simulate decisions.' })).toBeVisible()
-  await expect(page.locator('.scales li')).toHaveCount(7)
+  await expect(page.locator('.masthead nav a')).toHaveText(['Explore', 'Simulate', 'Research'])
+  await expect(page.locator('.experiments li')).toHaveCount(3)
+  await expect(page.locator('.experiments .kind')).toHaveText(['Simulated', 'Simulated', 'Simulated'])
+  await expect(page.locator('.looks .kind').first()).toHaveText('Synthetic')
   await expect(page.locator('.masthead').getByText('Demo data', { exact: true })).toBeVisible() // this server's data is synthetic, and says so
-  await page.getByRole('link', { name: /How can I cut my electricity bill/ }).click()
-  await expect(page.getByRole('region', { name: 'Cost of this day' })).toBeVisible({ timeout: 20_000 })
+  const s = (await (await request.post('/v1/market/simulate', { data: { day: '2026-04-02', wind_scale: 0.25 } })).json()).payload.summary
+  const wind = page.getByRole('link', { name: /What if the wind stopped blowing/ })
+  await expect(wind).toContainText(`from ${s.mean_price_base.toFixed(0)} to ${s.mean_price_scenario.toFixed(0)} €/MWh`, { timeout: 20_000 })
+  await wind.click()
+  await expect(page.locator('.experiment-bar b')).toHaveText('Calm day')
+  await expect(page).toHaveURL(/wind=25.*#simulate\/market$/)
   expect(errors).toEqual([])
 })
 
 test('a sheet takes the keyboard, keeps it, and gives it back', async ({ page }) => {
   await open(page)
-  const opener = page.getByRole('button', { name: 'Investment' })
+  const opener = page.getByRole('button', { name: 'Is it worth it for this house?' })
   await opener.press('Enter')
   const sheet = page.getByRole('dialog')
   await expect(sheet).toBeFocused()
